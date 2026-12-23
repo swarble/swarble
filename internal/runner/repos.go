@@ -1,0 +1,205 @@
+package runner
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/swarble/swarble/internal/models"
+)
+
+// An agent works on a code repository in a copy of its own: a git clone in
+// its workspace (models.CodeFolder/<name>), made the first time it runs
+// with it. Before each run, Swarble fetches, and brings the copy up to date
+// while it is on the repository's branch with nothing of the agent's in
+// it; a copy with the agent's work (changes, commits not pushed, a branch
+// of its own) is left as it is, and the agent is told so. git runs as the
+// user that runs agents, so that the copy is the agent's to change.
+
+// Repo is a repository a run works on, with its token, if any.
+type Repo struct {
+	models.Repository
+	Token string // for a private repository over HTTPS; "" for none
+}
+
+// repoState is an agent's copy of a repository, as it is told.
+type repoState struct {
+	Name, URL string
+	Note      string // how the copy is, e.g. "up to date with origin/main"
+}
+
+// gitTimeout bounds what git does for one repository before a run.
+const gitTimeout = 5 * time.Minute
+
+// tokenEnv returns the environment that has git send each repository's
+// token, in place of a password: git's settings in GIT_CONFIG_* variables,
+// out of any command line. Runs get it too, so that agents push.
+func tokenEnv(repos []Repo) []string {
+	var env []string
+	n := 0
+	for _, r := range repos {
+		if r.Token == "" || !strings.HasPrefix(r.URL, "https://") {
+			continue
+		}
+		auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + r.Token))
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.%s.extraHeader", n, r.URL),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=Authorization: Basic %s", n, auth))
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(n))
+}
+
+// gitEnv is what git runs with, besides a run's environment: it never asks
+// for a password or a host key, since nobody is there to answer.
+var gitEnv = []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
+
+// git runs git with args in dir, as account, with env added, and returns
+// what it wrote. Its error says what git said.
+func git(ctx context.Context, account *Account, dir string, env []string, args ...string) (string, error) {
+	exe, err := exec.LookPath("git")
+	if err != nil {
+		return "", errors.New("git isn't installed on this computer")
+	}
+	name := exe
+	if account != nil {
+		name, args = account.wrap(exe, args)
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(append(environment(account), gitEnv...), env...)
+	var out, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", errors.New(cut(strings.ReplaceAll(msg, "\n", " "), 300))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// syncRepos brings the job's copies of repos up to date (see the top of
+// this file), and returns how each is. step says what it does, as a run's
+// step does.
+func syncRepos(ctx context.Context, job Job, repos []Repo, step func(text string)) []repoState {
+	if len(repos) == 0 {
+		return nil
+	}
+	env := tokenEnv(repos)
+	code := filepath.Join(job.Dir, models.CodeFolder)
+	if err := os.Mkdir(code, 0o770); err == nil {
+		os.Chmod(code, 0o770|os.ModeSetgid)
+	}
+	states := make([]repoState, 0, len(repos))
+	for _, r := range repos {
+		rctx, cancel := context.WithTimeout(ctx, gitTimeout)
+		note := syncRepo(rctx, job.Account, code, r, env, step)
+		cancel()
+		states = append(states, repoState{Name: r.Name, URL: r.URL, Note: note})
+	}
+	return states
+}
+
+// syncRepo brings the copy of r in folder code up to date, and says how it is.
+func syncRepo(ctx context.Context, account *Account, code string, r Repo, env []string, step func(string)) string {
+	dir := filepath.Join(code, r.Name)
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+			return "this folder isn't a clone of it: left as it is"
+		}
+		step("Clone " + r.URL + " into " + models.CodeFolder + "/" + r.Name)
+		args := []string{"clone", "--quiet"}
+		if r.Branch != "" {
+			args = append(args, "--branch", r.Branch)
+		}
+		if _, err := git(ctx, account, code, env, append(args, "--", r.URL, r.Name)...); err != nil {
+			os.RemoveAll(dir)
+			return "it couldn't be cloned: " + err.Error()
+		}
+		branch, _ := git(ctx, account, dir, env, "branch", "--show-current")
+		return "cloned now, on " + branch
+	}
+
+	step("Fetch " + models.CodeFolder + "/" + r.Name)
+	fetchErr := ""
+	if _, err := git(ctx, account, dir, env, "fetch", "--quiet", "--prune", "origin"); err != nil {
+		fetchErr = "; it couldn't be fetched: " + err.Error()
+	}
+	branch := r.Branch
+	if branch == "" {
+		head, _ := git(ctx, account, dir, env, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+		branch = strings.TrimPrefix(head, "origin/")
+	}
+	current, _ := git(ctx, account, dir, env, "branch", "--show-current")
+	changes, err := git(ctx, account, dir, env, "status", "--porcelain")
+	switch {
+	case err != nil:
+		return "its state can't be read: " + err.Error()
+	case changes != "":
+		on := "on " + current
+		if current == "" {
+			on = "with no branch checked out"
+		}
+		return "it has changes of yours not committed, " + on + ": left as it was" + fetchErr
+	case branch == "" || current != branch:
+		if current == "" {
+			return "no branch is checked out: left as it was" + fetchErr
+		}
+		return "on your branch " + current + ": left as it was; origin/" + branch + " is the repository's" + fetchErr
+	}
+	ahead, _ := git(ctx, account, dir, env, "rev-list", "--count", "origin/"+branch+"..HEAD")
+	if ahead != "0" {
+		return "on " + branch + ", with commits of yours not pushed: left as it was" + fetchErr
+	}
+	if _, err := git(ctx, account, dir, env, "merge", "--quiet", "--ff-only", "origin/"+branch); err != nil {
+		return "on " + branch + "; it couldn't be brought up to date: " + err.Error()
+	}
+	if fetchErr != "" {
+		return "on " + branch + fetchErr
+	}
+	return "on " + branch + ", up to date with origin/" + branch
+}
+
+// CheckRepository checks that agents can clone repository r with its
+// token, as account, and returns the URL to keep: for a folder of this
+// computer, the top folder of its git repository.
+func CheckRepository(ctx context.Context, account *Account, r Repo) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if r.Local() {
+		info, err := os.Stat(r.URL)
+		if err != nil || !info.IsDir() {
+			return "", errors.New("There is no folder " + r.URL + " on this computer.")
+		}
+		top, err := git(ctx, account, r.URL, nil, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return "", errors.New("The folder isn't in a git repository, or the user that runs agents can't read it: " + err.Error())
+		}
+		r.URL = top
+	}
+	args := []string{"ls-remote", "--exit-code", "--", r.URL}
+	if r.Branch != "" {
+		args = append(args, "refs/heads/"+r.Branch)
+	} else {
+		args = append(args, "HEAD")
+	}
+	if _, err := git(ctx, account, os.TempDir(), tokenEnv([]Repo{r}), args...); err != nil {
+		if r.Branch != "" && strings.Contains(err.Error(), "exit status 2") {
+			return "", errors.New("The repository has no branch " + r.Branch + ".")
+		}
+		return "", errors.New("Swarble couldn't reach the repository: " + err.Error())
+	}
+	return r.URL, nil
+}

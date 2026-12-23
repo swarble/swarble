@@ -1,0 +1,18 @@
+# The binaries `make`, `make linux` and `make mac` build.
+/swarble
+/swarble-linux-*
+/swarble-darwin-*
+
+/web/node_modules/
+
+# The built web UI. Its .gitkeep stays, so that the Go build, which embeds
+# web/dist, works before the UI is first built; every UI build copies it
+# back from web/public.
+/web/dist/*
+!/web/dist/.gitkeep
+
+# Chart.js, for the pages of artifacts: copied from web/node_modules by
+# every UI build (npm run build), as it is.
+/web/public/artifact-lib/chart.umd.js
+
+.DS_Store

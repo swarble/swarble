@@ -1,0 +1,157 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/swarble/swarble/internal/models"
+	"github.com/swarble/swarble/internal/runner"
+)
+
+// runnerJSON is a runner as GET /api/info shows it: how it stands on this
+// computer, and for each provider it runs, whether agents can use it with
+// it, and how.
+type runnerJSON struct {
+	models.RunnerInfo
+	runner.Status
+	Enabled bool `json:"enabled"` // an admin hasn't turned it off
+	// Ready says, by provider, what a run thinks with: "key" (the company's
+	// API key), "sign-in" (the runner's own), "local" (a provider on a
+	// computer of the company's that answers), or "" (it can't).
+	Ready map[string]string `json:"ready"`
+}
+
+// providerJSON is an AI provider as GET /api/info shows it to everyone: not
+// its key.
+type providerJSON struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Local  bool   `json:"local"`
+	HasKey bool   `json:"has_key"` // an admin added the company's key
+	Ready  bool   `json:"ready"`   // it has a key, or answers at its address
+}
+
+// info answers GET /api/info: what an agent can run on and do. The runners,
+// whether an admin turned each off, where each is installed and what it is
+// signed in to (?fresh=1 checks them again); the AI providers, and which are ready (Ollama is when it
+// answers); the tools an agent can be given; what agents may do on this
+// computer; how to run a runner's commands here: as the user that runs
+// agents (agent_user, "" for Swarble's own), or in Docker; where the
+// company's files are (files_folder); the modules, on or off; and the
+// organization the request is for, and those of the person who asks
+// (organization, organizations: see organizations).
+func (s *server) info(c *gin.Context) {
+	ctx := c.Request.Context()
+	all, err := s.store.Providers(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	providers := make([]providerJSON, len(all))
+	for i, p := range all {
+		providers[i] = providerJSON{ID: p.ID, Name: p.Name, Local: p.Local, HasKey: p.HasKey, Ready: p.Ready}
+		if p.Local {
+			// It is ready if it answers within a second.
+			quick, cancel := context.WithTimeout(ctx, time.Second)
+			_, err := ollamaModels(quick, p.Address)
+			cancel()
+			providers[i].Ready = err == nil
+		}
+	}
+	statuses := s.queue.Statuses(ctx, c.Query("fresh") == "1")
+	off, err := s.store.RunnersOff(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	runners := make([]runnerJSON, len(models.Runners))
+	for i, r := range models.Runners {
+		runners[i] = runnerJSON{RunnerInfo: r, Status: statuses[i], Enabled: !slices.Contains(off, r.ID), Ready: map[string]string{}}
+		for _, id := range r.Providers {
+			p := providers[slices.IndexFunc(providers, func(p providerJSON) bool { return p.ID == id })]
+			switch {
+			case statuses[i].Path == "":
+			case p.Local && p.Ready:
+				runners[i].Ready[id] = "local"
+			case p.HasKey:
+				runners[i].Ready[id] = "key"
+			case slices.Contains(statuses[i].SignedIn, id):
+				runners[i].Ready[id] = "sign-in"
+			}
+		}
+	}
+	access, err := s.store.Access(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	agentUser := ""
+	if a := s.queue.Account(); a != nil {
+		agentUser = a.Name
+	}
+	modules, err := s.moduleList(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	org, orgs, err := s.organizations(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"organization":    org,
+		"organizations":   orgs,
+		"agent_user":      agentUser,
+		"docker":          s.host.Docker,
+		"can_restart":     s.host.Restart != nil,
+		"runners":         runners,
+		"providers":       providers,
+		"tools":           models.Tools,
+		"default_tools":   models.DefaultTools,
+		"access":          access,
+		"browser_problem": runner.BrowserProblem(),
+		"files_folder":    s.store.FilesFolder(),
+		"modules":         modules,
+	})
+}
+
+// listTemplates answers GET /api/templates: the agent templates, by name.
+func (s *server) listTemplates(c *gin.Context) {
+	templates, err := s.store.Templates(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, templates)
+}
+
+// organizations returns the organization the request is for, and those of
+// the person who asks that Swarble serves, with their role in each: the home
+// organization only, for now (see models.Org). A request names another one
+// with the X-Swarble-Org header.
+func (s *server) organizations(c *gin.Context) (models.Org, []models.Org, error) {
+	ctx := c.Request.Context()
+	name, err := s.store.Company(ctx)
+	if err != nil {
+		return models.Org{}, nil, err
+	}
+	all, err := s.store.MemberOrgs(ctx, currentUser(c).ID)
+	if err != nil {
+		return models.Org{}, nil, err
+	}
+	var org models.Org
+	served := []models.Org{}
+	for _, o := range all {
+		if o.ID == s.store.OrgID() {
+			o.Name = name
+			org = o
+			served = append(served, o)
+		}
+	}
+	return org, served, nil
+}

@@ -1,0 +1,198 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"golang.org/x/crypto/acme/autocert"
+
+	"github.com/swarble/swarble/internal/integrations"
+	"github.com/swarble/swarble/internal/runner"
+	"github.com/swarble/swarble/internal/server"
+	"github.com/swarble/swarble/internal/store"
+)
+
+// serveCmd runs Swarble in this terminal: the web UI and API, and the queue
+// that runs agents, until Ctrl-C or SIGTERM. The background service runs
+// this too.
+func serveCmd(b Build, args []string) error {
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	fs := flags("serve", "Usage: swarble serve [flags]\n\nRuns Swarble in this terminal, until Ctrl-C. Each flag overrides its setting in "+configPath()+".")
+	c.addFlags(fs, "addr", "domain", "data", "files", "claude", "opencode", "agent-user")
+	if err := noArgs(fs, args); err != nil {
+		return err
+	}
+	err = serve(b, c)
+	if errors.Is(err, errRestart) {
+		// serve has closed the database and the listeners: start afresh,
+		// with the settings, and the binary, as they are now.
+		return reexec()
+	}
+	return err
+}
+
+func serve(b Build, cfg Config) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	data := cfg.dataDir()
+	st, err := store.Open(data, cfg.filesDir(), b.Templates)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if n, err := st.FailUnfinishedRuns(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		slog.Warn("runs left running when Swarble stopped are marked failed", "runs", n)
+	}
+
+	var account *runner.Account
+	if cfg.AgentUser != "" {
+		if account, err = runner.LookupAccount(cfg.AgentUser); err != nil {
+			return err
+		}
+	}
+	claude, opencode := runner.NewClaude(expand(cfg.Claude)), runner.NewOpenCode(expand(cfg.OpenCode))
+	for name, path := range map[string]string{"Claude Code": claude.Path(), "opencode": opencode.Path()} {
+		if path == "" {
+			slog.Warn(name + " wasn't found: agents can't run on it until it is installed")
+		}
+	}
+	queue := runner.NewQueue(st, []runner.Runner{claude, opencode}, account)
+	// The modules, which are hidden unless SWARBLE_MODULES=1 (see
+	// modulesFor): their tables are built now.
+	mods := modulesFor(queue.Office())
+	if err := queue.UseModules(ctx, mods); err != nil {
+		return err
+	}
+	// The tools of agents' integrations, which runs reach on this computer
+	// only, and the Telegram bots, which Swarble hears.
+	tools, err := integrations.Listen()
+	if err != nil {
+		return err
+	}
+	defer tools.Close()
+	queue.ServeIntegrations(tools)
+	bots := integrations.NewBots(st)
+	restart := make(chan struct{}, 1)
+	handler := server.New(st, queue, b.UI, server.Host{
+		Restart: func() {
+			select {
+			case restart <- struct{}{}:
+			default: // it restarts already
+			}
+		},
+		Docker:  os.Getenv("SWARBLE_DOCKER") != "",
+		Bots:    bots,
+		Modules: mods,
+	})
+
+	servers, err := listen(cfg, data, handler)
+	if err != nil {
+		return err
+	}
+	queueDone, botsDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		queue.Run(ctx)
+		close(queueDone)
+	}()
+	go func() {
+		bots.Run(ctx)
+		close(botsDone)
+	}()
+
+	url := cfg.url()
+	slog.Info(fmt.Sprintf("Swarble is running at %s", url), "version", b.Version, "data", data, "files", st.FilesFolder(), "claude", claude.Path(), "opencode", opencode.Path())
+	if needed, err := st.SetupNeeded(ctx); err != nil {
+		return err
+	} else if needed {
+		// Whoever opens it first sets it up, and is its owner.
+		slog.Info(fmt.Sprintf("Swarble isn't set up yet: open %s to set it up, or run swarble setup", url))
+	}
+
+	errs := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() { errs <- s.serve() }()
+	}
+	restarting := false
+	select {
+	case <-ctx.Done():
+	case err = <-errs: // serving failed by itself
+	case <-restart:
+		restarting = true
+		slog.Info("Swarble restarts, as an admin asked")
+	}
+	stop() // the queue stops too
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, s := range servers {
+		s.Shutdown(shutdown)
+	}
+	<-queueDone // the runs going have ended and been saved
+	<-botsDone
+	if restarting {
+		return errRestart
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// httpServer is a server and how it serves: over HTTP or HTTPS.
+type httpServer struct {
+	*http.Server
+	serve func() error
+}
+
+// listen starts listening where cfg says, and returns the servers to run on
+// handler. HTTPS keeps its certificates in the data folder.
+func listen(cfg Config, data string, handler http.Handler) ([]httpServer, error) {
+	if cfg.Domain == "" {
+		ln, err := net.Listen("tcp", cfg.addr())
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return nil, fmt.Errorf("something else serves at %s already: Swarble's background service, maybe (swarble status says), or start it elsewhere with -addr", cfg.addr())
+		}
+		if err != nil {
+			return nil, err
+		}
+		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		return []httpServer{{srv, func() error { return srv.Serve(ln) }}}, nil
+	}
+
+	// HTTPS on 443, with a certificate from Let's Encrypt, which it renews.
+	// Port 80 answers Let's Encrypt's checks and sends browsers to HTTPS.
+	certs := &autocert.Manager{
+		Prompt:     autocert.AcceptTOS,
+		HostPolicy: autocert.HostWhitelist(cfg.Domain),
+		Cache:      autocert.DirCache(filepath.Join(data, "certs")),
+	}
+	tlsLn, err := net.Listen("tcp", ":443")
+	if err != nil {
+		return nil, fmt.Errorf("HTTPS needs port 443: %w", err)
+	}
+	httpLn, err := net.Listen("tcp", ":80")
+	if err != nil {
+		tlsLn.Close()
+		return nil, fmt.Errorf("HTTPS needs port 80 too, for Let's Encrypt: %w", err)
+	}
+	secure := &http.Server{Handler: handler, TLSConfig: certs.TLSConfig(), ReadHeaderTimeout: 10 * time.Second}
+	plain := &http.Server{Handler: certs.HTTPHandler(nil), ReadHeaderTimeout: 10 * time.Second}
+	return []httpServer{
+		{secure, func() error { return secure.ServeTLS(tlsLn, "", "") }},
+		{plain, func() error { return plain.Serve(httpLn) }},
+	}, nil
+}

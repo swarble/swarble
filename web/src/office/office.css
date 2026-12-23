@@ -1,0 +1,2248 @@
+/* The office: colors of the isometric room, its furniture and the people in it, and the agents' faces.
+   Light is daytime, dark is late at night. */
+
+/* Office: colors of the isometric room. Light is daytime, dark is late at night. */
+
+:root {
+  --o-floor-a: #efe3cf;
+  --o-floor-b: #eadcc4;
+  --o-floor-line: rgb(120 90 50 / 0.1);
+  --o-slab-left: #cdb895;
+  --o-slab-right: #b9a27c;
+  --o-wall-left: #ebe3d5;
+  --o-wall-right: #f5efe5;
+  --o-wall-top: #d8ccb8;
+  --o-wall-end: #cbbda6;
+  --o-skirting: #d9ccb6;
+  --o-wall-name: rgb(110 85 55 / 0.32);
+  --o-frame: #fbfaf7;
+  --o-glass: #b7daf2;
+  --o-shine: rgb(255 255 255 / 0.55);
+  --o-mullion: #fbfaf7;
+  --o-sill: #ded2bf;
+  --o-shadow: rgb(80 55 25 / 0.16);
+  --o-desk-t: #d4a271;
+  --o-desk-l: #b58254;
+  --o-desk-r: #a07146;
+  --o-leg-t: #7b8494;
+  --o-leg-l: #69717f;
+  --o-leg-r: #5a616d;
+  --o-chair-t: #59616f;
+  --o-chair-l: #4a515d;
+  --o-chair-r: #3f4550;
+  --o-laptop-t: #cfd4db;
+  --o-laptop-l: #b3b9c2;
+  --o-laptop-r: #a3a9b2;
+  --o-lid-l: #dde1e7;
+  --o-lid-r: #b9bfc8;
+  --o-lid-t: #c6cbd3;
+  --o-logo: rgb(255 255 255 / 0.85);
+  --o-name-bg: rgb(32 34 40 / 0.86);
+  --o-name-text: #ffffff;
+  --o-bubble: #ffffff;
+  --o-mug: #f7f3ea;
+  --o-mug-shade: #ddd6c8;
+  --o-pot: #c97a52;
+  --o-pot-rim: #b0663f;
+  --o-leaf: #5f9e5a;
+  --o-leaf-dark: #4b8448;
+  --o-trousers: #48526a;
+  --o-shoe: #2f343d;
+  --o-sofa: #6f9db0;
+  --o-sofa-seat: #82afc0;
+  --o-pillow: #e6b04e;
+  --o-rug: #d3dcc6;
+  --o-rug-line: #b5c3a8;
+  --o-shelf-back: #6e5640;
+  --o-book-1: #c65a43;
+  --o-book-2: #3f78a8;
+  --o-book-3: #ddb04f;
+  --o-book-4: #5b9873;
+  --o-book-5: #8b5c9c;
+  --o-board: #fdfdfb;
+  --o-board-frame: #aab1bb;
+  --o-ink-blue: #3466c4;
+  --o-ink-red: #d04a3e;
+  --o-ink-green: #3f9a5c;
+  --o-cooler: #edf0f3;
+  --o-bottle: rgb(196 226 248 / 0.8);
+  --o-water: rgb(110 178 234 / 0.8);
+  --o-printer: #dfe2e7;
+  --o-printer-lid: #5c6370;
+  --o-light: #44c165;
+  --o-paper: #fdfcf8;
+  --o-paper-edge: #d3cdbf;
+  --o-ink: #2a2d33;
+  --o-ink-soft: #a29d92;
+  --o-phone: #2b2f37;
+  --o-screen: #9cd2ff;
+  --o-screen-light: #b4dcff;
+  --o-pad: #3e4450;
+  --o-can: #8ea3b8;
+  --o-drop: #5fb0ee;
+  --o-room-floor: rgb(150 125 90 / 0.09);
+  --o-rwall-t: #b9a684;
+  --o-rwall-l: #efe6d6;
+  --o-rwall-r: #d9cbb3;
+  --o-door: #c99a6b;
+  --o-door-r: #a97c52;
+  --o-handle: #e7c76d;
+  --o-plate: #343941;
+  --o-plate-edge: #1f2328;
+  --o-plate-text: #f4efe4;
+  --o-panel: #f4f5f7;
+  --o-panel-edge: #c3c8d0;
+  --o-panel-screen: #2c3440;
+  --o-panel-off: #c7ccd4;
+}
+
+@media (prefers-color-scheme: dark) {
+:root {
+    --o-floor-a: #38332c;
+    --o-floor-b: #332e28;
+    --o-floor-line: rgb(0 0 0 / 0.18);
+    --o-slab-left: #26221d;
+    --o-slab-right: #1e1b17;
+    --o-wall-left: #2e2b27;
+    --o-wall-right: #35312c;
+    --o-wall-top: #211f1c;
+    --o-wall-end: #1c1a18;
+    --o-skirting: #262320;
+    --o-wall-name: rgb(235 225 205 / 0.2);
+    --o-frame: #4a4640;
+    --o-glass: #1f3a55;
+    --o-shine: rgb(170 210 255 / 0.16);
+    --o-mullion: #4a4640;
+    --o-sill: #423e38;
+    --o-shadow: rgb(0 0 0 / 0.35);
+    --o-desk-t: #8d6340;
+    --o-desk-l: #714e31;
+    --o-desk-r: #5f4128;
+    --o-leg-t: #565c66;
+    --o-leg-l: #484d56;
+    --o-leg-r: #3c4048;
+    --o-chair-t: #5c6370;
+    --o-chair-l: #4b515c;
+    --o-chair-r: #40454f;
+    --o-laptop-t: #7c838e;
+    --o-laptop-l: #646a74;
+    --o-laptop-r: #575d66;
+    --o-lid-l: #8a919c;
+    --o-lid-r: #646a74;
+    --o-lid-t: #737a85;
+    --o-logo: rgb(255 255 255 / 0.5);
+    --o-name-bg: rgb(236 235 231 / 0.92);
+    --o-name-text: #1d1c1a;
+    --o-bubble: #3a3936;
+    --o-mug: #d9d4c9;
+    --o-mug-shade: #a9a397;
+    --o-pot: #94583b;
+    --o-pot-rim: #7c492f;
+    --o-leaf: #4c7d48;
+    --o-leaf-dark: #3c6539;
+    --o-trousers: #39404f;
+    --o-shoe: #1f2228;
+    --o-sofa: #436474;
+    --o-sofa-seat: #4f7384;
+    --o-pillow: #b08638;
+    --o-rug: #3b4639;
+    --o-rug-line: #4c5b48;
+    --o-shelf-back: #2b221a;
+    --o-book-1: #9c4636;
+    --o-book-2: #345f85;
+    --o-book-3: #a98738;
+    --o-book-4: #477a5b;
+    --o-book-5: #6c4a7a;
+    --o-board: #d2d2cc;
+    --o-board-frame: #5b626c;
+    --o-ink-blue: #2f5cb0;
+    --o-ink-red: #b9443a;
+    --o-ink-green: #378a52;
+    --o-cooler: #9ea5ae;
+    --o-bottle: rgb(130 170 205 / 0.6);
+    --o-water: rgb(80 140 196 / 0.75);
+    --o-printer: #7d848f;
+    --o-printer-lid: #3c424b;
+    --o-light: #3fae5c;
+    --o-paper: #e4e0d6;
+    --o-paper-edge: #a49e92;
+    --o-ink: #22252a;
+    --o-ink-soft: #857f75;
+    --o-phone: #16181d;
+    --o-screen: #6fa9d8;
+    --o-screen-light: #7fb8ea;
+    --o-pad: #1f2228;
+    --o-can: #64788c;
+    --o-drop: #5aa2dc;
+    --o-room-floor: rgb(0 0 0 / 0.14);
+    --o-rwall-t: #57503f;
+    --o-rwall-l: #3e3a34;
+    --o-rwall-r: #2f2c27;
+    --o-door: #7a5638;
+    --o-door-r: #5f432b;
+    --o-handle: #b39246;
+    --o-plate: #d9d4c8;
+    --o-plate-edge: #a8a296;
+    --o-plate-text: #1f1e1b;
+    --o-panel: #8c939d;
+    --o-panel-edge: #5f6670;
+    --o-panel-screen: #171b21;
+    --o-panel-off: #5f6670;
+  }
+}
+
+/* Office: an isometric room, a desk for each agent */
+
+/* The office fills its column: the floor, edge to edge, and the alerts over it. */
+.office {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The floor's frame: all of the page, which it moves in. */
+.office > .iso-office {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Where the floor rests: what the bars over it leave, the floor as big as fits in it, whole. */
+.iso-fit {
+  position: absolute;
+  inset: 56px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  container-type: size;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* The scene: the SVG draws the room, the list over it holds the HTML. --u is
+   one scene unit in pixels, so the HTML scales with the drawing. */
+.iso-stage {
+  position: relative;
+  container-type: inline-size;
+  width: min(100cqw, calc(100cqh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  --u: calc(100cqw / var(--vbw));
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+/* What floats over the floor: the alerts at its top, the box to message the office at its foot. */
+.office-over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.office-over > * {
+  width: 100%;
+  max-width: 720px;
+  pointer-events: auto;
+}
+
+/* Clear of the zoom buttons at the floor's top left; on a phone, under them. */
+.office-over-top {
+  top: 12px;
+  padding-left: 190px;
+  padding-right: 190px;
+}
+
+@media (max-width: 700px) {
+.office-over-top {
+    top: 54px;
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+}
+
+.office-over-top:empty {
+  display: none;
+}
+
+.iso-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.iso-tile-a { fill: var(--o-floor-a); stroke: var(--o-floor-line); stroke-width: 1; }
+
+.iso-tile-b { fill: var(--o-floor-b); stroke: var(--o-floor-line); stroke-width: 1; }
+
+.iso-slab-left { fill: var(--o-slab-left); }
+
+.iso-slab-right { fill: var(--o-slab-right); }
+
+.iso-wall-left { fill: var(--o-wall-left); }
+
+.iso-wall-right { fill: var(--o-wall-right); }
+
+.iso-wall-top { fill: var(--o-wall-top); }
+
+.iso-wall-end { fill: var(--o-wall-end); }
+
+.iso-skirting { fill: var(--o-skirting); }
+
+.iso-wall-name { fill: var(--o-wall-name); font-weight: 800; letter-spacing: 0.14em; }
+
+.iso-frame { fill: var(--o-frame); }
+
+.iso-glass { fill: var(--o-glass); }
+
+.iso-shine { fill: var(--o-shine); }
+
+.iso-mullion { stroke: var(--o-mullion); stroke-width: 2.5; }
+
+.iso-sill { fill: var(--o-sill); }
+
+/* The furniture: desks, chairs and laptops */
+.iso-shadow { fill: var(--o-shadow); }
+
+.iso-top-t { fill: var(--o-desk-t); }
+
+.iso-top-l { fill: var(--o-desk-l); }
+
+.iso-top-r { fill: var(--o-desk-r); }
+
+.iso-leg-t { fill: var(--o-leg-t); }
+
+.iso-leg-l { fill: var(--o-leg-l); }
+
+.iso-leg-r { fill: var(--o-leg-r); }
+
+.iso-chair-t,
+.iso-chair-back-t { fill: var(--o-chair-t); }
+
+.iso-chair-l,
+.iso-chair-back-l { fill: var(--o-chair-l); }
+
+.iso-chair-r,
+.iso-chair-back-r { fill: var(--o-chair-r); }
+
+.iso-laptop-t { fill: var(--o-laptop-t); }
+
+.iso-laptop-l { fill: var(--o-laptop-l); }
+
+.iso-laptop-r { fill: var(--o-laptop-r); }
+
+.iso-lid-l { fill: var(--o-lid-l); }
+
+.iso-lid-r { fill: var(--o-lid-r); }
+
+.iso-lid-t { fill: var(--o-lid-t); }
+
+.iso-logo { fill: var(--o-logo); }
+
+.iso-desk {
+  cursor: pointer;
+}
+
+.iso-pad { fill: var(--o-pad); }
+
+.iso-mouse-top { fill: var(--o-laptop-t); }
+
+.iso-mouse-side { fill: var(--o-laptop-r); }
+
+/* While an agent works, its screen lights up over its lid. */
+.iso-screen-light {
+  fill: url(#iso-light);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.iso-light-stop {
+  stop-color: var(--o-screen-light);
+}
+
+.iso-desk.is-working .iso-screen-light {
+  opacity: 0.8;
+  animation: work-screen 10s linear var(--idle-delay, 0s) infinite;
+}
+
+/* At rest its near hand is on the mouse; it types a quick note with both. */
+.iso-near-keys {
+  opacity: 0;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-note .iso-typing {
+  animation: iso-typing 1.3s linear infinite;
+}
+
+/* At work it uses its laptop, on a round of its own: it types with both
+   hands, as what it writes rises off its screen, then takes the mouse, moves
+   it and clicks, and its screen changes with each click; then back to the
+   keys. Its head follows, close to the screen while it types, after the
+   pointer while it clicks. */
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-typing {
+  animation: iso-typing 1.3s linear infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-typing-near {
+  animation-delay: -0.55s;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-near-keys {
+  animation: work-keys 10s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-near-mouse {
+  animation: work-mouse-hand 10s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-mouse-move {
+  animation: work-mouse 10s ease-in-out var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-click {
+  animation: work-click 10s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-code {
+  animation: work-code 10s linear var(--idle-delay, 0s) infinite;
+}
+
+@keyframes iso-typing {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: translate(-1.32px, 1.98px);
+  }
+  16% {
+    transform: translate(0.88px, 0.44px);
+  }
+  24% {
+    transform: translate(-0.66px, 2.2px);
+  }
+  32% {
+    transform: translate(1.1px, 0.66px);
+  }
+  40% {
+    transform: translate(-1.1px, 1.98px);
+  }
+  48%,
+  68% {
+    transform: translate(0, 0.3px);
+  }
+  76% {
+    transform: translate(1.32px, 1.98px);
+  }
+  84% {
+    transform: translate(-0.44px, 0.44px);
+  }
+}
+
+@keyframes work-keys {
+  0%,
+  52.9%,
+  95%,
+  100% {
+    opacity: 1;
+  }
+  53%,
+  94.9% {
+    opacity: 0;
+  }
+}
+
+@keyframes work-mouse-hand {
+  0%,
+  52.9%,
+  95%,
+  100% {
+    opacity: 0;
+  }
+  53%,
+  94.9% {
+    opacity: 1;
+  }
+}
+
+/* Small glides of the mouse, along the desk's edges. */
+@keyframes work-mouse {
+  0%,
+  56%,
+  93%,
+  100% {
+    transform: none;
+  }
+  60%,
+  64% {
+    transform: translate(1.8px, 0.9px);
+  }
+  68%,
+  74% {
+    transform: translate(-1.4px, 1.5px);
+  }
+  79%,
+  86% {
+    transform: translate(1px, -0.2px);
+  }
+  90% {
+    transform: translate(-0.4px, 0.6px);
+  }
+}
+
+@keyframes work-click {
+  0%,
+  64.5%,
+  65.5%,
+  74.5%,
+  75.5%,
+  86.5%,
+  87.5%,
+  100% {
+    transform: none;
+  }
+  65%,
+  75%,
+  87% {
+    transform: translateY(0.9px);
+  }
+}
+
+/* The screen: dimmer while it types, and another page with each click. */
+@keyframes work-screen {
+  0%,
+  64.9%,
+  95%,
+  100% {
+    opacity: 0.7;
+  }
+  65%,
+  74.9% {
+    opacity: 1;
+  }
+  75%,
+  86.9% {
+    opacity: 0.5;
+  }
+  87%,
+  94.9% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes work-code {
+  0%,
+  50%,
+  97%,
+  100% {
+    opacity: 1;
+  }
+  56%,
+  93% {
+    opacity: 0;
+  }
+}
+
+.iso-desk.is-working .iso-spot {
+  fill: color-mix(in srgb, var(--ok) 16%, transparent);
+  stroke: color-mix(in srgb, var(--ok) 75%, transparent);
+  animation: iso-work 1.6s ease-in-out infinite;
+}
+
+/* Lines of what it writes rise off its screen, one after another. */
+.iso-code-line {
+  opacity: 0;
+}
+
+.code-blue { fill: var(--o-ink-blue); }
+
+.code-green { fill: var(--o-ink-green); }
+
+.code-violet { fill: var(--c-violet); }
+
+.code-amber { fill: var(--c-amber); }
+
+.iso-desk.is-working .iso-code-line {
+  animation: iso-code 2.8s ease-out infinite;
+}
+
+.iso-desk.is-working .iso-code-line:nth-child(2) {
+  animation-delay: 0.7s;
+}
+
+.iso-desk.is-working .iso-code-line:nth-child(3) {
+  animation-delay: 1.4s;
+}
+
+.iso-desk.is-working .iso-code-line:nth-child(4) {
+  animation-delay: 2.1s;
+}
+
+@keyframes iso-code {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-7px, -46px);
+  }
+}
+
+/* At work it types, and now and then stops to think, its chin on its hand,
+   and to check a sheet, on a round of its own; its head follows, looking
+   down at its screen while it types. */
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-pose-rest {
+  animation: work-rest 30s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-pose-think {
+  animation: work-think 30s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-working:not(.is-asking):not([class*='alert-']) .iso-pose-read {
+  animation: work-read 30s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-seat.is-working:not(.is-asking):not([class*='alert-']) .iso-head .face {
+  transform-origin: 50% 75%;
+  animation: work-head 30s ease-in-out var(--idle-delay, 0s) infinite;
+}
+
+@keyframes work-rest {
+  0%,
+  37.9%,
+  48.1%,
+  71.9%,
+  84.1%,
+  100% {
+    opacity: 1;
+  }
+  38%,
+  48%,
+  72%,
+  84% {
+    opacity: 0;
+  }
+}
+
+@keyframes work-think {
+  0%,
+  37.9%,
+  48.1%,
+  100% {
+    opacity: 0;
+  }
+  38%,
+  48% {
+    opacity: 1;
+  }
+}
+
+@keyframes work-read {
+  0%,
+  71.9%,
+  84.1%,
+  100% {
+    opacity: 0;
+  }
+  72%,
+  84% {
+    opacity: 1;
+  }
+}
+
+@keyframes work-head {
+  0%,
+  36%,
+  50%,
+  70%,
+  86%,
+  100% {
+    transform: translateY(1px) rotate(-3deg);
+  }
+  40%,
+  46% {
+    transform: translateY(-1px) rotate(6deg);
+  }
+  74%,
+  82% {
+    transform: translateY(2px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.iso-desk.is-working .iso-code-line,
+  .iso-desk.is-working .iso-pose-rest,
+  .iso-desk.is-working .iso-pose-think,
+  .iso-desk.is-working .iso-pose-read,
+  .iso-seat.is-working .iso-head .face {
+    animation: none;
+  }
+}
+
+/* The floor under a desk: hovered, open, or calling for help */
+.iso-spot {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  transition: fill 0.15s;
+}
+
+.iso-desk.hover .iso-spot {
+  fill: color-mix(in srgb, var(--tone, var(--accent)) 14%, transparent);
+}
+
+.iso-desk.open .iso-spot {
+  fill: color-mix(in srgb, var(--tone) 22%, transparent);
+  stroke: var(--tone);
+}
+
+.iso-desk.alert-blocked .iso-spot {
+  fill: color-mix(in srgb, var(--err) 14%, transparent);
+  stroke: color-mix(in srgb, var(--err) 70%, transparent);
+  stroke-dasharray: 6 5;
+  animation: iso-alert 2.2s ease-in-out infinite;
+}
+
+.iso-desk-free .iso-top-t,
+.iso-desk-free .iso-top-l,
+.iso-desk-free .iso-top-r,
+.iso-desk-free .iso-laptop-t,
+.iso-desk-free .iso-lid-l {
+  opacity: 0.6;
+}
+
+.iso-desk-free .iso-top-t {
+  stroke: var(--o-desk-r);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.iso-desk-free.hover .iso-spot {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 50%, transparent);
+  stroke-dasharray: 6 5;
+}
+
+/* The HTML over the drawing. A desk's stacks by its depth (--z, ten a desk,
+   back to front): its head and click target just over it. The labels stack
+   in bands over every head, by depth within each, so they all read: desks'
+   roles and the plates of free desks, then names, then what agents
+   are doing, then what they said. The hovered or open agent's go over all
+   (is-lifted). It is a stacking context of its own, so none of it rises over
+   the buttons over the floor. */
+.iso-overlays {
+  --band: 100000;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.iso-overlays > .is-lifted {
+  --lift: calc(var(--band) * 5);
+}
+
+.iso-overlays > li > * {
+  position: absolute;
+}
+
+.iso-head {
+  z-index: calc(var(--z) + 1);
+  width: max(30px, calc(var(--u) * 46));
+  height: max(30px, calc(var(--u) * 46));
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+  transform: translate(-50%, -50%);
+  transition: filter 0.2s;
+}
+
+.iso-seat.is-working:not(.is-asking):not([class*='alert-']) .iso-head {
+  animation: work-look 10s ease-in-out var(--idle-delay, 0s) infinite;
+}
+
+/* Close to its screen while it types, after the pointer while it clicks (see work-keys). */
+@keyframes work-look {
+  0%,
+  100% {
+    transform: translate(-50%, calc(-50% + var(--u) * 1));
+  }
+  22% {
+    transform: translate(-50%, calc(-50% + var(--u) * 1.6));
+  }
+  36% {
+    transform: translate(-50%, calc(-50% + var(--u) * 0.8));
+  }
+  50% {
+    transform: translate(-50%, calc(-50% + var(--u) * 1.4));
+  }
+  58%,
+  64% {
+    transform: translate(calc(-50% - var(--u) * 1), calc(-50% + var(--u) * 0.4));
+  }
+  70%,
+  76% {
+    transform: translate(calc(-50% + var(--u) * 0.8), calc(-50% + var(--u) * 0.8));
+  }
+  82%,
+  89% {
+    transform: translate(calc(-50% - var(--u) * 0.4), calc(-50% + var(--u) * 0.2));
+  }
+}
+
+.iso-seat.open .iso-head {
+  filter: drop-shadow(0 0 max(2px, calc(var(--u) * 3)) var(--tone)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+
+.iso-name {
+  z-index: calc(var(--z) + var(--lift, 0) + var(--band) * 2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(var(--u) * 200);
+  padding: 1px 8px 2px;
+  border-radius: 999px;
+  background: var(--o-name-bg);
+  color: var(--o-name-text);
+  font-size: clamp(10px, calc(var(--u) * 11.5), 13px);
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translate(-50%, -100%);
+}
+
+/* Its card is open: its name tag is ringed. */
+.iso-seat.is-selected .iso-name {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+.iso-seat.is-working .iso-name {
+  background: var(--ok);
+  color: #fff;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent);
+  animation: o-pulse-ring 1.6s ease-out infinite;
+}
+
+/* Its name, then what it does, cut short when long. */
+.iso-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iso-name-role {
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.iso-bubble {
+  z-index: calc(var(--z) + 2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px 10px 10px 3px;
+  background: var(--o-bubble);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px -1px rgb(0 0 0 / 0.3);
+  /* beside the head, clear of the name above it */
+  transform: translate(calc(var(--u) * 16), -80%);
+}
+
+.bubble-typing {
+  min-width: 32px;
+  height: 22px;
+  border: 2px solid var(--ok);
+}
+
+.bubble-typing i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tone, var(--accent));
+  animation: o-typing 1s ease-in-out infinite;
+}
+
+.bubble-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bubble-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* It finished a task a moment ago. */
+.bubble-done {
+  min-width: 22px;
+  background: var(--ok);
+  color: #fff;
+  font-size: 12px;
+  animation: done-pop 0.4s ease-out;
+}
+
+@keyframes done-pop {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--u) * 16), -40%) scale(0.4);
+  }
+}
+
+.bubble-alert {
+  background: var(--err);
+  color: #fff;
+  font-size: 14px;
+  animation: o-bounce 1.2s ease-in-out infinite;
+}
+
+/* An agent that stopped at a question: it waits for the answer. */
+.bubble-ask {
+  min-width: 24px;
+  background: var(--ask);
+  color: var(--on-ask);
+  font-size: 14px;
+  animation: o-bounce 1.6s ease-in-out infinite;
+}
+
+/* An agent that gave colleagues work: it waits for it to come back. */
+.bubble-wait {
+  color: var(--muted);
+}
+
+/* A hop, on top of where the bubble is placed (its transform). */
+@keyframes o-bounce {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+/* Opens the agent's chat: covers the agent and its desk. */
+.iso-hit {
+  z-index: calc(var(--z) + 3);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--u) * 16);
+  background: transparent;
+  pointer-events: auto;
+}
+
+.iso-hit:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+
+.iso-plate {
+  z-index: calc(var(--z) + var(--lift, 0) + var(--band) * 3);
+  max-width: calc(var(--u) * 170);
+  overflow: hidden;
+  font-size: clamp(10px, calc(var(--u) * 10.5), 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A free desk's plate: under the names. */
+.iso-plate-free {
+  z-index: calc(var(--z) + var(--lift, 0) + var(--band));
+}
+
+.iso-plate.status-pill {
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.06);
+}
+
+.iso-plate.status-idle {
+  background: var(--surface);
+}
+
+.iso-plate-issue {
+  padding: 2px 9px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-weight: 700;
+  line-height: 17px;
+  pointer-events: auto;
+}
+
+.iso-plate-issue:hover {
+  border-color: currentColor;
+}
+
+.iso-plate-free {
+  padding: 1px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 17px;
+}
+
+/* The empty desk waiting for the first colleague: a "+" where a head would
+   be, and a plate that hires */
+.iso-hire-head {
+  z-index: calc(var(--z) + 1);
+  width: max(28px, calc(var(--u) * 40));
+  height: max(28px, calc(var(--u) * 40));
+  display: grid;
+  place-items: center;
+  border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--accent);
+  transform: translate(-50%, -50%);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.iso-hire-head svg {
+  width: 55%;
+  height: 55%;
+}
+
+.iso-free:hover .iso-hire-head,
+.iso-free:focus-within .iso-hire-head {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+.iso-hire-head {
+    animation: iso-hire 2.6s ease-in-out infinite;
+  }
+}
+
+@keyframes iso-hire {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 calc(var(--u) * 9) color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+
+.iso-free .iso-hit:focus-visible {
+  outline-color: var(--accent);
+}
+
+.iso-plate-hire {
+  max-width: none;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+  line-height: 17px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  pointer-events: auto;
+}
+
+.iso-plate-hire:hover {
+  background: var(--accent-hover);
+}
+
+.issue-blocked {
+  border-color: color-mix(in srgb, var(--err) 55%, transparent);
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+@container (max-width: 560px) {
+/* Too small for plates: the alerts above the floor say what's wrong. */
+  .iso-overlays .iso-plate {
+    display: none;
+  }
+
+.iso-bubble {
+    height: 17px;
+    min-width: 20px;
+    font-size: 11px;
+  }
+}
+
+/* Working, Queued, Idle or Failed, and the alerts, always in view */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.status-pill i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-working {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.status-working i {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent);
+  animation: o-pulse 1.4s ease-out infinite;
+}
+
+.status-queued {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.status-failed,
+.status-blocked {
+  color: var(--err);
+  background: var(--err-bg);
+}
+
+.status-blocked i {
+  animation: o-blink 1.2s steps(2, start) infinite;
+}
+
+/* Waiting for an answer: the plate opens the question. */
+.status-asking {
+  color: var(--ask);
+  background: var(--ask-bg);
+}
+
+.status-asking i {
+  animation: o-blink 1.6s steps(2, start) infinite;
+}
+
+/* Waiting for colleagues it gave work: the plate opens the post. */
+.status-waiting {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.iso-plate-wait {
+  border-color: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.iso-plate-wait:hover {
+  border-color: var(--muted);
+}
+
+.iso-plate-ask {
+  border: 1px solid color-mix(in srgb, var(--ask) 40%, transparent);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.iso-plate-ask:hover {
+  border-color: var(--ask);
+}
+
+@keyframes o-pulse {
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@keyframes iso-alert {
+  50% {
+    fill: color-mix(in srgb, var(--err) 26%, transparent);
+  }
+}
+
+@keyframes o-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes o-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes iso-work {
+  50% {
+    fill: color-mix(in srgb, var(--ok) 30%, transparent);
+  }
+}
+
+@keyframes o-pulse-ring {
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.status-working i,
+.status-blocked i,
+.bubble-typing i,
+.bubble-alert,
+.bubble-ask,
+.status-asking i,
+.iso-seat.is-working .iso-name,
+.iso-desk.is-working .iso-screen-light,
+.iso-desk.is-working .iso-spot,
+.iso-desk.alert-blocked .iso-spot {
+    animation: none;
+  }
+}
+
+/* The coffee corner, its plant, and the mugs on the desks */
+.iso-cabinet-t { fill: var(--o-desk-t); }
+
+.iso-cabinet-l { fill: var(--o-desk-l); }
+
+.iso-cabinet-r { fill: var(--o-desk-r); }
+
+.iso-machine-t { fill: var(--o-chair-t); }
+
+.iso-machine-l { fill: var(--o-chair-l); }
+
+.iso-machine-r { fill: var(--o-chair-r); }
+
+.iso-machine-front-t,
+.iso-machine-front-l,
+.iso-machine-front-r { fill: var(--o-laptop-l); }
+
+.iso-mug-body { fill: var(--o-mug); stroke: rgb(0 0 0 / 0.18); stroke-width: 0.6; }
+
+.iso-mug-top { fill: var(--o-mug-shade); }
+
+.iso-mug-handle { fill: none; stroke: var(--o-mug); stroke-width: 1.4; }
+
+.iso-plant-shadow { fill: var(--o-shadow); }
+
+.iso-pot { fill: var(--o-pot); }
+
+.iso-pot-rim { fill: var(--o-pot-rim); }
+
+.iso-leaves path { fill: var(--o-leaf); }
+
+.iso-leaves path:nth-child(2) { fill: var(--o-leaf-dark); }
+
+.iso-coffee,
+.iso-plant,
+.iso-whiteboard,
+.iso-cooler,
+.iso-printer,
+.iso-rug,
+.iso-sofa,
+.iso-table,
+.iso-bookshelf {
+  pointer-events: none;
+}
+
+/* Against the left wall: the whiteboard, the water cooler and the printer */
+.iso-board-frame { fill: var(--o-board-frame); }
+
+.iso-board { fill: var(--o-board); }
+
+.iso-board-tray-t { fill: var(--o-board-frame); }
+
+.iso-board-tray-l { fill: color-mix(in srgb, var(--o-board-frame) 85%, #000); }
+
+.iso-board-tray-r { fill: color-mix(in srgb, var(--o-board-frame) 75%, #000); }
+
+.iso-ink-blue { stroke: var(--o-ink-blue); stroke-width: 1.8; }
+
+.iso-ink-red { stroke: var(--o-ink-red); stroke-width: 1.8; }
+
+.iso-ink-green { stroke: var(--o-ink-green); stroke-width: 3; }
+
+.iso-marker { stroke-width: 2.4; stroke-linecap: round; }
+
+.iso-cooler-box-t { fill: var(--o-cooler); }
+
+.iso-cooler-box-l { fill: color-mix(in srgb, var(--o-cooler) 88%, #000); }
+
+.iso-cooler-box-r { fill: color-mix(in srgb, var(--o-cooler) 78%, #000); }
+
+.iso-cooler-recess { fill: color-mix(in srgb, var(--o-cooler) 55%, #000); }
+
+.iso-cooler-collar { fill: color-mix(in srgb, var(--o-cooler) 80%, #000); }
+
+.iso-tap-cold { fill: var(--o-ink-blue); }
+
+.iso-tap-hot { fill: var(--o-ink-red); }
+
+.iso-bottle { fill: var(--o-bottle); stroke: rgb(0 0 0 / 0.14); stroke-width: 0.6; }
+
+.iso-water { fill: var(--o-water); }
+
+.iso-bottle-shine { fill: none; stroke: rgb(255 255 255 / 0.55); stroke-width: 2; stroke-linecap: round; }
+
+.iso-printer-body-t { fill: var(--o-printer); }
+
+.iso-printer-body-l { fill: color-mix(in srgb, var(--o-printer) 88%, #000); }
+
+.iso-printer-body-r { fill: color-mix(in srgb, var(--o-printer) 78%, #000); }
+
+.iso-printer-lid-t { fill: var(--o-printer-lid); }
+
+.iso-printer-lid-l,
+.iso-printer-lid-r { fill: color-mix(in srgb, var(--o-printer-lid) 80%, #000); }
+
+.iso-printed { fill: var(--o-paper); stroke: var(--o-paper-edge); stroke-width: 0.5; }
+
+.iso-printer-light { fill: var(--o-light); }
+
+/* The lounge: its rug, sofa, table and bookshelf */
+.iso-rug-base { fill: var(--o-rug); }
+
+.iso-rug-line { fill: none; stroke: var(--o-rug-line); stroke-width: 2.5; }
+
+.iso-sofa-t { fill: var(--o-sofa); }
+
+.iso-sofa-l { fill: color-mix(in srgb, var(--o-sofa) 85%, #000); }
+
+.iso-sofa-r { fill: color-mix(in srgb, var(--o-sofa) 74%, #000); }
+
+.iso-sofa-seat-t { fill: var(--o-sofa-seat); }
+
+.iso-sofa-seat-l { fill: color-mix(in srgb, var(--o-sofa-seat) 85%, #000); }
+
+.iso-sofa-seat-r { fill: color-mix(in srgb, var(--o-sofa-seat) 74%, #000); }
+
+.iso-pillow-t { fill: var(--o-pillow); }
+
+.iso-pillow-l { fill: color-mix(in srgb, var(--o-pillow) 88%, #000); }
+
+.iso-pillow-r { fill: color-mix(in srgb, var(--o-pillow) 76%, #000); }
+
+.iso-seam { stroke: color-mix(in srgb, var(--o-sofa) 65%, #000); stroke-width: 1; }
+
+.iso-table-top-t { fill: color-mix(in srgb, var(--o-desk-t) 88%, #000); }
+
+.iso-table-top-l { fill: color-mix(in srgb, var(--o-desk-l) 88%, #000); }
+
+.iso-table-top-r { fill: color-mix(in srgb, var(--o-desk-r) 88%, #000); }
+
+.iso-magazine { fill: var(--o-book-1); }
+
+.iso-shelf-t { fill: var(--o-desk-t); }
+
+.iso-shelf-l { fill: var(--o-desk-l); }
+
+.iso-shelf-r { fill: var(--o-desk-r); }
+
+.iso-shelf-back { fill: var(--o-shelf-back); }
+
+.iso-book-1 { fill: var(--o-book-1); }
+
+.iso-book-2 { fill: var(--o-book-2); }
+
+.iso-book-3 { fill: var(--o-book-3); }
+
+.iso-book-4 { fill: var(--o-book-4); }
+
+.iso-book-5 { fill: var(--o-book-5); }
+
+/* An idle agent at its desk looks around, has a sip of coffee, checks its
+   phone, types a quick note, thinks and reads a sheet, on a round of its
+   own (--idle-round, --idle-delay), so the office never moves as one. The
+   arms' poses take turns; the head is HTML. It waves only to be seen to:
+   see .is-asking below. */
+.iso-pose-note,
+.iso-pose-sip,
+.iso-pose-phone,
+.iso-pose-think,
+.iso-pose-read,
+.iso-pose-wave {
+  opacity: 0;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-rest {
+  animation: idle-rest var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-sip {
+  animation: idle-sip var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-desk-mug {
+  animation: idle-mug var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-phone {
+  animation: idle-phone var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-note {
+  animation: idle-note var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-think {
+  animation: idle-think var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-idle:not(.is-asking):not([class*='alert-']) .iso-pose-read {
+  animation: idle-read var(--idle-round, 72s) linear var(--idle-delay, 0s) infinite;
+}
+
+/* An agent waiting for an answer to its question waves now and then for someone to come. */
+.iso-desk.is-asking .iso-pose-rest {
+  animation: call-rest 7s linear var(--idle-delay, 0s) infinite;
+}
+
+.iso-desk.is-asking .iso-pose-wave {
+  animation: call-wave 7s linear var(--idle-delay, 0s) infinite;
+}
+
+/* The wave goes from the elbow. */
+.iso-wave {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.iso-desk.is-asking .iso-wave {
+  animation: iso-wave 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes iso-wave {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+
+/* The round of a call: a wave, then the hands back on the laptop. */
+@keyframes call-wave {
+  0%,
+  35%,
+  100% {
+    opacity: 1;
+  }
+  35.1%,
+  99.9% {
+    opacity: 0;
+  }
+}
+
+@keyframes call-rest {
+  0%,
+  35%,
+  100% {
+    opacity: 0;
+  }
+  35.1%,
+  99.9% {
+    opacity: 1;
+  }
+}
+
+.iso-held-sheet { fill: var(--o-paper); }
+
+.iso-held-lines { stroke: var(--o-ink-soft); stroke-width: 1.1; }
+
+.iso-phone rect { fill: var(--o-phone); }
+
+.iso-phone .iso-phone-screen { fill: var(--o-screen); }
+
+.iso-seat.is-idle:not(.is-asking):not([class*='alert-']) .iso-head .face {
+  transform-origin: 50% 75%;
+  animation: idle-head var(--idle-round, 72s) ease-in-out var(--idle-delay, 0s) infinite;
+}
+
+/* Out for a stroll: its chair is empty, so is the place of its head; its name goes with it. */
+.iso-seat.is-away .iso-name,
+.iso-seat.is-away .iso-head,
+.iso-seat.is-away .iso-bubble {
+  visibility: hidden;
+}
+
+/* An agent on a stroll: its legs and arms swing from the hip and the
+   shoulder as it walks, and it bobs a little. Its name tag moves with it. */
+.iso-walker,
+.iso-walker-name {
+  pointer-events: none;
+}
+
+.iso-walker-shadow { fill: var(--o-shadow); }
+
+.iso-trousers { stroke: var(--o-trousers); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+
+.iso-shoe { fill: var(--o-shoe); }
+
+.iso-walker .iso-limb {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+
+/* A step every 0.44s, as its footsteps sound (STEP in sounds.ts). */
+.iso-walker.is-walking .iso-limb-a {
+  animation: iso-step 0.44s ease-in-out infinite alternate;
+}
+
+.iso-walker.is-walking .iso-limb-b {
+  animation: iso-step 0.44s ease-in-out infinite alternate-reverse;
+}
+
+.iso-walker.is-walking.is-carrying .iso-arm-carry {
+  animation: none;
+}
+
+.iso-walker.is-walking .iso-upper {
+  animation: iso-bob 0.22s ease-in-out infinite alternate;
+}
+
+/* Hurrying back to its desk, its steps are quicker (HURRY_STEP in sounds.ts). */
+.iso-walker.is-hurrying .iso-limb-a,
+.iso-walker.is-hurrying .iso-limb-b {
+  animation-duration: 0.26s;
+}
+
+.iso-walker.is-hurrying .iso-upper {
+  animation-duration: 0.13s;
+}
+
+/* Where it gets to: it looks around at a window, talks with its hands at a
+   colleague's desk, draws on the whiteboard, sips from a paper cup at the
+   water cooler, and waters the plant; on the sofa and at the bookshelf it
+   looks down at its phone or its book. */
+.iso-walker .iso-walker-head {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+}
+
+.iso-walker.act-look .iso-walker-head {
+  animation: iso-look 2.6s ease-in-out infinite alternate;
+}
+
+.iso-walker.act-talk .iso-walker-head {
+  animation: iso-chat 1.1s ease-in-out infinite alternate;
+}
+
+.iso-walker.act-sit .iso-walker-head,
+.iso-walker.act-read .iso-walker-head {
+  transform: translateY(1.5px) rotate(-3deg);
+}
+
+.iso-gesture,
+.iso-scribble {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.iso-gesture {
+  animation: iso-gesture 0.8s ease-in-out infinite alternate;
+}
+
+.iso-scribble {
+  animation: iso-scribble 1.2s ease-in-out infinite;
+}
+
+.iso-sip-low {
+  animation: iso-sip-low 3.6s linear infinite;
+}
+
+.iso-sip-high {
+  opacity: 0;
+  animation: iso-sip-high 3.6s linear infinite;
+}
+
+.iso-drop {
+  fill: var(--o-drop);
+  animation: iso-drop 0.7s linear infinite;
+}
+
+.iso-drop-2 {
+  animation-delay: 0.35s;
+}
+
+.iso-paper-cup { fill: var(--o-paper); stroke: var(--o-paper-edge); stroke-width: 0.6; }
+
+.iso-prints polygon { fill: var(--o-paper); stroke: var(--o-paper-edge); stroke-width: 0.6; }
+
+.iso-book-cover { fill: var(--o-book-2); }
+
+.iso-book-page { fill: var(--o-paper); }
+
+.iso-book-lines { fill: none; stroke: var(--o-ink-soft); stroke-width: 0.8; }
+
+.iso-can-body { fill: var(--o-can); }
+
+.iso-can-spout { fill: none; stroke: var(--o-can); stroke-width: 2.4; stroke-linecap: round; }
+
+.iso-can-handle { fill: none; stroke: color-mix(in srgb, var(--o-can) 75%, #000); stroke-width: 1.8; }
+
+@keyframes iso-step {
+  from {
+    transform: rotate(-15deg);
+  }
+  to {
+    transform: rotate(15deg);
+  }
+}
+
+@keyframes iso-bob {
+  to {
+    transform: translateY(-1.3px);
+  }
+}
+
+@keyframes iso-look {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes iso-chat {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: translateY(-1px) rotate(4deg);
+  }
+}
+
+@keyframes iso-gesture {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes iso-scribble {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-2px, 1.5px) rotate(-4deg);
+  }
+  50% {
+    transform: translate(1px, -1px);
+  }
+  75% {
+    transform: translate(-1.5px, -2px) rotate(3deg);
+  }
+}
+
+@keyframes iso-sip-low {
+  0%,
+  44.9%,
+  75.1%,
+  100% {
+    opacity: 1;
+  }
+  45%,
+  75% {
+    opacity: 0;
+  }
+}
+
+@keyframes iso-sip-high {
+  0%,
+  44.9%,
+  75.1%,
+  100% {
+    opacity: 0;
+  }
+  45%,
+  75% {
+    opacity: 1;
+  }
+}
+
+@keyframes iso-drop {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-2px, 15px);
+  }
+}
+
+/* The round of idle poses: each takes its turn, with the head following. */
+@keyframes idle-head {
+  0%,
+  7%,
+  12.5%,
+  15%,
+  22%,
+  25%,
+  34%,
+  46%,
+  54%,
+  66%,
+  75%,
+  88%,
+  93%,
+  100% {
+    transform: none;
+  }
+  8.5%,
+  9.3% {
+    transform: translateX(-1.5px) rotate(-9deg);
+  }
+  10.5%,
+  11.3% {
+    transform: translateX(1.5px) rotate(8deg);
+  }
+  17%,
+  20% {
+    transform: translateY(-1px) rotate(-7deg);
+  }
+  27%,
+  32% {
+    transform: translateY(2px) rotate(3deg);
+  }
+  48%,
+  52% {
+    transform: translateX(1px) rotate(7deg);
+  }
+  68%,
+  73% {
+    transform: translateY(1.5px) rotate(-2deg);
+  }
+  89.5%,
+  90.3% {
+    transform: translateX(1.5px) rotate(8deg);
+  }
+  91.3%,
+  92.1% {
+    transform: translateX(-1.5px) rotate(-6deg);
+  }
+}
+
+@keyframes idle-rest {
+  0%,
+  15.9%,
+  21.1%,
+  25.9%,
+  33.1%,
+  37.9%,
+  42.1%,
+  46.9%,
+  53.1%,
+  66.9%,
+  74.1%,
+  100% {
+    opacity: 1;
+  }
+  16%,
+  21%,
+  26%,
+  33%,
+  38%,
+  42%,
+  47%,
+  53%,
+  67%,
+  74% {
+    opacity: 0;
+  }
+}
+
+@keyframes idle-sip {
+  0%,
+  15.9%,
+  21.1%,
+  100% {
+    opacity: 0;
+  }
+  16%,
+  21% {
+    opacity: 1;
+  }
+}
+
+@keyframes idle-mug {
+  0%,
+  15.9%,
+  21.1%,
+  100% {
+    opacity: 1;
+  }
+  16%,
+  21% {
+    opacity: 0;
+  }
+}
+
+@keyframes idle-phone {
+  0%,
+  25.9%,
+  33.1%,
+  100% {
+    opacity: 0;
+  }
+  26%,
+  33% {
+    opacity: 1;
+  }
+}
+
+@keyframes idle-note {
+  0%,
+  37.9%,
+  42.1%,
+  100% {
+    opacity: 0;
+  }
+  38%,
+  42% {
+    opacity: 1;
+  }
+}
+
+@keyframes idle-think {
+  0%,
+  46.9%,
+  53.1%,
+  100% {
+    opacity: 0;
+  }
+  47%,
+  53% {
+    opacity: 1;
+  }
+}
+
+@keyframes idle-read {
+  0%,
+  66.9%,
+  74.1%,
+  100% {
+    opacity: 0;
+  }
+  67%,
+  74% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.iso-desk .iso-arms,
+  .iso-desk .iso-arms *,
+  .iso-desk .iso-desk-mug,
+  .iso-desk .iso-mouse-move,
+  .iso-desk .iso-code,
+  .iso-seat .iso-head,
+  .iso-seat .iso-head .face,
+  .iso-walker,
+  .iso-walker * {
+    animation: none !important;
+  }
+}
+
+/* Faces: an agent's cartoon picture over its color */
+
+.face {
+  flex: none;
+  display: inline-block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tone, var(--accent)) 22%, var(--surface));
+  vertical-align: middle;
+}
+
+.face-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A live face (in the office, on an agent's card) blinks and looks around now and then, each on its own rhythm (--blink, --blink-delay, --look-delay). */
+.face-live .face-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: face-blink var(--blink, 5s) ease-in-out var(--blink-delay, 0s) infinite;
+}
+
+.face-live:not([class*='mood-']) .face-look {
+  animation: face-look 13s ease-in-out var(--look-delay, 0s) infinite;
+}
+
+.face-brows {
+  transition: d 0.3s;
+}
+
+@keyframes face-blink {
+  0%,
+  93%,
+  97%,
+  100% {
+    transform: none;
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes face-look {
+  0%,
+  30%,
+  56%,
+  100% {
+    transform: none;
+  }
+  34%,
+  44% {
+    transform: translate(0.7px, -0.2px);
+  }
+  60%,
+  68% {
+    transform: translate(-0.7px, 0.3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.face-live .face-eyes,
+  .face-live .face-look {
+    animation: none;
+  }
+}
+
+/* A person: their Gravatar over their initials */
+.person-face {
+  position: relative;
+  container-type: size;
+  color: color-mix(in srgb, var(--tone, var(--accent)) 75%, var(--text));
+}
+
+.face-initials {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-size: 38cqw;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
+}
+
+.iso-head .face {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.iso-head .face {
+  overflow: visible;
+}
+
+/* Zoom in, zoom out and fit, at the floor's top left. */
+.iso-controls {
+  position: absolute;
+  top: 12px;
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 1000;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  cursor: default;
+}
+
+.iso-controls button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.iso-controls button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.iso-controls button:disabled {
+  opacity: 0.35;
+}
+
+/* A paper on an agent's desk, with a few lines written on it. */
+
+.iso-sheet-t { fill: var(--o-paper); stroke: var(--o-paper-edge); stroke-width: 0.5; }
+.iso-sheet-l,
+.iso-sheet-r { fill: var(--o-paper-edge); }
+.iso-sheet-line { fill: none; stroke: var(--o-ink-soft); stroke-width: 0.8; stroke-linecap: round; }
+
+/* The control panel on the left wall, where the settings are: switches as on a settings page. It lights up when pointed at. */
+.iso-panel-box-t { fill: var(--o-panel-edge); }
+.iso-panel-box-l { fill: color-mix(in srgb, var(--o-panel-edge) 88%, #000); }
+.iso-panel-box-r { fill: var(--o-panel); }
+.iso-panel-face { fill: var(--o-panel); stroke: var(--o-panel-edge); stroke-width: 1; transition: stroke 0.15s; }
+.iso-panel-screen { fill: var(--o-panel-screen); }
+.iso-panel-graph { fill: none; stroke: var(--o-light); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.iso-panel-label { fill: var(--o-panel-edge); }
+.iso-panel-switch { fill: var(--o-panel-off); transition: fill 0.2s; }
+.iso-panel-knob { fill: #fff; transition: cx 0.2s; }
+.is-on > .iso-panel-switch { fill: var(--o-light); }
+
+.iso-panel.is-hover .iso-panel-face {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.iso-panel.is-hover .iso-panel-box-r {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+.iso-panel-hit {
+  z-index: calc(var(--z) + 3);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--u) * 6);
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.iso-panel-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The office's controls: the button that mutes it, what an agent said
+   that hasn't been read, how many tasks it has, dozing while its runner is
+   off, and what keeps it from working in part. */
+
+/* The button that mutes the office, at its top left; the zoom's come after it. */
+.iso-mute {
+  position: absolute;
+  top: 12px;
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 1000;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--muted);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  cursor: pointer;
+}
+
+.iso-mute:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.iso-mute:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.iso-mute + .iso-controls {
+  left: calc(max(16px, env(safe-area-inset-left)) + 44px);
+}
+
+/* How many tasks it has, after its name, once there are more than two. */
+.iso-name-count {
+  flex: none;
+  min-width: 1.5em;
+  margin-left: 0.35em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  font-size: 0.88em;
+  font-weight: 750;
+  line-height: 1.45;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What an agent said that hasn't been read, over its head: the oldest, and how many. */
+.iso-say {
+  z-index: calc(var(--z) + var(--lift, 0) + var(--band) * 4);
+  display: block;
+  width: max-content;
+  min-width: 90px;
+  max-width: max(150px, calc(var(--u) * 200));
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: clamp(11px, calc(var(--u) * 12), 13px);
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.4);
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translate(-50%, calc(-100% - clamp(21px, calc(var(--u) * 22), 26px)));
+  animation: iso-say-in 0.25s ease-out;
+}
+
+.iso-say::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  background: var(--surface);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.iso-say:hover {
+  border-color: var(--tone);
+}
+
+.iso-say-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.iso-say-count {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 16px;
+  text-align: center;
+}
+
+@keyframes iso-say-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - clamp(21px, calc(var(--u) * 22), 26px) + 6px));
+  }
+}
+
+/* Dozing, while its runner is turned off: in grey, with a "zz", and no red. */
+.iso-desk.is-asleep .iso-body,
+.iso-seat.is-asleep .iso-head {
+  filter: grayscale(0.85);
+  opacity: 0.72;
+}
+
+.bubble-sleep {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.bubble-sleep small {
+  font-size: 9px;
+}
+
+/* A tool it has is off: the rest of its work goes on. */
+.issue-partial {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+/* What waits its turn, after what it works on: in red once it has waited long. */
+.iso-plate .iso-queue {
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.iso-plate .iso-queue.is-stuck {
+  color: var(--err);
+  opacity: 1;
+}
+
+.iso-seat.is-away .iso-say {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iso-say {
+    animation: none;
+  }
+}
+
+/* What dozes, and why: a runner an admin turned off. Grey, as its agents are: nothing is broken. */
+.office-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.office-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.office-bar a {
+  font-weight: 600;
+  white-space: nowrap;
+}

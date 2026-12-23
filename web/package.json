@@ -1,0 +1,27 @@
+{
+  "name": "swarble-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "cp node_modules/chart.js/dist/chart.umd.js public/artifact-lib/chart.umd.js",
+    "dev": "vite",
+    "prebuild": "cp node_modules/chart.js/dist/chart.umd.js public/artifact-lib/chart.umd.js",
+    "build": "tsc && vite build",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

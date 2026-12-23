@@ -1,0 +1,45 @@
+# make          build the web UI and ./swarble, with the UI and templates inside
+# make run      build the web UI and run Swarble in this terminal (swarble serve)
+# make install  build, then install swarble on this Mac: the swarble command in
+#               ~/.local/bin, and a background service (swarble install)
+# make test     go vet, the Go tests and the UI's type check
+# make linux    build swarble-linux-amd64 and swarble-linux-arm64, for servers:
+#               install.sh --binary installs one
+# make mac      build swarble-darwin-arm64 and swarble-darwin-amd64
+# make docker   build the Docker image, swarble:$(VERSION) (compose.yaml runs it)
+#
+# VERSION names the build (swarble version); a release sets it to its tag.
+
+VERSION ?= dev
+LDFLAGS := -ldflags "-X main.version=$(VERSION)"
+
+.PHONY: all web run install test linux mac docker
+
+all: web
+	go build $(LDFLAGS) -o swarble .
+
+web:
+	cd web && npm install --no-audit --no-fund && npm run build
+
+run: web
+	go run . serve
+
+install: all
+	./swarble install
+
+test:
+	go vet ./...
+	go test ./...
+	cd web && npm install --no-audit --no-fund && npm run typecheck
+
+# SQLite is pure Go, so Swarble cross-compiles without cgo.
+linux: web
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath $(LDFLAGS) -o swarble-linux-amd64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath $(LDFLAGS) -o swarble-linux-arm64 .
+
+mac: web
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath $(LDFLAGS) -o swarble-darwin-arm64 .
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath $(LDFLAGS) -o swarble-darwin-amd64 .
+
+docker:
+	docker build --build-arg VERSION=$(VERSION) -t swarble:$(VERSION) .

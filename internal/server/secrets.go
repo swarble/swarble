@@ -1,0 +1,72 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/swarble/swarble/internal/models"
+	"github.com/swarble/swarble/internal/store"
+)
+
+// listSecrets answers GET /api/secrets: every secret, by name, without its
+// value.
+func (s *server) listSecrets(c *gin.Context) {
+	secrets, err := s.store.Secrets(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, secrets)
+}
+
+// saveSecret answers PUT /api/secrets/:name: it adds the secret, or changes
+// it ({description, value}). Without a value, it keeps the one it has; a new
+// secret needs one. The value is never sent back. Every agent gets it.
+func (s *server) saveSecret(c *gin.Context) {
+	var in struct {
+		Description string `json:"description"`
+		Value       string `json:"value"`
+	}
+	if !readJSON(c, &in) {
+		return
+	}
+	sec := models.Secret{Name: c.Param("name"), Description: strings.TrimSpace(in.Description)}
+	if err := models.CheckSecretName(sec.Name); err != nil {
+		writeError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	value := strings.TrimSpace(in.Value)
+	switch {
+	case len(sec.Description) > models.MaxSecretDescription:
+		writeError(c, http.StatusBadRequest, "What it is for is too long: at most 500 characters.")
+		return
+	case len(value) > models.MaxSecretValue:
+		writeError(c, http.StatusBadRequest, "The value is too long: at most 16 KB.")
+		return
+	case strings.ContainsAny(value, "\x00"):
+		writeError(c, http.StatusBadRequest, "The value can't hold a zero byte.")
+		return
+	}
+	sec, err := s.store.SaveSecret(c.Request.Context(), sec, value, currentUser(c).ID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(c, http.StatusBadRequest, "A new secret needs its value.")
+		return
+	}
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, sec)
+}
+
+// deleteSecret answers DELETE /api/secrets/:name.
+func (s *server) deleteSecret(c *gin.Context) {
+	if err := s.store.DeleteSecret(c.Request.Context(), c.Param("name")); err != nil {
+		fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

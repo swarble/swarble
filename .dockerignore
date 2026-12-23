@@ -1,0 +1,11 @@
+# What the image doesn't need: the image builds the web UI and the binary.
+.git
+.github
+.vscode
+**/node_modules
+web/dist
+/swarble
+/swarble-*
+__debug_bin*
+*.tar.gz
+.DS_Store

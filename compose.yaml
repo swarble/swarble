@@ -1,0 +1,48 @@
+# Swarble in Docker:
+#
+#   docker compose up -d --build
+#
+# Then open http://localhost:7700 and set it up right away: whoever opens a
+# new Swarble first becomes its admin. Sign a runner in to think with your
+# Claude plan, say:
+#
+#   docker compose exec swarble claude auth login
+#
+# Everything Swarble keeps is in the swarble volume. The README's "Run it in
+# Docker" has the rest.
+
+services:
+  swarble:
+    build:
+      context: .
+      args:
+        VERSION: ${SWARBLE_VERSION:-dev}
+        # true to install Google Chrome, for agents allowed a browser (amd64 only)
+        WITH_CHROME: ${SWARBLE_WITH_CHROME:-false}
+    image: swarble:${SWARBLE_VERSION:-dev}
+    restart: unless-stopped
+    # On this computer only. To reach it from elsewhere, put an HTTPS proxy
+    # in front of it, or use HTTPS of Swarble's own, below.
+    ports:
+      - "127.0.0.1:7700:7700"
+    volumes:
+      - swarble:/home/swarble
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/api/state"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+    # HTTPS for a domain of yours, with a certificate from Let's Encrypt:
+    # point the domain at this server, open ports 80 and 443, and use these
+    # instead of the ports above (and drop the healthcheck).
+    #
+    # command: ["serve", "-domain", "swarble.example.com"]
+    # ports:
+    #   - "80:80"
+    #   - "443:443"
+    # sysctls:
+    #   - net.ipv4.ip_unprivileged_port_start=0
+
+volumes:
+  swarble:

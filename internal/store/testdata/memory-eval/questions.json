@@ -1,0 +1,25 @@
+{
+  "found": [
+    {"q": "Müşteri 30 gün sonra iade isteyebilir mi?", "want": "company:iade-politikasi.md"},
+    {"q": "Bir müşteri kişiye özel baskılı defterini iade etmek istiyor, ne diyelim?", "want": "company:iade-politikasi.md"},
+    {"q": "What is the price of the Pro plan?", "want": "company:pricing.md"},
+    {"q": "How many months are free when a customer pays for a year?", "want": "company:pricing.md"},
+    {"q": "Kargoyu hangi firmayla gönderiyoruz?", "want": "company:kargo-ve-teslimat.md"},
+    {"q": "Kaç TL üzeri siparişlerde kargo ücretsiz?", "want": "company:kargo-ve-teslimat.md"},
+    {"q": "Who approves discounts above 20 percent?", "want": "company:discounts.md"},
+    {"q": "Defterlere hangi KDV oranı uygulanıyor?", "want": "company:faturalama.md"},
+    {"q": "Destek ekibinin mesai saatleri nedir?", "want": "company:destek.md"},
+    {"q": "Müşteri şifresini unuttu, ne yapmalıyım?", "want": "company:destek.md"},
+    {"q": "What tone should our blog posts use?", "want": "company:tone-of-voice.md"},
+    {"q": "Logonun rengi ve hex kodu ne?", "want": "company:marka-rehberi.md"},
+    {"q": "How do we deploy the website?", "want": "company:deploy.md"},
+    {"q": "Yeni çalışan ilk hafta neler yapar?", "want": "company:onboarding.md"},
+    {"q": "Which CRM do we use for leads?", "want": "company:tools.md"},
+    {"q": "Kurumsal müşterilere SLA kaç saat içinde yanıt veriyor?", "want": "company:sla.md"},
+    {"q": "Instagram paylaşımları hangi günler yapılıyor?", "want": "company:sosyal-medya.md"},
+    {"q": "Who is our contact at the payment provider?", "want": "company:vendors.md"},
+    {"q": "Yıllık planlayıcının fiyatı ne kadar?", "want": "company:Fiyat listesi 2027.csv"},
+    {"q": "Where are the passwords kept?", "want": "company:security.md"}
+  ],
+  "nothing": ["merhaba", "Merhaba!", "hello", "Hi, how are you?", "selam", "asd", "thanks!", "teşekkürler", "Tell me a joke"]
+}
