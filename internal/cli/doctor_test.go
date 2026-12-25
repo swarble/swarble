@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -162,5 +163,38 @@ func TestDoctorData(t *testing.T) {
 				t.Errorf("no problem:\n%s", out)
 			}
 		})
+	}
+}
+
+func TestDoctorRunners(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the runners are shell scripts")
+	}
+	t.Setenv("PATH", t.TempDir()) // no runner of this computer's
+	dir := t.TempDir()
+	opencode := filepath.Join(dir, "opencode")
+	os.WriteFile(opencode, []byte("#!/bin/sh\n[ \"$1\" = --version ] && echo 2.6.7\n[ \"$1 $2\" = 'auth list' ] && echo '[]'\nexit 0\n"), 0o755)
+	notProgram := filepath.Join(dir, "codex")
+	os.Mkdir(notProgram, 0o755)
+	check := func(c Config) (*doctor, string) {
+		var out bytes.Buffer
+		d := newDoctor(&out, c, serviceRun{})
+		d.runners(t.Context())
+		return d, out.String()
+	}
+
+	// Set where their installers put them, not installed yet: notes, as
+	// install.sh leaves a server.
+	d, out := check(Config{Claude: filepath.Join(dir, "claude"), OpenCode: opencode, Codex: filepath.Join(dir, "none", "codex")})
+	if d.problems != 0 || strings.Count(out, "isn't installed: to run agents on it") != 2 {
+		t.Errorf("runners not installed yet: %d problems:\n%s", d.problems, out)
+	}
+	// Something there that isn't a program is a problem.
+	if d, out := check(Config{OpenCode: opencode, Codex: notProgram}); d.problems != 1 || !strings.Contains(out, "which isn't a program") {
+		t.Errorf("a folder for codex: %d problems:\n%s", d.problems, out)
+	}
+	// No runner at all is a problem.
+	if d, out := check(Config{Claude: filepath.Join(dir, "claude")}); d.problems == 0 || !strings.Contains(out, "neither is another runner") {
+		t.Errorf("no runner: %d problems:\n%s", d.problems, out)
 	}
 }

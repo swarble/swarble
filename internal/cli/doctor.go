@@ -476,14 +476,16 @@ func (d *doctor) runners(ctx context.Context) {
 		case path == "" && r.setting != "" && errors.Is(statErr, fs.ErrPermission):
 			d.note(r.name, "%s", d.cant(statErr))
 			continue
-		case path == "" && r.setting != "":
+		case path == "" && r.setting != "" && !errors.Is(statErr, fs.ErrNotExist):
 			d.problem(r.name, "%s is %s, which isn't a program: install it there, or swarble config unset %s", r.key, r.setting, r.key)
 			continue
+		// Nothing at its setting yet is a runner not installed: install.sh
+		// sets where its installer puts it, for when it is.
 		case path == "" && !some:
-			d.problem(r.name, "isn't installed, and neither is another runner, so agents can't run: install one, such as this one (%s)", install)
+			d.problem(r.name, "isn't installed, and neither is another runner, so agents can't run: install one, such as this one, with Install on Settings → AI or in a terminal (%s)", install)
 			continue
 		case path == "":
-			d.note(r.name, "isn't installed: to run agents on it, install it (%s)", install)
+			d.note(r.name, "isn't installed: to run agents on it, install it with Install on Settings → AI, or in a terminal (%s)", install)
 			continue
 		case d.agent != nil && os.Geteuid() != 0:
 			d.note(r.name, "%s: sudo swarble doctor checks its version and sign-in, as %s", path, d.agent.Name)
