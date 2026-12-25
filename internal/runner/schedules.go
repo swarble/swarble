@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -45,8 +46,8 @@ func (q *Queue) queueDue(ctx context.Context) {
 		}
 		// Once a budget is used up, schedules skip their times until it isn't.
 		if agent, err := q.store.Agent(ctx, sc.AgentID); err == nil {
-			if _, err := q.budgetLeft(ctx, agent); err != nil {
-				log.Info("schedule skipped", "why", err)
+			if _, used, err := q.budgetLeft(ctx, agent); used != nil || err != nil {
+				log.Info("schedule skipped", "why", cmp.Or(used, err))
 				continue
 			}
 		}

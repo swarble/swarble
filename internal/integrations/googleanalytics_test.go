@@ -31,7 +31,7 @@ func gaKey(t *testing.T) string {
 
 func TestGoogleAnalyticsKind(t *testing.T) {
 	key := gaKey(t)
-	values, secrets, err := Merge(&googleAnalyticsKind, models.Integration{}, map[string]string{
+	values, secrets, err := Merge("en", &googleAnalyticsKind, models.Integration{}, map[string]string{
 		"service_account_key": key, "properties": "properties/123 https://analytics.google.com/analytics/web/#/p456/reports",
 	})
 	if err != nil || values["account"] != "swarble@acme-ga.iam.gserviceaccount.com" || values["properties"] != "123, 456" ||
@@ -45,19 +45,19 @@ func TestGoogleAnalyticsKind(t *testing.T) {
 	} {
 		var v map[string]string
 		json.Unmarshal([]byte(submitted), &v)
-		if _, _, err := Merge(&googleAnalyticsKind, models.Integration{}, v); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := Merge("en", &googleAnalyticsKind, models.Integration{}, v); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Merge(%s) = %v, want %q", submitted, err, want)
 		}
 	}
 
-	in := View(models.Integration{ID: "google-analytics", Type: "google_analytics", Name: "Google Analytics", Values: values, Secrets: secrets})
+	in := View("en", models.Integration{ID: "google-analytics", Type: "google_analytics", Name: "Google Analytics", Values: values, Secrets: secrets})
 	if !in.Configured || !in.SecretsSet["service_account_key"] || in.Summary != "123, 456" {
 		t.Errorf("view = %+v", in)
 	}
 	if DefaultName(&googleAnalyticsKind, values) != "Google Analytics" {
 		t.Errorf("named %q", DefaultName(&googleAnalyticsKind, values))
 	}
-	if s := googleAnalyticsKind.summary(map[string]string{"properties": "1, 2, 3"}); s != "3 properties" {
+	if s := googleAnalyticsKind.summary("en", map[string]string{"properties": "1, 2, 3"}); s != "3 properties" {
 		t.Errorf("summary of three = %q", s)
 	}
 

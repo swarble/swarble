@@ -252,7 +252,7 @@ func checkAgent(c *gin.Context, in models.Agent) (models.Agent, bool) {
 		a.Provider = r.Providers[0]
 	}
 	if err := a.Validate(); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return a, false
 	}
 	return a, true
@@ -278,10 +278,10 @@ func (s *server) checkTeam(c *gin.Context, id string, a models.Agent) bool {
 	m, ok := byID[a.ReportsTo]
 	switch {
 	case !ok:
-		writeError(c, http.StatusBadRequest, "There is no agent "+a.ReportsTo+" to report to.")
+		writeError(c, http.StatusBadRequest, "There is no agent %s to report to.", a.ReportsTo)
 		return false
 	case !m.Manager:
-		writeError(c, http.StatusBadRequest, m.Name+" isn't a manager: make it one first.")
+		writeError(c, http.StatusBadRequest, "%s isn't a manager: make it one first.", m.Name)
 		return false
 	}
 	// Up from its manager, to the top: never back to it.

@@ -1,24 +1,28 @@
 package models
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/swarble/swarble/internal/i18n"
+)
 
 // Tool is something an agent may be allowed to do. The names are Swarble's
 // own, the same for every runner: each runner turns them into its own tools
 // (Claude Code's Read, Glob and Grep are "read").
 type Tool struct {
 	Name        string `json:"name"`        // e.g. "read"
-	Description string `json:"description"` // what it lets an agent do
+	Description string `json:"description"` // what it lets an agent do, for people: marked with i18n.Mark
 }
 
 // Tools are what an agent can be allowed to do, within what agents may do on
 // this computer (see Access). It does what it may without asking anyone,
 // since nobody is there to answer while it works.
 var Tools = []Tool{
-	{"read", "Read files"},
-	{"write", "Write files"},
-	{"run", "Run commands"},
-	{"web", "Search and read the web"},
-	{"browser", "Use a web browser"},
+	{"read", i18n.Mark("Read files")},
+	{"write", i18n.Mark("Write files")},
+	{"run", i18n.Mark("Run commands")},
+	{"web", i18n.Mark("Search and read the web")},
+	{"browser", i18n.Mark("Use a web browser")},
 }
 
 // DefaultTools are the tools of an agent whose AGENT.md names none: all but

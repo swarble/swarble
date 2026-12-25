@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, roleAtLeast, type Agent, type Info, type Message, type Run, type User } from './api'
 import { PersonFace } from './avatars'
 import { ago, isActive, POLL_MS } from './format'
+import { locale, t } from './i18n'
 import { Markdown } from './Markdown'
 import { usePeople } from './peopleContext'
 import { PersonLink } from './PersonCard'
@@ -126,14 +127,14 @@ export function Home({ agents, info, user, onChanged }: { agents: Agent[] | null
 
   return (
     <div className="page feed-page">
-      <PageHead title="Home" />
+      <PageHead title={t.home.title} />
       {needs.length > 0 && (
         <section className="needs-you" aria-labelledby="needs-you">
           <h2 className="needs-you-head" id="needs-you">
-            Needs you
+            {t.home.needsYou}
             {needs.length > NEEDS_SHOWN && (
               <button type="button" className="link-btn small" onClick={() => setAllNeeds(!allNeeds)}>
-                {allNeeds ? 'Show less' : `and ${needs.length - NEEDS_SHOWN} more`}
+                {allNeeds ? t.home.showLess : t.home.andMore(needs.length - NEEDS_SHOWN)}
               </button>
             )}
           </h2>
@@ -145,7 +146,7 @@ export function Home({ agents, info, user, onChanged }: { agents: Agent[] | null
       {agents && <Composer agents={agents} people={people} info={info} user={user} onPosted={refresh} />}
       {error && <p className="form-error">{error}</p>}
       {items?.length === 0 && messages.length === 0 && agents && agents.length > 0 && (
-        <p className="empty-note">Nothing yet. Give an agent a task above, or say something to the people: what happens shows here.</p>
+        <p className="empty-note">{t.home.empty}</p>
       )}
       <div className="feed">
         {entries.map((e) => {
@@ -157,7 +158,7 @@ export function Home({ agents, info, user, onChanged }: { agents: Agent[] | null
       {entries.length > 0 && (more || moreMessages) && (
         <div className="feed-more">
           <button className="ghost" onClick={loadMore} disabled={loading}>
-            {loading ? 'Loading…' : 'Show older'}
+            {loading ? t.common.loading : t.home.showOlder}
           </button>
         </div>
       )}
@@ -181,20 +182,20 @@ function MessageCard({ message: m, user, onDeleted }: { message: Message; user: 
       <div className="message-main">
         <header className="message-head">
           <PersonLink id={m.user_id}>
-            <strong>{m.user_name || 'Someone who left'}</strong>
+            <strong>{m.user_name || t.common.someoneWhoLeft}</strong>
           </PersonLink>
           {writer?.title && <small className="muted">{writer.title}</small>}
-          <small className="muted" title={new Date(m.created_at).toLocaleString()}>
+          <small className="muted" title={new Date(m.created_at).toLocaleString(locale())}>
             {ago(m.created_at)}
           </small>
-          {to.length > 0 && <span className="chip message-to">to {to.join(', ')}</span>}
+          {to.length > 0 && <span className="chip message-to">{t.home.message.to(to.join(', '))}</span>}
           {(mine || roleAtLeast(user.role, 'admin')) && (
             <button
               type="button"
               className="link-btn small"
-              onClick={() => confirm('Delete this message? Its files stay.') && api.deleteMessage(m.id).then(onDeleted, () => {})}
+              onClick={() => confirm(t.home.message.deleteConfirm) && api.deleteMessage(m.id).then(onDeleted, () => {})}
             >
-              Delete
+              {t.common.delete}
             </button>
           )}
         </header>

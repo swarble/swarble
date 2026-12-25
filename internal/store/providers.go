@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -113,7 +114,7 @@ func (s *Store) ProviderKey(ctx context.Context, id string) (string, error) {
 	}
 	key, err := s.unseal(secret, id)
 	if err != nil {
-		return "", fmt.Errorf("the key of %s can't be read with this secret.key: save it again in Settings → AI", id)
+		return "", i18n.Errorf("the key of %s can't be read with this secret.key: save it again in Settings → AI", id)
 	}
 	return key, nil
 }

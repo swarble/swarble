@@ -40,7 +40,7 @@ func (s *server) saveBudget(c *gin.Context) {
 		return
 	}
 	if err := models.CheckBudget(in.Budget); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	if err := s.store.SetBudget(c.Request.Context(), math.Round(in.Budget*100)/100); err != nil {

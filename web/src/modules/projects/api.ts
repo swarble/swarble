@@ -1,4 +1,5 @@
 import { moduleCall, type Run } from '../../api'
+import { t } from './i18n'
 
 // The Projects module's API, under /api/m/projects (modules/projects/
 // handlers.go).
@@ -8,7 +9,21 @@ export type Status = 'todo' | 'doing' | 'review' | 'done'
 // statuses are the board's columns, in order.
 export const statuses: Status[] = ['todo', 'doing', 'review', 'done']
 
-export const statusName: Record<Status, string> = { todo: 'To do', doing: 'Doing', review: 'Review', done: 'Done' }
+// statusName is a column's name, in the language the UI is in.
+export const statusName: Record<Status, string> = {
+  get todo() {
+    return t.status.todo
+  },
+  get doing() {
+    return t.status.doing
+  },
+  get review() {
+    return t.status.review
+  },
+  get done() {
+    return t.status.done
+  },
+}
 
 export type Project = {
   id: number

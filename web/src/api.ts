@@ -78,10 +78,19 @@ export type Message = {
 // replies, and the oldest.
 export type Unread = { count: number; run_id: number; root_id: number; text: string }
 
+// A language Swarble's screens can be in, and its agents write in.
+export type Language = {
+  code: string // its code, such as "en"
+  name: string // its name in English, as agents are told it: "Turkish"
+  native: string // its name in itself, as the picker shows it: "Türkçe"
+}
+
 // What the UI needs before anyone signs in.
 export type State = {
   setup_needed: boolean
   company: string
+  language: string // the company's language, which the UI and the agents use: "en"
+  languages: Language[] // the languages a company can pick
   user: User | null
   boot: number // when this run of Swarble started: another after a restart
 }
@@ -96,7 +105,7 @@ export type Agent = {
   title: string
   avatar?: string // its face, e.g. "f07"; '' for the one its ID gives it (see faceOf)
   color?: string // its color, e.g. "teal"; '' for the one its ID gives it (see toneOf)
-  runner: string // 'claude' or 'opencode'
+  runner: string // 'claude', 'opencode' or 'codex'
   provider: string // e.g. 'anthropic'
   model: string
   tools: string[] // of 'read', 'write', 'run', 'web', 'browser'
@@ -316,6 +325,45 @@ export type RunnerInfo = {
   signed_in: string[] // the providers it is signed in to by itself
   account: string // who it is signed in as, e.g. "Claude Max · ada@acme.com"
   ready: Record<string, ReadyBy>
+  install_script: string // its own installer, piped to install_shell
+  install_shell: string // bash or sh
+  sign_in: RunnerSignInHow | null // how it signs in to a plan from Settings → AI; null if it can't
+}
+
+// How a runner signs in to a plan from Settings → AI.
+export type RunnerSignInHow = {
+  plan: string // what it signs in with: "Claude" or "ChatGPT"
+  provider: string // the AI provider it signs in to
+  paste: boolean // it asks for the code its sign-in page shows
+}
+
+// A sign-in of a runner from Settings → AI (GET /api/runners/sign-in): the
+// one going on, or the last.
+export type RunnerSignIn = {
+  runner: string
+  running: boolean // it waits for the person to sign in
+  plan: string
+  paste: boolean // it asks for the code the sign-in page shows; else code is the one to enter there
+  url: string // the page to sign in on; '' until the runner printed it
+  code: string // the code to enter there; '' if the runner prints none
+  answer: string // what the runner said of the code pasted last, while it waits for another
+  log: string[]
+  error: string // why it failed, in the company's language; '' if it didn't
+  by: string // who started it
+  started_at: number
+  ended_at: number // 0 while it runs
+}
+
+// An install of a runner from Settings → AI (GET /api/runners/install): the
+// one going on, or the last.
+export type RunnerInstall = {
+  runner: string
+  running: boolean
+  error: string // why it failed, in the company's language; '' if it didn't
+  log: string[] // the last lines its installer wrote
+  by: string // who started it
+  started_at: number
+  ended_at: number // 0 while it runs
 }
 
 export type ProviderStatus = { id: string; name: string; local: boolean; has_key: boolean; ready: boolean }
@@ -332,7 +380,36 @@ export type Access = {
   browser_window: boolean
 }
 
+// What Swarble knows of its releases (GET /api/update), for admins.
+export type UpdateStatus = {
+  current: string // this Swarble's version: a release's tag, or dev
+  latest?: string // the latest release's tag, once a check found it
+  notes?: string // the latest release's page: what changed
+  available: boolean // latest is newer than current
+  no_release?: boolean // GitHub has no release for this computer yet
+  checked_at?: string // when Swarble last asked
+  error?: string // why the last check failed
+  check: boolean // it checks every day; off, only on Check now
+  can_install: boolean // Swarble can install it and restart, from here
+  how_to?: string // how to update it where it runs, when it can't itself
+  command?: string // the command for how_to
+  app?: MacAppStatus // Swarble for Mac, where the app runs this Swarble
+}
+
+/** Swarble for Mac, the app that runs Swarble on a Mac, as Settings → Updates shows it. */
+export type MacAppStatus = {
+  version: string // as a release names it: v0.1.0
+  release: boolean // false for an app built in Xcode, which has no update
+  latest: string // the version that goes with this Swarble
+  notes: string // latest's release page: what changed
+  available: boolean // latest is newer than version
+  can_install: boolean // Swarble can put latest in the app's place
+  how_to?: string // why it can't, and to download it instead
+  download?: string // latest's disk image, to install by hand
+}
+
 export type Info = {
+  version: string // this Swarble's version: a release's tag, or dev
   agent_user: string // the user of this computer that runs agents; '' for Swarble's own
   docker: boolean // Swarble runs in its Docker image
   can_restart: boolean // an admin can restart Swarble from its settings
@@ -344,6 +421,7 @@ export type Info = {
   browser_problem: string // why agents can't use a browser here; '' if they can
   files_folder: string // the folder of the company's files on the server
   modules: ModuleInfo[] // the modules Swarble has, on or off
+  artifacts: boolean // artifacts are on: their page, their menu item and posts' chips of them show (see ArtifactsOn)
   organization: Org // the organization the page works in
   organizations: Org[] // those of the person signed in that Swarble serves
 }
@@ -597,7 +675,7 @@ export const memoryURL = (name: string, download = false) => `/api/memory/${q(na
 
 export const api = {
   state: () => call<State>('GET', '/state'),
-  setup: (s: { company: string; name: string; email: string; password: string }) => call<{ user: User }>('POST', '/setup', s),
+  setup: (s: { company: string; language: string; name: string; email: string; password: string }) => call<{ user: User }>('POST', '/setup', s),
   signIn: (email: string, password: string) => call<User>('POST', '/signin', { email, password }),
   signOut: () => call<void>('POST', '/signout'),
   invite: (token: string) => call<{ role: Role; invited_by: string; company: string }>('GET', `/join/${q(token)}`),
@@ -699,6 +777,13 @@ export const api = {
 
   setModule: (id: string, on: boolean) => call<ModuleInfo>('PUT', `/modules/${q(id)}`, { on }),
   setRunner: (id: string, enabled: boolean) => call<{ id: string; enabled: boolean }>('PUT', `/runners/${id}`, { enabled }),
+  runnerInstall: () => call<RunnerInstall | null>('GET', '/runners/install'),
+  installRunner: (id: string) => call<RunnerInstall>('POST', `/runners/${id}/install`),
+  runnerSignIn: () => call<RunnerSignIn | null>('GET', '/runners/sign-in'),
+  signInRunner: (id: string) => call<RunnerSignIn>('POST', `/runners/${id}/sign-in`),
+  pasteSignInCode: (id: string, code: string) => call<RunnerSignIn>('POST', `/runners/${id}/sign-in/code`, { code }),
+  cancelSignIn: (id: string) => call<void>('DELETE', `/runners/${id}/sign-in`),
+  signOutRunner: (id: string) => call<void>('POST', `/runners/${id}/sign-out`),
   setAccess: (a: Access) => call<Access>('PUT', '/access', a),
 
   secrets: () => call<Secret[]>('GET', '/secrets'),
@@ -720,9 +805,15 @@ export const api = {
   telegramChats: (id: string) => call<{ bot: string; chats: TelegramChat[] }>('GET', `/integrations/${q(id)}/telegram/chats`),
   unlinkTelegramChat: (id: string, chat: string) => call<void>('DELETE', `/integrations/${q(id)}/telegram/chats/${q(chat)}`),
 
-  setCompany: (name: string) => call<{ company: string }>('PUT', '/company', { name }),
+  // setCompany changes the company's name, its language, or both.
+  setCompany: (c: { name?: string; language?: string }) => call<{ company: string; language: string }>('PUT', '/company', c),
   data: () => call<DataUsage>('GET', '/data'),
   // deleteFiles accepts that every one of the company's files goes too.
   reset: (company: string, deleteFiles: boolean) => call<void>('POST', '/reset', { company, delete_files: deleteFiles }),
   restart: () => call<{ boot: number }>('POST', '/restart'),
+  // check asks GitHub again, if the last answer is older than half a minute.
+  update: (check = false) => call<UpdateStatus>('GET', check ? '/update?check=1' : '/update'),
+  setUpdateCheck: (check: boolean) => call<UpdateStatus>('PUT', '/update', { check }),
+  installUpdate: () => call<{ from: string; to: string; restart: boolean; boot: number }>('POST', '/update'),
+  installAppUpdate: () => call<{ from: string; to: string; running: boolean }>('POST', '/update/app'),
 }

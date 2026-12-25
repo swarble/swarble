@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type Agent, type AgentMemory as Memory, type MemoryFile } from './api'
 import { ago, size } from './format'
+import { t } from './i18n'
 import { NoteIcon, TrashIcon } from './icons'
 import { errorText } from './ui'
 
@@ -33,7 +34,7 @@ export function AgentMemory({ agent }: { agent: Agent }) {
       const m = await api.saveAgentMemory(agent.id, text)
       setMemory(m)
       setContent(m.content)
-      setNotice({ ok: true, text: text.trim() ? 'Saved.' : `${agent.name} forgot all of it.` })
+      setNotice({ ok: true, text: text.trim() ? t.common.saved : t.agentMemory.forgotAll(agent.name) })
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
     }
@@ -52,32 +53,22 @@ export function AgentMemory({ agent }: { agent: Agent }) {
         }}
       >
         <div>
-          <h2>{agent.name}’s memory</h2>
+          <h2>{t.agentMemory.title(agent.name)}</h2>
           <p className="muted small">
-            {memory?.updated_at ? `Changed ${ago(memory.updated_at)} · ${size(memory.size)}, of which it is told ${size(told)} before every task` : 'Nothing yet.'}
+            {memory?.updated_at ? t.agentMemory.facts(ago(memory.updated_at), size(memory.size), size(told)) : t.agentMemory.nothingYet}
           </p>
         </div>
-        <p className="muted small">
-          What {agent.name} learned in its work that helps it later: what people prefer, decisions, where things are, mistakes not to make
-          again. It saves each as it learns it, and is told this index before every task; the details go in its topic files, below, which
-          it reads when a task needs them. Correct what is wrong; it goes by what you write. The company’s memory and rules, which every
-          agent knows, are in Settings → Memory and Settings → Company.
-        </p>
-        {over && (
-          <p className="banner">
-            It is longer than the {size(told)} {agent.name} is told of it: the rest is cut. {agent.name} moves the details into topic files
-            itself in its next task, if it can write files; or move them yourself.
-          </p>
-        )}
+        <p className="muted small">{t.agentMemory.about(agent.name)}</p>
+        {over && <p className="banner">{t.agentMemory.tooLong(size(told), agent.name)}</p>}
         <label className="field">
-          <span>MEMORY.md, in Markdown</span>
+          <span>{t.agentMemory.label}</span>
           <textarea
             value={content}
             onChange={(e) => {
               setContent(e.target.value)
               setNotice(null)
             }}
-            placeholder={'- Ada wants figures in a table.\n- memory-topics/customers.md: who our customers are'}
+            placeholder={t.agentMemory.example}
           />
         </label>
         {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
@@ -86,14 +77,14 @@ export function AgentMemory({ agent }: { agent: Agent }) {
             <button
               type="button"
               className="danger-link push-left"
-              onClick={() => confirm(`Clear ${agent.name}’s memory? It forgets all of MEMORY.md; its topic files stay.`) && save('')}
+              onClick={() => confirm(t.agentMemory.clearConfirm(agent.name)) && save('')}
               disabled={saving}
             >
-              Clear
+              {t.agentMemory.clear}
             </button>
           )}
           <button className="primary" disabled={saving || content === (memory?.content ?? '')}>
-            Save
+            {t.common.save}
           </button>
         </div>
       </form>
@@ -107,13 +98,10 @@ function Topics({ agent, topics, onChanged }: { agent: Agent; topics: MemoryFile
   const [open, setOpen] = useState('')
   return (
     <section className="card topics">
-      <h2>Topic files</h2>
-      <p className="muted small">
-        The details {agent.name} keeps, a file per subject, in <code>memory-topics/</code> of its workspace. What it learned is no longer
-        true goes to <code>archive.md</code>, with the day it went.
-      </p>
+      <h2>{t.agentMemory.topics.title}</h2>
+      <p className="muted small">{t.agentMemory.topics.about(agent.name, <code>memory-topics/</code>, <code>archive.md</code>) /* i18n-ignore */}</p>
       {topics.length === 0 ? (
-        <p className="empty-note">None yet.</p>
+        <p className="empty-note">{t.agentMemory.topics.none}</p>
       ) : (
         <ul className="topic-list">
           {topics.map((t) => (
@@ -165,9 +153,9 @@ function TopicEditor({ agent, name, onChanged, onDeleted }: { agent: Agent; name
     e.preventDefault()
     setNotice(null)
     try {
-      const t = await api.saveAgentTopic(agent.id, name, content)
-      setTopic(t)
-      setNotice({ ok: true, text: 'Saved.' })
+      const saved = await api.saveAgentTopic(agent.id, name, content)
+      setTopic(saved)
+      setNotice({ ok: true, text: t.common.saved })
       onChanged()
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
@@ -175,7 +163,7 @@ function TopicEditor({ agent, name, onChanged, onDeleted }: { agent: Agent; name
   }
 
   async function remove() {
-    if (!confirm(`Delete ${name}? ${agent.name} forgets what it says.`)) return
+    if (!confirm(t.agentMemory.topics.deleteConfirm(name, agent.name))) return
     try {
       await api.deleteAgentTopic(agent.id, name)
       onDeleted()
@@ -187,16 +175,16 @@ function TopicEditor({ agent, name, onChanged, onDeleted }: { agent: Agent; name
   return (
     <form className="form topic-editor" onSubmit={save}>
       <label className="field">
-        <span>{name}, in Markdown</span>
+        <span>{t.agentMemory.topics.inMarkdown(name)}</span>
         <textarea value={content} onChange={(e) => (setContent(e.target.value), setNotice(null))} />
       </label>
       {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
       <div className="form-actions">
         <button type="button" className="danger-link push-left" onClick={remove}>
-          <TrashIcon size={14} /> Delete
+          <TrashIcon size={14} /> {t.common.delete}
         </button>
         <button className="primary" disabled={!topic || content === (topic.content ?? '')}>
-          Save
+          {t.common.save}
         </button>
       </div>
     </form>

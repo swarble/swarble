@@ -3,6 +3,7 @@ import { api, type Agent, type Info, type User } from './api'
 import { AgentCard } from './AgentCard'
 import { go } from './App'
 import { names, presenceOf, type Issue } from './format'
+import { t } from './i18n'
 import { PlusIcon } from './icons'
 import { Office } from './office/Office'
 import { can } from './roles'
@@ -56,10 +57,11 @@ export function OfficePage({
         {dozing.map((d) => (
           <p key={d.runner} className="banner office-bar">
             <span>
-              {d.runner} is turned off: {names(d.agents, agents)} {d.agents.length === 1 ? 'dozes' : 'doze'} until{' '}
-              {admin ? 'it is turned on again' : 'an admin turns it on again'}.
+              {admin
+                ? t.officePage.runnerOffForAdmin(d.runner, names(d.agents, agents), d.agents.length)
+                : t.officePage.runnerOff(d.runner, names(d.agents, agents), d.agents.length)}
             </span>
-            {admin && <a href="#/settings/ai">Turn it on in Settings → AI</a>}
+            {admin && <a href="#/settings/ai">{t.officePage.turnOn}</a>}
           </p>
         ))}
       </div>
@@ -68,10 +70,10 @@ export function OfficePage({
   return (
     <>
       <header className="office-head">
-        <h1 className="clamp-1">Office</h1>
+        <h1 className="clamp-1">{t.officePage.title}</h1>
         {editor && (
           <a className="primary" href="#/new">
-            <PlusIcon /> New agent
+            <PlusIcon /> {t.officePage.newAgent}
           </a>
         )}
       </header>

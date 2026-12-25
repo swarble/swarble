@@ -4,7 +4,7 @@ package runner
 // the MCP server of its own tools (officeServer): search_memory and
 // read_memory, which find and read what the office keeps, and remember,
 // which saves a line in the agent's own memory. Their names and arguments
-// are a contract that only grows (see the README's "Memory format"): what
+// are a contract that only grows (see docs/memory-format.md): what
 // they find may change, how they are called doesn't.
 
 import (

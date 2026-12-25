@@ -7,7 +7,8 @@ package connect
 
 // Result is a successful connection test.
 type Result struct {
-	// Message says what it connected to, as whom, in a sentence or two:
+	// Message says what it connected to, as whom, in a sentence or two, in
+	// the language of the test's context (see i18n.Language):
 	// "Connected to Google Analytics as swarble@acme.iam.gserviceaccount.com.
 	// It sees 3 properties."
 	Message string `json:"message"`

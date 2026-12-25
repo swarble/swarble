@@ -35,7 +35,7 @@ func (s *server) saveSecret(c *gin.Context) {
 	}
 	sec := models.Secret{Name: c.Param("name"), Description: strings.TrimSpace(in.Description)}
 	if err := models.CheckSecretName(sec.Name); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	value := strings.TrimSpace(in.Value)

@@ -1,10 +1,11 @@
 package models
 
 import (
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Where agents may read and write files (Access.Files).
@@ -84,11 +85,11 @@ func (a Access) Clean() (Access, error) {
 	})
 	switch {
 	case len(a.Only) > 50 || len(a.Sites) > 100:
-		return a, errors.New("That is too many programs or sites.")
+		return a, i18n.Errorf("That is too many programs or sites.")
 	case slices.ContainsFunc(a.Only, func(p string) bool { return !programName.MatchString(p) }):
-		return a, errors.New("Write each program as its name alone, like git or npm.")
+		return a, i18n.Errorf("Write each program as its name alone, like git or npm.")
 	case slices.ContainsFunc(a.Sites, func(s string) bool { return !siteName.MatchString(s) }):
-		return a, errors.New("Write each site as its name alone, like github.com, or *.example.com for every site under it.")
+		return a, i18n.Errorf("Write each site as its name alone, like github.com, or *.example.com for every site under it.")
 	}
 	return a, nil
 }

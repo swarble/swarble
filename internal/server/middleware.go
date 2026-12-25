@@ -53,19 +53,25 @@ func (s *server) signedIn(c *gin.Context) {
 func atLeast(role string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !models.RoleAtLeast(currentUser(c).Role, role) {
-			writeError(c, http.StatusForbidden, "Only "+roleNames[role]+" can do this.")
+			onlyRole(c, role)
 			return
 		}
 		c.Next()
 	}
 }
 
-// roleNames says who may do what a role may, in a sentence: "an editor".
-var roleNames = map[string]string{
-	models.RoleOwner:  "an owner",
-	models.RoleAdmin:  "an admin",
-	models.RoleEditor: "an editor or an admin",
-	models.RoleUser:   "a member",
+// onlyRole answers that only who may do what role may can do this.
+func onlyRole(c *gin.Context, role string) {
+	switch role {
+	case models.RoleOwner:
+		writeError(c, http.StatusForbidden, "Only an owner can do this.")
+	case models.RoleAdmin:
+		writeError(c, http.StatusForbidden, "Only an admin can do this.")
+	case models.RoleEditor:
+		writeError(c, http.StatusForbidden, "Only an editor or an admin can do this.")
+	default:
+		writeError(c, http.StatusForbidden, "Only a member can do this.")
+	}
 }
 
 // can reports whether who made the request may do what role may.

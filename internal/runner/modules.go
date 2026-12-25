@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
@@ -63,16 +64,16 @@ func (o moduleOffice) Run(ctx context.Context, id int64) (models.Run, error) {
 func (o moduleOffice) StartRun(ctx context.Context, r models.Run) (models.Run, error) {
 	a, err := o.q.store.Agent(ctx, r.AgentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return models.Run{}, fmt.Errorf("There is no agent %q.", r.AgentID)
+		return models.Run{}, i18n.Errorf("There is no agent %q.", r.AgentID)
 	}
 	if err != nil {
 		return models.Run{}, err
 	}
 	switch prompt := strings.TrimSpace(r.Prompt); {
 	case prompt == "":
-		return models.Run{}, errors.New("The task is empty.")
+		return models.Run{}, i18n.Errorf("The task is empty.")
 	case len(prompt) > models.MaxPrompt:
-		return models.Run{}, errors.New("The task is too long: at most 100 KB.")
+		return models.Run{}, i18n.Errorf("The task is too long: at most 100 KB.")
 	}
 	if r.ParentID != 0 {
 		root, err := o.q.store.Run(ctx, r.ParentID)

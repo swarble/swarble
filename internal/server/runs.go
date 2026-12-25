@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -81,8 +82,8 @@ func (s *server) readTask(c *gin.Context, agentID string) (in task, ok bool) {
 		return in, false
 	}
 	in.Prompt, in.Skill = strings.TrimSpace(in.Prompt), strings.TrimSpace(in.Skill)
-	if msg := s.checkTask(c.Request.Context(), agentID, in.Skill, in.Prompt); msg != "" {
-		writeError(c, http.StatusBadRequest, msg)
+	if err := s.checkTask(c.Request.Context(), agentID, in.Skill, in.Prompt); err != nil {
+		writeErr(c, http.StatusBadRequest, err)
 		return in, false
 	}
 	if len(in.Files) > models.MaxRunFiles {
@@ -93,7 +94,7 @@ func (s *server) readTask(c *gin.Context, agentID string) (in task, ok bool) {
 	for _, f := range in.Files {
 		clean, ok := s.store.CleanFilePath(f)
 		if !ok || !s.store.IsFile(c.Request.Context(), clean) {
-			writeError(c, http.StatusBadRequest, "There is no file "+f+" in the company's files.")
+			writeError(c, http.StatusBadRequest, "There is no file %s in the company's files.", f)
 			return in, false
 		}
 		if !slices.Contains(files, clean) {
@@ -107,25 +108,25 @@ func (s *server) readTask(c *gin.Context, agentID string) (in task, ok bool) {
 // checkTask says what is wrong with a run of agent agentID that does skill
 // (or a task, for ""), for prompt; "" if nothing is. A skill's run needs no
 // prompt, unless the skill asks for something (its input).
-func (s *server) checkTask(ctx context.Context, agentID, skill, prompt string) string {
+func (s *server) checkTask(ctx context.Context, agentID, skill, prompt string) error {
 	needsPrompt := true
 	if skill != "" {
 		sk, err := s.store.Skill(ctx, agentID, skill)
 		if err != nil {
-			return "The agent has no skill " + skill + "."
+			return i18n.Errorf("The agent has no skill %s.", skill)
 		}
 		needsPrompt = sk.Input != ""
 		if needsPrompt && prompt == "" {
-			return "Say what to run it for: " + sk.Input + "."
+			return i18n.Errorf("Say what to run it for: %s.", sk.Input)
 		}
 	}
 	switch {
 	case prompt == "" && needsPrompt:
-		return "Write the task first."
+		return i18n.Errorf("Write the task first.")
 	case len(prompt) > models.MaxPrompt:
-		return "The task is too long: at most 100 KB."
+		return i18n.Errorf("The task is too long: at most 100 KB.")
 	}
-	return ""
+	return nil
 }
 
 // createRun answers POST /api/agents/:id/runs: it gives the agent the task

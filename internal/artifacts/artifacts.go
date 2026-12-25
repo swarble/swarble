@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
 )
@@ -102,9 +103,10 @@ func (f *Fetcher) Data(ctx context.Context, a models.Artifact, fresh bool) (mode
 }
 
 // refresh fetches every source of artifact a, whose data was old, and keeps
-// what they gave.
+// what they gave, with why a source couldn't be fetched in the company's
+// language.
 func (f *Fetcher) refresh(a models.Artifact, old models.ArtifactData) (models.ArtifactData, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), refreshTime)
+	ctx, cancel := context.WithTimeout(f.store.WithLanguage(context.Background()), refreshTime)
 	defer cancel()
 	agent := f.agent(ctx, a.AgentID)
 	data := models.ArtifactData{Version: a.Version, RefreshedAt: time.Now().UnixMilli(), Sources: map[string]models.SourceData{}}
@@ -115,7 +117,7 @@ func (f *Fetcher) refresh(a models.Artifact, old models.ArtifactData) (models.Ar
 			got, err := f.Fetch(ctx, src, agent)
 			d := models.SourceData{Data: got, FetchedAt: data.RefreshedAt}
 			if err != nil {
-				d = models.SourceData{Data: json.RawMessage("null"), Error: err.Error()}
+				d = models.SourceData{Data: json.RawMessage("null"), Error: i18n.Text(i18n.Language(ctx), err)}
 				if before, ok := old.Sources[src.Name]; ok && old.Version == a.Version {
 					d.Data, d.FetchedAt = before.Data, before.FetchedAt
 				}

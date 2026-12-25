@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type FormEvent, type ReactNode } f
 import { api, type Agent, type User } from './api'
 import { cardAnchor, useCard } from './AgentCard'
 import { PersonFace, toneOf } from './avatars'
+import { t } from './i18n'
 import { usePeople } from './peopleContext'
 import { QuestionLine } from './Questions'
 import { roleName } from './roles'
@@ -78,7 +79,7 @@ export function PersonCard({
     try {
       await api.sendMessage(`@${person.name} ${text.trim()}`)
       setText('')
-      setNotice({ ok: true, text: 'Said on Home.' })
+      setNotice({ ok: true, text: t.personCard.said })
       onChanged()
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
@@ -94,19 +95,19 @@ export function PersonCard({
           <div className="pcard-titles">
             <span className="pcard-name clamp-1">
               {person.name}
-              {me && <span className="muted"> (you)</span>}
+              {me && <span className="muted"> {t.personCard.you}</span>}
             </span>
             {person.title && <span className="muted small clamp-1">{person.title}</span>}
-            <span className="badge">{roleName[person.role] ?? person.role}</span>
+            <span className="badge">{roleName(person.role)}</span>
           </div>
-          <button type="button" className="icon-btn pcard-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn pcard-close" onClick={onClose} aria-label={t.common.close}>
             <CloseIcon />
           </button>
         </header>
         {person.about && <p className="person-about">{person.about}</p>}
         {questions.length > 0 && (
           <div className="pcard-runs">
-            <span className="pcard-section">{me ? 'Agents wait for your answer' : `Agents wait for ${person.name.split(' ')[0]}’s answer`}</span>
+            <span className="pcard-section">{me ? t.personCard.waitForYou : t.personCard.waitFor(person.name.split(' ')[0])}</span>
             {questions.map(({ q, a }) => (
               <QuestionLine key={q.id} q={q} run={a.asking?.find((r) => r.id === q.run_id)} agent={a} user={user} onDone={onChanged} />
             ))}
@@ -124,21 +125,22 @@ export function PersonCard({
                 }
               }}
               rows={1}
-              placeholder={`Say something to ${person.name.split(' ')[0]}…`}
-              aria-label={`A message to ${person.name}`}
+              placeholder={t.personCard.sayTo(person.name.split(' ')[0])}
+              aria-label={t.personCard.messageTo(person.name)}
             />
             <button className="primary small-btn" disabled={busy || !text.trim()}>
-              {busy ? 'Sending…' : 'Send'}
+              {busy ? t.common.sending : t.common.send}
             </button>
           </form>
         )}
         {notice && (
           <p className={`small pcard-notice ${notice.ok ? 'form-ok' : 'form-error'}`} role="status">
-            {notice.text} {notice.ok && <a href="#/">Open Home</a>}
+            {notice.text} {notice.ok && <a href="#/">{t.personCard.openHome}</a>}
           </p>
         )}
-        {!me && <p className="muted small person-card-foot">No agent answers what you say to people.</p>}
+        {!me && <p className="muted small person-card-foot">{t.personCard.noAgentAnswers}</p>}
       </div>
+      {/* i18n-ignore: class names */}
       {tail && <span className={`pcard-tail is-${tail.side} tone-${tone}`} style={{ left: tail.x, top: tail.y }} aria-hidden="true" />}
     </>
   )

@@ -11,8 +11,8 @@ runs without them: Settings → Modules, the modules' pages, menus and tabs, the
 and their tools are all missing, and their tables aren't built. To work on them, start Swarble with
 `SWARBLE_MODULES=1` (`SWARBLE_MODULES=1 go run . serve`, or in the background service's environment), and turn one on
 in Settings → Modules. Showing them to people is for a later version: then `modulesFor` in
-[`internal/cli/modules.go`](../internal/cli/modules.go) returns them all, and the README gets "What people will
-see" below. Until then, a module's migrations haven't shipped, and may still change; a data folder that ran with
+[`internal/cli/modules.go`](../internal/cli/modules.go) returns them all, and the documentation (docs.swarble.com) gets
+"What people will see" below. Until then, a module's migrations haven't shipped, and may still change; a data folder that ran with
 `SWARBLE_MODULES=1` then needs the module's tables dropped, and its row of `module_schema` deleted.
 
 ## Module, or something else?
@@ -75,8 +75,13 @@ Swarble checks the first three as it starts, and so does `go test ./modules`.
    in an integration, whose tools sign in for agents.
 7. **People decide what costs money.** A module doesn't start runs by itself, and its tools don't let one agent
    start another's work: a person asks (`StartRun` from a handler), or a schedule does.
-8. **Errors for people.** Its API answers `{"error": "…"}` with a sentence a person can act on (`module.Error`), and
-   `module.Fail` for the rest.
+8. **Errors for people.** Its API answers `{"error": "…"}` with a sentence a person can act on (`module.Error`, or
+   `module.Said` for an error made with `module.Errorf`), and `module.Fail` for the rest.
+9. **Words in the company's language.** What people read is written in English, as literal strings, and said in the
+   company's language (see "Languages" in CONTRIBUTING.md): its errors as above; its `Name` and `Description` marked
+   with `i18n.Mark`; what it writes for people to read later (a note on a task) with `i18n.Sprintf(i18n.Language(ctx),
+   …)` as it saves it; and its pages' words in a catalog of its own, as `web/src/modules/projects/i18n/` is. What its
+   tools tell agents stays in English.
 
 ## Its pages
 
@@ -100,12 +105,12 @@ icons' `Icon`), and keeps its styles in a CSS file of its own, its classes named
 2. Make `web/src/modules/<ID>/` with its `WebModule`, and add it to `webModules` in `web/src/modules/index.ts`.
 3. Test it as [`projects/projects_test.go`](projects/projects_test.go) does: a real store, queue and server, with its
    API, tools and events.
-4. Say what it does in the README's Modules section, and list its API there.
+4. Say what it does in the documentation (a page under Using Swarble), and list its API in Reference → HTTP API.
 5. `make test`, then send a pull request.
 
 ## What people will see
 
-This is the README's section for when modules are shown to people.
+This is the documentation's page for when modules are shown to people.
 
 A module is a feature Swarble has that a company turns on when it needs it, such as project management. Settings →
 Modules lists them, for everyone; an admin turns each on or off. A module that is off shows nowhere, and costs agents
@@ -149,7 +154,7 @@ in sees and changes them; only an admin deletes a project, with its tasks.
 
 ## Their API
 
-As the README's API table will list them; every route needs someone signed in, and those marked *admin* an admin.
+As the documentation's API table will list them; every route needs someone signed in, and those marked *admin* an admin.
 
 | | |
 | --- | --- |

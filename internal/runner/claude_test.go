@@ -174,10 +174,17 @@ func TestSystemPrompt(t *testing.T) {
 		"Files: you can read and change files in your workspace and in the company's files only.", "Commands: you can't run any.",
 		"The company's files are in /data/files, a folder that every person and agent of the office shares",
 		"Link such a file in your reply by its path in that folder, like [the report](reports/may.md)",
-		"The current folder is your workspace, which only you see"} {
+		"The current folder is your workspace, which only you see",
+		// A company that picked no language works in the default one.
+		"# Language\n\nThe company works in English. Write in English everything people and your colleagues read from you"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("system prompt lacks %q:\n%s", want, got)
 		}
+	}
+	// One that picked a language has its agents write in it.
+	got = systemPrompt(a, briefing{language: models.Language{Code: "tr", Name: "Turkish", Native: "Türkçe"}})
+	if !strings.Contains(got, "The company works in Turkish. Write in Turkish everything") || strings.Contains(got, "English") {
+		t.Errorf("an agent of a company that works in Turkish is told:\n%s", got)
 	}
 	if strings.Contains(got, "keep each command to one line") {
 		t.Errorf("an agent that can't run commands is told how to:\n%s", got)

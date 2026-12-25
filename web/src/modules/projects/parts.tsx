@@ -6,6 +6,7 @@ import { Icon, type Size } from '../../icons'
 import { Dialog, errorText } from '../../ui'
 import { moduleURL } from '../contract'
 import { projectsApi, statusName, statuses, type Person, type Project, type Status, type Task } from './api'
+import { t } from './i18n'
 
 // Pieces the Projects pages share.
 
@@ -36,15 +37,15 @@ export function Holder({ task, agents, small = false }: { task: Task; agents: Ag
         <span className="clamp-1">{agent.name}</span>
       </span>
     )
-  if (task.agent_id) return <span className="projects-holder muted">An agent that left</span>
+  if (task.agent_id) return <span className="projects-holder muted">{t.holder.agentLeft}</span>
   if (task.user_id)
     return (
       <span className="projects-holder">
         <PersonFace name={task.user_name} id={task.user_id} size={size} />
-        <span className="clamp-1">{task.user_name || 'Someone who left'}</span>
+        <span className="clamp-1">{task.user_name || t.holder.personLeft}</span>
       </span>
     )
-  return <span className="projects-holder muted">Nobody yet</span>
+  return <span className="projects-holder muted">{t.holder.nobody}</span>
 }
 
 /** Whether the agent of task works on it now: its run going is in the task's conversation. */
@@ -81,9 +82,9 @@ export function HolderSelect({
 }) {
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      <option value="">Nobody yet</option>
+      <option value="">{t.holderSelect.nobody}</option>
       {!!agents?.length && (
-        <optgroup label="Agents">
+        <optgroup label={t.holderSelect.agents}>
           {agents.map((a) => (
             <option key={a.id} value={`agent:${a.id}`}>
               {a.name}
@@ -93,7 +94,7 @@ export function HolderSelect({
         </optgroup>
       )}
       {people.length > 0 && (
-        <optgroup label="People">
+        <optgroup label={t.holderSelect.people}>
           {people.map((p) => (
             <option key={p.id} value={`user:${p.id}`}>
               {p.name}
@@ -136,23 +137,30 @@ export function ProjectDialog({
   }
 
   return (
-    <Dialog title={project ? 'Edit the project' : 'New project'} onClose={onClose}>
+    <Dialog title={project ? t.projectDialog.editTitle : t.projectDialog.newTitle} onClose={onClose}>
       <form className="form" onSubmit={save}>
         <label className="field">
-          <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Website launch" maxLength={200} data-autofocus required />
+          <span>{t.projectDialog.name}</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t.projectDialog.nameExample}
+            maxLength={200}
+            data-autofocus
+            required
+          />
         </label>
         <label className="field">
-          <span>What it is for</span>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} placeholder="Optional" />
+          <span>{t.projectDialog.about}</span>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} placeholder={t.projectDialog.aboutPlaceholder} />
         </label>
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           <button type="button" className="ghost" onClick={onClose}>
-            Cancel
+            {t.projectDialog.cancel}
           </button>
           <button className="primary" disabled={busy || !name.trim()}>
-            {project ? 'Save' : 'Make it'}
+            {project ? t.projectDialog.save : t.projectDialog.make}
           </button>
         </div>
       </form>
@@ -196,28 +204,30 @@ export function TaskDialog({
   }
 
   return (
-    <Dialog title="New task" onClose={onClose} wide>
+    <Dialog title={t.taskDialog.title} onClose={onClose} wide>
       <form className="form" onSubmit={save}>
         <label className="field">
-          <span>What is to be done</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Write the about page" maxLength={200} data-autofocus required />
+          <span>{t.taskDialog.what}</span>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t.taskDialog.whatExample}
+            maxLength={200}
+            data-autofocus
+            required
+          />
         </label>
         <label className="field">
-          <span>All one needs to know to do it</span>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={6}
-            placeholder="What it is for, what to look at, where to put what it makes. An agent asked to work on it is told all this."
-          />
+          <span>{t.taskDialog.all}</span>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={6} placeholder={t.taskDialog.allPlaceholder} />
         </label>
         <div className="field-row">
           <label className="field">
-            <span>Given to</span>
+            <span>{t.taskDialog.givenTo}</span>
             <HolderSelect value={holder} onChange={setHolder} agents={agents} people={people} />
           </label>
           <label className="field">
-            <span>Column</span>
+            <span>{t.taskDialog.column}</span>
             <select value={column} onChange={(e) => setColumn(e.target.value as Status)}>
               {statuses.map((s) => (
                 <option key={s} value={s}>
@@ -227,14 +237,14 @@ export function TaskDialog({
             </select>
           </label>
         </div>
-        <span className="field-help">Giving it to an agent doesn’t start its work: you ask it to on the task’s page.</span>
+        <span className="field-help">{t.taskDialog.help}</span>
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           <button type="button" className="ghost" onClick={onClose}>
-            Cancel
+            {t.taskDialog.cancel}
           </button>
           <button className="primary" disabled={busy || !title.trim()}>
-            Add it
+            {t.taskDialog.add}
           </button>
         </div>
       </form>

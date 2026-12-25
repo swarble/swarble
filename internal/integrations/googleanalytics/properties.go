@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // listAll reads every page of a list of the Admin API at path, whose items
@@ -29,7 +31,7 @@ func listAll[T any](ctx context.Context, c *Client, path, field string) ([]T, er
 		if raw := page[field]; len(raw) > 0 {
 			var items []T
 			if err := json.Unmarshal(raw, &items); err != nil {
-				return nil, fmt.Errorf("the answer of the Google Analytics Admin API can't be read: %v", err)
+				return nil, i18n.Errorf("the answer of the %s can't be read: %v", adminAPI.name, err)
 			}
 			out = append(out, items...)
 		}

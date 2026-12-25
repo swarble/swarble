@@ -1,5 +1,9 @@
 # Pushing a tag like v0.1.0 tests Swarble, builds it for Linux and macOS, and
-# publishes a release with the binaries that install.sh downloads.
+# publishes a release with the binaries that install.sh downloads. A release
+# that doesn't bring a new Mac app carries the one that goes with it (MacApp in
+# internal/update/macapp.go), copied from the release that brought it, so that
+# the latest release always has Swarble.dmg to download. One that brings a new
+# app gets it from the apple repository's make publish, once it is notarized.
 name: Release
 
 on:
@@ -23,5 +27,21 @@ jobs:
       - run: make test
       - run: make linux mac VERSION="$GITHUB_REF_NAME"
       - run: gh release create "$GITHUB_REF_NAME" --generate-notes swarble-linux-amd64 swarble-linux-arm64 swarble-darwin-arm64 swarble-darwin-amd64
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Carry the Mac app
+        run: |
+          app=$(sed -n 's/^const MacApp = "\(.*\)"$/\1/p' internal/update/macapp.go)
+          if [ -z "$app" ]; then
+            echo "::error::no MacApp in internal/update/macapp.go"
+            exit 1
+          fi
+          if [ "$app" = "$GITHUB_REF_NAME" ]; then
+            echo "This release brings Swarble for Mac $app: make publish in the apple repository adds it."
+          elif gh release download "$app" -p Swarble.dmg -p Swarble.zip; then
+            gh release upload "$GITHUB_REF_NAME" Swarble.dmg Swarble.zip
+          else
+            echo "::warning::release $app has no Swarble for Mac to carry"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

@@ -3,10 +3,11 @@ package models
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"net/mail"
 	"slices"
 	"strings"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // The roles of a person in an organization, from the most it may do to the
@@ -86,7 +87,7 @@ func CheckNewUser(name, email, password string) error {
 		return err
 	}
 	if !ValidEmail(email) {
-		return errors.New("Write an email address, like alex@example.com.")
+		return i18n.Errorf("Write an email address, like alex@example.com.")
 	}
 	return CheckPassword(password)
 }
@@ -95,9 +96,9 @@ func CheckNewUser(name, email, password string) error {
 func CheckName(name string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
-		return errors.New("Write your name.")
+		return i18n.Errorf("Write your name.")
 	case len(name) > MaxUserName:
-		return errors.New("The name is too long.")
+		return i18n.Errorf("The name is too long.")
 	}
 	return nil
 }
@@ -107,9 +108,9 @@ func CheckName(name string) error {
 func CheckProfile(title, about string) error {
 	switch {
 	case len([]rune(strings.TrimSpace(title))) > MaxTitle:
-		return errors.New("The title is too long: at most 60 characters.")
+		return i18n.Errorf("The title is too long: at most 60 characters.")
 	case len([]rune(strings.TrimSpace(about))) > MaxAbout:
-		return errors.New("What you say about yourself is too long: at most 500 characters.")
+		return i18n.Errorf("What you say about yourself is too long: at most 500 characters.")
 	}
 	return nil
 }
@@ -118,9 +119,9 @@ func CheckProfile(title, about string) error {
 func CheckPassword(password string) error {
 	switch {
 	case len([]rune(password)) < MinPassword:
-		return errors.New("The password needs at least 8 characters.")
+		return i18n.Errorf("The password needs at least 8 characters.")
 	case len(password) > MaxPassword:
-		return errors.New("The password is too long: at most 72 bytes.")
+		return i18n.Errorf("The password is too long: at most 72 bytes.")
 	}
 	return nil
 }

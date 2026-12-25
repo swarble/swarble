@@ -18,6 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
 )
@@ -202,16 +203,20 @@ var pageTypes = map[string]string{
 const HelperScript = "/artifact-lib/swarble.js"
 
 // artifactFile answers GET /artifact/:token/*path: a file of an artifact's
-// page, sandboxed, to anyone who has its signed address.
+// page, sandboxed, to anyone who has its signed address. What it says when
+// it can't is in the company's language.
 func (s *server) artifactFile(c *gin.Context) {
+	// Outside /api, which keeps the company's language in the context.
+	c.Request = c.Request.WithContext(s.store.WithLanguage(c.Request.Context()))
+	ctx := c.Request.Context()
 	id, version, ok := s.readPageToken(c.Param("token"))
 	if !ok {
-		c.String(http.StatusNotFound, "This page's address doesn't last anymore: open the artifact in Swarble again.")
+		c.String(http.StatusNotFound, i18n.Sprintf(i18n.Language(ctx), "This page's address doesn't last anymore: open the artifact in Swarble again."))
 		return
 	}
-	f, info, err := s.store.OpenArtifactFile(c.Request.Context(), id, version, c.Param("path"))
+	f, info, err := s.store.OpenArtifactFile(ctx, id, version, c.Param("path"))
 	if errors.Is(err, store.ErrNotFound) {
-		c.String(http.StatusNotFound, "The page has no such file.")
+		c.String(http.StatusNotFound, i18n.Sprintf(i18n.Language(ctx), "The page has no such file."))
 		return
 	}
 	if err != nil {

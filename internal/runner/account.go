@@ -18,7 +18,10 @@ import (
 // Swarble starts each run through setpriv, from Linux's util-linux, which
 // becomes that user and drops every capability, so that a run can't use
 // the ones Swarble has: CAP_SETUID and CAP_SETGID, which the systemd unit
-// gives it so that it can start programs as another user.
+// gives it so that it can start programs as another user, and CAP_KILL, so
+// that it can stop them. Without CAP_KILL, a signal from Swarble doesn't
+// reach a program of another user: stopping a run, an install or a sign-in
+// would wait until it ended by itself.
 type Account struct {
 	Name     string
 	UID, GID uint32

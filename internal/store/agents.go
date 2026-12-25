@@ -18,6 +18,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -368,7 +369,7 @@ func mcpServers(path string) ([]string, error) {
 	names := slices.Sorted(maps.Keys(config.MCPServers))
 	for _, name := range names {
 		if !mcpServerName.MatchString(name) {
-			return nil, fmt.Errorf("%s: the MCP server %q needs a name of letters, digits, - and _", path, name)
+			return nil, i18n.Errorf("%s: the MCP server %q needs a name of letters, digits, - and _", path, name)
 		}
 	}
 	if names == nil {

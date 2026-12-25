@@ -5,6 +5,7 @@ import { Markdown } from '../../Markdown'
 import { PageHead, errorText } from '../../ui'
 import { moduleURL, type ModulePageProps } from '../contract'
 import { projectsApi, statusName, statuses, type Person, type Project, type Status, type Task } from './api'
+import { t } from './i18n'
 import { Holder, ProjectDialog, TaskDialog, taskURL, working } from './parts'
 
 // How often the board asks again, while it shows: agents move tasks as
@@ -51,7 +52,7 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
   }
 
   async function remove() {
-    if (!data || !confirm(`Delete ${data.project.name}, with its ${data.tasks.length} tasks? Their posts stay.`)) return
+    if (!data || !confirm(t.board.confirmDelete(data.project.name, data.tasks.length))) return
     try {
       await projectsApi.deleteProject(id)
       location.hash = moduleURL('projects')
@@ -71,7 +72,7 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
   return (
     <div className="page projects-page">
       <a className="link-btn back-link" href={moduleURL('projects')}>
-        <ChevronLeftIcon size={15} /> Projects
+        <ChevronLeftIcon size={15} /> {t.board.back}
       </a>
       {error && <p className="form-error">{error}</p>}
       {!data && !error && null}
@@ -82,10 +83,10 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
             actions={
               <>
                 <button className="ghost" onClick={() => setEditing(true)}>
-                  Edit
+                  {t.board.edit}
                 </button>
                 <button className="primary" onClick={() => setAdding('todo')}>
-                  <PlusIcon size={15} /> New task
+                  <PlusIcon size={15} /> {t.board.newTask}
                 </button>
               </>
             }
@@ -120,7 +121,7 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
                     ))}
                   </div>
                   <button className="projects-add" onClick={() => setAdding(s)}>
-                    <PlusIcon size={14} /> Add a task
+                    <PlusIcon size={14} /> {t.board.addTask}
                   </button>
                 </section>
               )
@@ -151,7 +152,7 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
           )}
           {roleAtLeast(user.role, 'admin') && (
             <button type="button" className="danger-link projects-delete" onClick={remove}>
-              Delete this project
+              {t.board.deleteProject}
             </button>
           )}
         </>
@@ -161,23 +162,23 @@ export function Board({ id, agents, user }: ModulePageProps & { id: number }) {
 }
 
 /** A task on the board: a click opens it, and it can be dragged to another column. */
-function TaskCard({ task: t, agents }: { task: Task; agents: ModulePageProps['agents'] }) {
-  const busy = working(t, agents)
+function TaskCard({ task, agents }: { task: Task; agents: ModulePageProps['agents'] }) {
+  const busy = working(task, agents)
   return (
     <a
       className="projects-task"
-      href={taskURL(t.id)}
+      href={taskURL(task.id)}
       draggable
       onDragStart={(e) => {
-        e.dataTransfer.setData('text/x-swarble-task', String(t.id))
+        e.dataTransfer.setData('text/x-swarble-task', String(task.id))
         e.dataTransfer.effectAllowed = 'move'
       }}
     >
-      <span className="clamp-3">{t.title}</span>
+      <span className="clamp-3">{task.title}</span>
       <span className="projects-task-foot">
-        <Holder task={t} agents={agents} small />
-        {busy && <span className="badge running">Working</span>}
-        <small className="muted">#{t.id}</small>
+        <Holder task={task} agents={agents} small />
+        {busy && <span className="badge running">{t.board.working}</span>}
+        <small className="muted">#{task.id}</small>
       </span>
     </a>
   )

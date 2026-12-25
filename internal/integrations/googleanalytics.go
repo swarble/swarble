@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/calendar"
 	"github.com/swarble/swarble/internal/integrations/googleanalytics"
 	"github.com/swarble/swarble/internal/integrations/mcp"
@@ -17,26 +18,26 @@ import (
 var googleAnalyticsKind = Kind{
 	Type: "google_analytics",
 	Name: "Google Analytics",
-	Description: "Lets agents read Google Analytics 4: list the properties, look up their websites and apps, key events, dimensions and metrics, " +
+	Description: i18n.Mark("Lets agents read Google Analytics 4: list the properties, look up their websites and apps, key events, dimensions and metrics, " +
 		"and run reports and realtime reports, through a Google Cloud service account that is a Viewer of the properties. They can't change " +
-		"anything in Google Analytics.",
+		"anything in Google Analytics."),
 	Fields: []Field{
-		{Key: googleanalytics.FieldKey, Label: "Service account key", Kind: "textarea", Secret: true, Required: true,
-			Help: "The JSON key file of a Google Cloud service account, from its Keys tab, in a project with the Google Analytics Data API and the " +
-				"Google Analytics Admin API turned on.",
+		{Key: googleanalytics.FieldKey, Label: i18n.Mark("Service account key"), Kind: "textarea", Secret: true, Required: true,
+			Help: i18n.Mark("The JSON key file of a Google Cloud service account, from its Keys tab, in a project with the Google Analytics Data API and the " +
+				"Google Analytics Admin API turned on."),
 			HelpURL: "https://console.cloud.google.com/iam-admin/serviceaccounts", normalize: calendar.NormalizeKey},
-		{Key: googleanalytics.FieldAccount, Label: "Service account", Placeholder: "swarble@project.iam.gserviceaccount.com",
-			Help: "The service account's email, which you add to each property as a Viewer, under Admin → Property access management. Filled in " +
-				"from the key.", normalize: calendar.NormalizeAccount},
-		{Key: googleanalytics.FieldProperties, Label: "Properties to work on", Placeholder: "123456789, 987654321", List: true,
-			Help: "Property IDs, under Admin → Property details, or links to the properties' reports. Agents reach only these; empty means every " +
-				"property the service account sees.", normalize: googleanalytics.ParseProperties},
+		{Key: googleanalytics.FieldAccount, Label: i18n.Mark("Service account"), Placeholder: "swarble@project.iam.gserviceaccount.com",
+			Help: i18n.Mark("The service account's email, which you add to each property as a Viewer, under Admin → Property access management. Filled in " +
+				"from the key."), normalize: calendar.NormalizeAccount},
+		{Key: googleanalytics.FieldProperties, Label: i18n.Mark("Properties to work on"), Placeholder: "123456789, 987654321", List: true,
+			Help: i18n.Mark("Property IDs, under Admin → Property details, or links to the properties' reports. Agents reach only these; empty means every " +
+				"property the service account sees."), normalize: googleanalytics.ParseProperties},
 	},
 	// "123456789, 987654321"; "3 properties"; the service account
-	summary: func(v map[string]string) string {
+	summary: func(lang string, v map[string]string) string {
 		switch ids := googleanalytics.PropertyIDs(v[googleanalytics.FieldProperties]); {
 		case len(ids) > 2:
-			return fmt.Sprintf("%d properties", len(ids))
+			return i18n.Sprintf(lang, "%d properties", len(ids))
 		case len(ids) > 0:
 			return v[googleanalytics.FieldProperties]
 		}

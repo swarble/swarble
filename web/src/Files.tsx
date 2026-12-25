@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { api, fileURL, type CompanyFile } from './api'
 import { ago, size } from './format'
+import { t } from './i18n'
 import { DownloadIcon, FileIcon, FolderIcon, TrashIcon, UploadIcon } from './icons'
 import { Dialog, errorText } from './ui'
 import { useMe } from './peopleContext'
@@ -58,8 +59,8 @@ export function Files() {
   return (
     <>
       <div className="files-bar">
-        <nav className="crumbs" aria-label="Folder">
-          <button onClick={() => setDir('')}>Files</button>
+        <nav className="crumbs" aria-label={t.files.folder}>
+          <button onClick={() => setDir('')}>{t.files.root}</button>
           {parts.map((p, i) => (
             <span key={i}>
               /<button onClick={() => setDir(parts.slice(0, i + 1).join('/'))}>{p}</button>
@@ -68,7 +69,7 @@ export function Files() {
         </nav>
         <input ref={picker} type="file" multiple hidden onChange={(e) => (upload(e.target.files), (e.target.value = ''))} />
         <button className="ghost small-btn" onClick={() => picker.current?.click()} disabled={uploading}>
-          <UploadIcon size={15} /> {uploading ? 'Uploading…' : dir ? 'Upload here' : 'Upload files'}
+          <UploadIcon size={15} /> {uploading ? t.common.uploading : dir ? t.files.uploadHere : t.files.uploadFiles}
         </button>
       </div>
       {error && <p className="form-error">{error}</p>}
@@ -84,7 +85,7 @@ export function Files() {
         >
           {files?.length === 0 && (
             <p className="empty-note" style={{ border: 0 }}>
-              {dir ? 'This folder is empty.' : 'Nothing here yet. Drop files here to upload them, or attach them to a task. What agents make shows here too.'}
+              {dir ? t.files.emptyFolder : t.files.empty}
             </p>
           )}
           {files?.map((f) => (
@@ -95,7 +96,7 @@ export function Files() {
               </button>
               <span className="file-meta">{f.dir ? '' : `${size(f.size)} · `}{ago(f.modified_at)}</span>
               {editor && (
-                <button className="icon-btn" aria-label={`Delete ${f.name}`} title="Delete" onClick={() => setDeleting(f)}>
+                <button className="icon-btn" aria-label={t.files.delete(f.name)} title={t.common.delete} onClick={() => setDeleting(f)}>
                   <TrashIcon />
                 </button>
               )}
@@ -105,7 +106,7 @@ export function Files() {
         {picked && (
           <FilePreview
             name={picked.name}
-            facts={`${picked.path} · ${size(picked.size)} · changed ${ago(picked.modified_at)}`}
+            facts={t.files.facts(picked.path, size(picked.size), ago(picked.modified_at))}
             size={picked.size}
             url={fileURL(picked.path)}
             download={fileURL(picked.path, true)}
@@ -115,7 +116,7 @@ export function Files() {
       {deleting && (
         <ConfirmDelete
           name={deleting.name}
-          what={deleting.dir ? 'This folder goes, with everything in it, for everyone in the office.' : 'It goes for everyone in the office, people and agents.'}
+          what={deleting.dir ? t.files.deleteFolder : t.files.deleteFile}
           onClose={() => setDeleting(null)}
           onDelete={async () => {
             await api.deleteFile(deleting.path)
@@ -149,24 +150,24 @@ export function FilePreview({ name, facts, size: bytes, url, download }: { name:
   }, [url, image, bytes])
 
   return (
-    <section className="card preview" aria-label="File preview">
+    <section className="card preview" aria-label={t.files.preview.label}>
       <header className="preview-head">
         <div>
           <strong className="clamp-1">{name}</strong>
           <span className="muted small">{facts}</span>
         </div>
         <a className="ghost small-btn" href={download}>
-          <DownloadIcon size={15} /> Download
+          <DownloadIcon size={15} /> {t.files.preview.download}
         </a>
       </header>
       {image ? (
         <img src={url} alt={name} />
       ) : bytes > previewLimit ? (
-        <p className="muted">This file is too large to show here: download it.</p>
+        <p className="muted">{t.files.preview.tooLarge}</p>
       ) : text === null ? (
-        <p className="muted">Opening…</p>
+        <p className="muted">{t.common.opening}</p>
       ) : text === '' ? (
-        <p className="muted">This file isn’t text: download it.</p>
+        <p className="muted">{t.files.preview.notText}</p>
       ) : (
         <pre className="file-text">{text}</pre>
       )}
@@ -189,20 +190,20 @@ export function ConfirmDelete({ name, what, onClose, onDelete }: { name: string;
   }
   return (
     <Dialog
-      title={`Delete ${name}?`}
+      title={t.files.confirmDelete.title(name)}
       onClose={onClose}
       footer={
         <>
           <button className="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button className="danger-btn" onClick={remove} disabled={busy}>
-            Delete
+            {t.common.delete}
           </button>
         </>
       }
     >
-      <p>{what} This can’t be undone.</p>
+      <p>{what} {t.files.confirmDelete.cantUndo}</p>
       {error && <p className="form-error">{error}</p>}
     </Dialog>
   )

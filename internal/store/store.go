@@ -70,6 +70,10 @@ type Store struct {
 	templates  fs.FS        // the agent templates, one folder each
 	secret     atomic.Value // the cipher.AEAD that encrypts the AI providers' keys; Reset makes a new one
 	search     *searchIndex // the search index of the memory (see search.go)
+	// language is the company's language code, as the settings said when
+	// last read: messages are written in it without asking the database,
+	// which may be in the middle of a transaction (see WithLanguage).
+	language atomic.Value
 }
 
 // Open opens the store of the home organization in the data folder dir,
@@ -135,6 +139,10 @@ func openFolder(dir, files string, templates fs.FS) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	s.db = db
 	if err := s.migrate(context.Background()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	if _, err := s.Language(context.Background()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}

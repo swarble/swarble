@@ -9,13 +9,13 @@ package googleanalytics
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/connect"
 )
 
@@ -56,11 +56,11 @@ func NormalizeProperty(s string) (string, error) {
 	}
 	switch u := strings.ToUpper(p); {
 	case strings.HasPrefix(u, "G-"):
-		return "", fmt.Errorf("%s is a measurement ID: give the property's ID, the number under Admin → Property details", p)
+		return "", i18n.Errorf("%s is a measurement ID: give the property's ID, the number under Admin → Property details", p)
 	case strings.HasPrefix(u, "UA-"):
-		return "", fmt.Errorf("%s is a Universal Analytics property, which Google turned off: give a Google Analytics 4 property's ID", p)
+		return "", i18n.Errorf("%s is a Universal Analytics property, which Google turned off: give a Google Analytics 4 property's ID", p)
 	}
-	return "", fmt.Errorf("%q is not a Google Analytics property ID, the number under Admin → Property details, like 123456789", p)
+	return "", i18n.Errorf("%q is not a Google Analytics property ID, the number under Admin → Property details, like 123456789", p)
 }
 
 // ParseProperties reads property IDs, or links to their reports, separated
@@ -78,7 +78,7 @@ func ParseProperties(s string) (string, error) {
 		}
 	}
 	if len(ids) > MaxProperties {
-		return "", fmt.Errorf("pick at most %d properties", MaxProperties)
+		return "", i18n.Errorf("pick at most %d properties", MaxProperties)
 	}
 	return strings.Join(ids, ", "), nil
 }
@@ -97,11 +97,13 @@ func PropertyIDs(properties string) []string {
 // Check connects to Google Analytics with the service account key of
 // values, through hc (nil for a default client), and lists the properties
 // it can see to pick from. The properties picked must be among them, and
-// the Data API must answer for one of them.
+// the Data API must answer for one of them. What it says is in the
+// language of ctx (see i18n.Language), its errors too.
 func Check(ctx context.Context, hc *http.Client, values map[string]string) (connect.Result, error) {
+	lang := i18n.Language(ctx)
 	key := strings.TrimSpace(values[FieldKey])
 	if key == "" {
-		return connect.Result{}, errors.New("choose the service account's JSON key file, or paste it")
+		return connect.Result{}, i18n.Errorf("choose the service account's JSON key file, or paste it")
 	}
 	picked, err := ParseProperties(values[FieldProperties])
 	if err != nil {
@@ -117,7 +119,7 @@ func Check(ctx context.Context, hc *http.Client, values map[string]string) (conn
 		return connect.Result{}, err
 	}
 	if len(props) == 0 {
-		return connect.Result{}, fmt.Errorf("connected to Google Analytics as %s, but it sees no property yet. In Google Analytics, open each property's "+
+		return connect.Result{}, i18n.Errorf("connected to Google Analytics as %s, but it sees no property yet. In Google Analytics, open each property's "+
 			"Admin → Property access management and add %[1]s as a Viewer, then connect again", who)
 	}
 	visible := map[string]bool{}
@@ -134,13 +136,13 @@ func Check(ctx context.Context, hc *http.Client, values map[string]string) (conn
 			missing = append(missing, id)
 		}
 	}
-	if len(missing) > 0 {
-		those := "the property " + missing[0]
-		if len(missing) > 1 {
-			those = "the properties " + strings.Join(missing, ", ")
-		}
-		return connect.Result{}, fmt.Errorf("the service account %s can't see %s. In Google Analytics, open Admin → Property access management "+
-			"and add %[1]s as a Viewer, or check the ID: it sees %[3]s", who, those, strings.Join(seen, ", "))
+	switch {
+	case len(missing) == 1:
+		return connect.Result{}, i18n.Errorf("the service account %s can't see the property %s. In Google Analytics, open Admin → Property access "+
+			"management and add %[1]s as a Viewer, or check the ID: it sees %[3]s", who, missing[0], strings.Join(seen, ", "))
+	case len(missing) > 1:
+		return connect.Result{}, i18n.Errorf("the service account %s can't see the properties %s. In Google Analytics, open Admin → Property access "+
+			"management and add %[1]s as a Viewer, or check the IDs: it sees %[3]s", who, strings.Join(missing, ", "), strings.Join(seen, ", "))
 	}
 	// The Admin API lists them; reports need the Data API too.
 	probe := props[0].ID
@@ -155,16 +157,16 @@ func Check(ctx context.Context, hc *http.Client, values map[string]string) (conn
 		detail := p.Account
 		switch p.Kind {
 		case "rollup":
-			detail += " · roll-up property"
+			detail = i18n.Sprintf(lang, "%s · roll-up property", p.Account)
 		case "subproperty":
-			detail += " · subproperty"
+			detail = i18n.Sprintf(lang, "%s · subproperty", p.Account)
 		}
 		res.Choices = append(res.Choices, connect.Choice{ID: p.ID, Name: p.Name, Detail: detail})
 	}
 	if len(props) == 1 {
-		res.Message = fmt.Sprintf("Connected to Google Analytics as %s. It sees 1 property.", who)
+		res.Message = i18n.Sprintf(lang, "Connected to Google Analytics as %s. It sees 1 property.", who)
 	} else {
-		res.Message = fmt.Sprintf("Connected to Google Analytics as %s. It sees %d properties.", who, len(props))
+		res.Message = i18n.Sprintf(lang, "Connected to Google Analytics as %s. It sees %d properties.", who, len(props))
 	}
 	return res, nil
 }

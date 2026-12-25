@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/connect"
 )
 
@@ -46,17 +47,19 @@ var Scopes = []string{"channels:history", "channels:read", "groups:history", "gr
 
 // Manifest is the manifest of the Slack app a company makes for Swarble
 // (api.slack.com/apps → Create New App → From a manifest), named name, as
-// people see it in Slack. The app needs no address of Swarble's: agents
-// call Slack, and Slack never calls Swarble.
-func Manifest(name string) string {
+// people see it in Slack, with its description in language lang. The app
+// needs no address of Swarble's: agents call Slack, and Slack never calls
+// Swarble.
+func Manifest(lang, name string) string {
 	name = cmp.Or(strings.TrimSpace(name), "Swarble")
 	scopes := make([]string, len(Scopes))
 	for i, s := range Scopes {
 		scopes[i] = "      - " + s
 	}
+	description := yamlText(i18n.Sprintf(lang, "The agents of our Swarble office, in Slack."))
 	return fmt.Sprintf(`display_information:
   name: %[1]s
-  description: The agents of our Swarble office, in Slack.
+  description: %[3]s
   background_color: "#1d1d2b"
 features:
   bot_user:
@@ -70,7 +73,19 @@ settings:
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
-`, name, strings.Join(scopes, "\n"))
+`, name, strings.Join(scopes, "\n"), description)
+}
+
+// yamlText is s as a value in YAML: as it is where YAML reads it so, and
+// quoted where it doesn't, as a translation with a colon in it.
+func yamlText(s string) string {
+	plain := s != "" && strings.TrimSpace(s) == s && !strings.ContainsAny(s, ":#\"'{}[]&*!|>%@`\\\n\t") &&
+		!strings.ContainsAny(s[:1], "-?,")
+	if plain {
+		return s
+	}
+	b, _ := json.Marshal(s)
+	return string(b)
 }
 
 // NewAppURL is the page of Slack's that makes a new app from manifest m,
@@ -102,22 +117,41 @@ type APIError struct {
 	RetryAfter time.Duration
 }
 
-func (e *APIError) Error() string {
+// Error is what e says, in English, as the tools tell agents.
+func (e *APIError) Error() string { return e.Message().Error() }
+
+// Message is what e says, as a message of i18n's: in the language of
+// whoever reads it (see i18n.Text).
+func (e *APIError) Message() error {
 	switch e.Code {
 	case "invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive":
-		return "Slack rejected the app's bot token (" + e.Code + "). The app may have been removed from the workspace: install it again, " +
-			"and paste its new bot token in Swarble's Settings → Integrations."
+		return i18n.Errorf("Slack rejected the app's bot token (%s). The app may have been removed from the workspace: install it again, "+
+			"and paste its new bot token in Swarble's Settings → Integrations.", e.Code)
 	case "missing_scope":
-		return "The Slack app lacks the scope " + cmp.Or(e.Needed, "it needs") + ": add it under the app's OAuth & Permissions, reinstall " +
-			"the app, and paste its bot token again in Swarble's Settings → Integrations"
+		if e.Needed == "" {
+			return i18n.Errorf("The Slack app lacks the scope it needs: add it under the app's OAuth & Permissions, reinstall " +
+				"the app, and paste its bot token again in Swarble's Settings → Integrations")
+		}
+		return i18n.Errorf("The Slack app lacks the scope %s: add it under the app's OAuth & Permissions, reinstall "+
+			"the app, and paste its bot token again in Swarble's Settings → Integrations", e.Needed)
 	case "not_in_channel":
-		return "the app isn't in that channel: invite it there (/invite and the app's name)"
+		return i18n.Errorf("the app isn't in that channel: invite it there (/invite and the app's name)")
 	case "channel_not_found":
-		return "there is no such channel, or the app can't see it: invite it to a private channel first"
+		return i18n.Errorf("there is no such channel, or the app can't see it: invite it to a private channel first")
 	case "ratelimited":
-		return fmt.Sprintf("Slack's rate limit was reached; try again in %s", cmp.Or(e.RetryAfter, time.Minute))
+		return i18n.Errorf("Slack's rate limit was reached; try again in %s", cmp.Or(e.RetryAfter, time.Minute))
 	}
-	return "Slack: " + e.Code
+	return i18n.Errorf("Slack: %s", e.Code)
+}
+
+// forPeople is err, an error of the Client's, as people read it: an
+// *APIError as its Message, which i18n.Text says in their language, and
+// any other error as it is.
+func forPeople(err error) error {
+	if e, ok := err.(*APIError); ok {
+		return e.Message()
+	}
+	return err
 }
 
 // call posts form to the Web API's method and decodes its answer into out.
@@ -132,7 +166,7 @@ func (c *Client) call(ctx context.Context, method string, form url.Values, out a
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach Slack: %w", err)
+		return i18n.Errorf("could not reach Slack: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusTooManyRequests {
@@ -141,7 +175,7 @@ func (c *Client) call(ctx context.Context, method string, form url.Values, out a
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("could not read Slack's answer: %w", err)
+		return i18n.Errorf("could not read Slack's answer: %w", err)
 	}
 	var r struct {
 		OK     bool   `json:"ok"`
@@ -149,7 +183,7 @@ func (c *Client) call(ctx context.Context, method string, form url.Values, out a
 		Needed string `json:"needed"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
-		return fmt.Errorf("Slack answered %s with something that isn't its API's JSON", res.Status)
+		return i18n.Errorf("Slack answered %s with something that isn't its API's JSON", res.Status)
 	}
 	if !r.OK {
 		return &APIError{Code: cmp.Or(r.Error, res.Status), Needed: r.Needed}
@@ -391,7 +425,8 @@ var (
 
 // NormalizeChannel checks a channel as people give it: its ID (C0123ABCD),
 // a link to it, or its name (#general, general). It returns the ID, or the
-// name with #.
+// name with #. What is wrong is a message of i18n's, said in the language
+// of whoever reads it.
 func NormalizeChannel(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if m := channelLink.FindStringSubmatch(s); m != nil {
@@ -402,7 +437,7 @@ func NormalizeChannel(s string) (string, error) {
 	}
 	name := strings.ToLower(strings.TrimPrefix(s, "#"))
 	if !channelName.MatchString(name) {
-		return "", fmt.Errorf("%q isn't a Slack channel: give its name (#general), or a link to it", s)
+		return "", i18n.Errorf("%q isn't a Slack channel: give its name (#general), or a link to it", s)
 	}
 	return "#" + name, nil
 }
@@ -440,15 +475,18 @@ func Find(channels []Channel, ch string) (Channel, bool) {
 
 // Check tests an integration's values: who the token is, in which
 // workspace, and the channels the app is in, for picking those agents use.
+// What it says, and its errors, are for the people testing it, in the
+// language of ctx (see i18n.Language).
 func Check(ctx context.Context, hc *http.Client, values map[string]string) (connect.Result, error) {
+	lang := i18n.Language(ctx)
 	c := NewClient(values[FieldToken], hc)
 	a, err := c.AuthTest(ctx)
 	if err != nil {
-		return connect.Result{}, err
+		return connect.Result{}, forPeople(err)
 	}
 	all, err := c.Channels(ctx, false)
 	if err != nil {
-		return connect.Result{}, err
+		return connect.Result{}, forPeople(err)
 	}
 	var in []string
 	var choices []connect.Choice
@@ -457,18 +495,27 @@ func Check(ctx context.Context, hc *http.Client, values map[string]string) (conn
 			continue
 		}
 		in = append(in, "#"+ch.Name)
-		detail := fmt.Sprintf("%d members", ch.Members)
-		if ch.Private {
-			detail = "private · " + detail
+		var detail string
+		switch {
+		case ch.Private && ch.Members == 1:
+			detail = i18n.Sprintf(lang, "private · 1 member")
+		case ch.Private:
+			detail = i18n.Sprintf(lang, "private · %d members", ch.Members)
+		case ch.Members == 1:
+			detail = i18n.Sprintf(lang, "1 member")
+		default:
+			detail = i18n.Sprintf(lang, "%d members", ch.Members)
 		}
 		choices = append(choices, connect.Choice{ID: "#" + ch.Name, Name: "#" + ch.Name, Detail: detail})
 	}
-	msg := fmt.Sprintf("Connected to the Slack workspace %s as @%s.", a.Team, a.User)
+	msg := i18n.Sprintf(lang, "Connected to the Slack workspace %s as @%s.", a.Team, a.User)
 	switch len(in) {
 	case 0:
-		msg += " It isn't in any channel yet: invite it to those agents work in (/invite @" + a.User + ")."
+		msg += " " + i18n.Sprintf(lang, "It isn't in any channel yet: invite it to those agents work in (/invite @%s).", a.User)
+	case 1:
+		msg += " " + i18n.Sprintf(lang, "It is in 1 channel: %s.", in[0])
 	default:
-		msg += fmt.Sprintf(" It is in %d channels: %s.", len(in), strings.Join(in[:min(len(in), 8)], ", "))
+		msg += " " + i18n.Sprintf(lang, "It is in %d channels: %s.", len(in), strings.Join(in[:min(len(in), 8)], ", "))
 	}
 	fill := map[string]string{FieldWorkspace: strings.TrimSuffix(strings.TrimPrefix(a.URL, "https://"), "/"), FieldTeam: a.TeamID}
 	return connect.Result{Message: msg, Fill: fill, Field: FieldChannels, Choices: choices}, nil

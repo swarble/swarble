@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/swarble/swarble/internal/update"
 )
 
 // fakeRelease makes the test binary a swarble of that version, for swarble
@@ -28,7 +30,7 @@ func TestMain(m *testing.M) {
 // serves. It returns how many were downloaded.
 func serveReleases(t *testing.T, latest string, program http.HandlerFunc) *int {
 	t.Helper()
-	asset := "swarble-" + platform()
+	asset := "swarble-" + update.Platform()
 	downloads := 0
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest/download/"+asset, func(w http.ResponseWriter, r *http.Request) {
@@ -40,9 +42,9 @@ func serveReleases(t *testing.T, latest string, program http.HandlerFunc) *int {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	old := releases
-	releases = srv.URL
-	t.Cleanup(func() { releases = old })
+	old := update.Releases
+	update.Releases = srv.URL
+	t.Cleanup(func() { update.Releases = old })
 	t.Setenv(fakeRelease, latest)
 	return &downloads
 }
@@ -75,7 +77,7 @@ func TestUpdate(t *testing.T) {
 	bin := oldBinary(t)
 
 	for _, current := range []string{"v0.2.0", "v0.3.0"} {
-		if v, err := update(current, bin, false); err != nil || v != "" {
+		if v, err := updateBinary(current, bin, false); err != nil || v != "" {
 			t.Errorf("update from %s: %q, %v", current, v, err)
 		}
 	}
@@ -86,7 +88,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatal("the latest, or newer: replaced")
 	}
 
-	v, err := update("v0.1.0", bin, false)
+	v, err := updateBinary("v0.1.0", bin, false)
 	if err != nil || v != "v0.2.0" {
 		t.Fatalf("update from v0.1.0: %q, %v", v, err)
 	}
@@ -99,7 +101,7 @@ func TestUpdate(t *testing.T) {
 	}
 
 	// -force installs it again.
-	if v, err := update("v0.2.0", bin, true); err != nil || v != "v0.2.0" || *downloads != 2 {
+	if v, err := updateBinary("v0.2.0", bin, true); err != nil || v != "v0.2.0" || *downloads != 2 {
 		t.Errorf("-force: %q, %v, %d downloads", v, err, *downloads)
 	}
 }
@@ -112,7 +114,7 @@ func TestUpdateFails(t *testing.T) {
 		before  func(t *testing.T, bin string)
 		want    string
 	}{
-		"no release": {"", nil, nil, "no release of Swarble for " + platform()},
+		"no release": {"", nil, nil, "no release of Swarble for " + update.Platform()},
 		"a web page": {"v0.2.0", func(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte("<!DOCTYPE html><p>Sign in to this network"))
 		}, nil, "isn't a program"},
@@ -129,9 +131,9 @@ func TestUpdateFails(t *testing.T) {
 			if tc.latest == "" {
 				srv := httptest.NewServer(http.NotFoundHandler())
 				t.Cleanup(srv.Close)
-				old := releases
-				releases = srv.URL
-				t.Cleanup(func() { releases = old })
+				old := update.Releases
+				update.Releases = srv.URL
+				t.Cleanup(func() { update.Releases = old })
 			} else {
 				serveReleases(t, tc.latest, tc.program)
 			}
@@ -139,7 +141,7 @@ func TestUpdateFails(t *testing.T) {
 			if tc.before != nil {
 				tc.before(t, bin)
 			}
-			v, err := update("v0.1.0", bin, false)
+			v, err := updateBinary("v0.1.0", bin, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("%q, %v: want an error with %q", v, err, tc.want)
 			}
@@ -155,43 +157,14 @@ func TestUpdateFails(t *testing.T) {
 
 // update refuses a development build, and Docker, before it asks anything.
 func TestUpdateRefuses(t *testing.T) {
-	old := releases
-	releases = "http://127.0.0.1:1" // nothing: it must not get that far
-	t.Cleanup(func() { releases = old })
+	old := update.Releases
+	update.Releases = "http://127.0.0.1:1" // nothing: it must not get that far
+	t.Cleanup(func() { update.Releases = old })
 	if err := updateCmd(Build{Version: "dev"}, nil); err == nil || !strings.Contains(err.Error(), "development build") {
 		t.Errorf("a development build: %v", err)
 	}
 	t.Setenv("SWARBLE_DOCKER", "1")
 	if err := updateCmd(Build{Version: "v0.1.0"}, nil); err == nil || !strings.Contains(err.Error(), "docker compose up -d --build") {
 		t.Errorf("in Docker: %v", err)
-	}
-}
-
-func TestReleases(t *testing.T) {
-	for _, v := range []string{"v0.1.0", "v1.20.3", "v0.2.0-rc1"} {
-		if !isRelease(v) {
-			t.Errorf("%s isn't a release", v)
-		}
-	}
-	for _, v := range []string{"dev", "", "0.1.0", "v0.1", "(devel)"} {
-		if isRelease(v) {
-			t.Errorf("%s is a release", v)
-		}
-	}
-	for _, tc := range []struct {
-		a, b string
-		want bool
-	}{
-		{"v0.3.0", "v0.2.0", true},
-		{"v0.10.0", "v0.9.9", true},
-		{"v1.0.0", "v0.99.0", true},
-		{"v0.2.0", "v0.2.0", false},
-		{"v0.2.0-rc1", "v0.2.0", false},
-		{"v0.1.9", "v0.2.0", false},
-		{"dev", "v0.2.0", false},
-	} {
-		if got := newer(tc.a, tc.b); got != tc.want {
-			t.Errorf("newer(%s, %s) = %v", tc.a, tc.b, got)
-		}
 	}
 }

@@ -23,18 +23,18 @@ func TestMerge(t *testing.T) {
 		Secrets: map[string]string{"api_token": "old-token"},
 	}
 	// A secret left empty keeps its value; a list is written one way.
-	values, secrets, err := Merge(&jiraKind, stored, map[string]string{"site": "https://Acme.atlassian.net/browse/X-1", "email": "ada@acme.com",
+	values, secrets, err := Merge("en", &jiraKind, stored, map[string]string{"site": "https://Acme.atlassian.net/browse/X-1", "email": "ada@acme.com",
 		"api_token": "", "projects": "ops proj"})
 	if err != nil || values["site"] != "acme.atlassian.net" || secrets["api_token"] != "old-token" || values["projects"] != "OPS, PROJ" {
 		t.Fatalf("merged = %v %v, %v", values, secrets, err)
 	}
 	// A new secret replaces it; an empty setting takes the old one out.
-	values, secrets, err = Merge(&jiraKind, stored, map[string]string{"site": "acme.atlassian.net", "email": "ada@acme.com", "api_token": "new-token"})
+	values, secrets, err = Merge("en", &jiraKind, stored, map[string]string{"site": "acme.atlassian.net", "email": "ada@acme.com", "api_token": "new-token"})
 	if err != nil || secrets["api_token"] != "new-token" || values["projects"] != "" {
 		t.Fatalf("merged = %v %v, %v", values, secrets, err)
 	}
 	// What is wrong is said, all of it.
-	_, _, err = Merge(&jiraKind, models.Integration{}, map[string]string{"site": "jira.example.com", "nope": "x"})
+	_, _, err = Merge("en", &jiraKind, models.Integration{}, map[string]string{"site": "jira.example.com", "nope": "x"})
 	for _, want := range []string{`no setting "nope"`, "Jira site:", "Account email is needed", "API token is needed"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("merge error = %v, want %q", err, want)
@@ -42,25 +42,25 @@ func TestMerge(t *testing.T) {
 	}
 	// What Swarble fills in by itself keeps its value, whatever is sent.
 	tg := models.Integration{Values: map[string]string{"chats": "-1001"}, Secrets: map[string]string{"bot_token": "123456789:AAH-abcdefghijklmnopqrstuvwxyz0123"}}
-	values, secrets, err = Merge(&telegramKind, tg, map[string]string{"chats": "-2002"})
+	values, secrets, err = Merge("en", &telegramKind, tg, map[string]string{"chats": "-2002"})
 	if err != nil || values["chats"] != "-1001" || secrets["bot_token"] == "" {
 		t.Errorf("merged = %v %v, %v", values, secrets, err)
 	}
 	// A setting that follows from another is filled in.
 	key := `{"type":"service_account","client_email":"swarble@acme.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"}`
-	values, _, err = Merge(&googleCalendarKind, models.Integration{}, map[string]string{"service_account_key": key, "calendars": "ada@gmail.com"})
+	values, _, err = Merge("en", &googleCalendarKind, models.Integration{}, map[string]string{"service_account_key": key, "calendars": "ada@gmail.com"})
 	if err != nil || values["account"] != "swarble@acme.iam.gserviceaccount.com" {
 		t.Errorf("filled = %v, %v", values, err)
 	}
 }
 
 func TestView(t *testing.T) {
-	in := View(models.Integration{Type: "jira", Name: "Acme Jira", Values: map[string]string{"site": "acme.atlassian.net", "email": "ada@acme.com"},
+	in := View("en", models.Integration{Type: "jira", Name: "Acme Jira", Values: map[string]string{"site": "acme.atlassian.net", "email": "ada@acme.com"},
 		Secrets: map[string]string{"api_token": "tok-secret"}})
 	if !in.Configured || !in.SecretsSet["api_token"] || in.Summary != "acme.atlassian.net" {
 		t.Errorf("view = %+v", in)
 	}
-	if in := View(models.Integration{Type: "jira", Values: map[string]string{"site": "acme.atlassian.net"}}); in.Configured || in.SecretsSet["api_token"] {
+	if in := View("en", models.Integration{Type: "jira", Values: map[string]string{"site": "acme.atlassian.net"}}); in.Configured || in.SecretsSet["api_token"] {
 		t.Errorf("without a token = %+v", in)
 	}
 	// The JSON has no secrets.
@@ -68,7 +68,7 @@ func TestView(t *testing.T) {
 	if bytes.Contains(b, []byte("tok-secret")) || bytes.Contains(b, []byte(`"secrets"`)) {
 		t.Errorf("JSON = %s", b)
 	}
-	if in := View(models.Integration{Type: "fax"}); in.Configured || in.Problem == "" {
+	if in := View("en", models.Integration{Type: "fax"}); in.Configured || in.Problem == "" {
 		t.Errorf("an unknown kind = %+v", in)
 	}
 }

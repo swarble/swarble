@@ -55,7 +55,7 @@ func (s *server) createMessage(c *gin.Context) {
 	for _, f := range in.Files {
 		clean, ok := s.store.CleanFilePath(f)
 		if !ok || !s.store.IsFile(ctx, clean) {
-			writeError(c, http.StatusBadRequest, "There is no file "+f+" in the company's files.")
+			writeError(c, http.StatusBadRequest, "There is no file %s in the company's files.", f)
 			return
 		}
 		if !slices.Contains(files, clean) {

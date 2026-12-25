@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/module"
 )
@@ -29,8 +30,9 @@ func (p *projects) onEvent(ctx context.Context, e module.Event) {
 }
 
 // runEnded notes how run r ended, if its conversation works on a task: its
-// reply, the question it asks, or why it stopped. The task stays where it
-// is: the agent moves it with its tools, or the people do.
+// reply, the question it asks, or why it stopped, in the company's language
+// (that of ctx). The task stays where it is: the agent moves it with its
+// tools, or the people do.
 func (p *projects) runEnded(ctx context.Context, r models.Run) error {
 	t, err := p.taskOf(ctx, conversation(r))
 	if errors.Is(err, module.ErrNotFound) {
@@ -39,16 +41,17 @@ func (p *projects) runEnded(ctx context.Context, r models.Run) error {
 	if err != nil {
 		return err
 	}
+	lang := i18n.Language(ctx)
 	var text string
 	switch {
 	case r.Status == models.StatusDone && r.Asking:
-		text = "Asks: " + clip(opening(r.Result), 300)
+		text = i18n.Sprintf(lang, "Asks: %s", clip(opening(r.Result), 300))
 	case r.Status == models.StatusDone:
-		text = "Replied: " + clip(opening(r.Result), 300)
+		text = i18n.Sprintf(lang, "Replied: %s", clip(opening(r.Result), 300))
 	case r.Status == models.StatusStopped:
-		text = "Its work was stopped."
+		text = i18n.Sprintf(lang, "Its work was stopped.")
 	default:
-		text = "Its work ended without a reply: " + clip(r.Error, 200)
+		text = i18n.Sprintf(lang, "Its work ended without a reply: %s", clip(r.Error, 200))
 	}
 	return p.addNote(ctx, t.ID, text, who{agentID: r.AgentID, runID: r.ID})
 }

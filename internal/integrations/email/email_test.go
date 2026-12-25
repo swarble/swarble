@@ -111,7 +111,7 @@ func TestPasswordHelp(t *testing.T) {
 		"outlook.office365.com": "OAuth",
 		"mail.acme.com":         "app password",
 	} {
-		if got := passwordHelp(host, "ada@acme.com"); !strings.Contains(got, want) {
+		if got := passwordHelp(host, "ada@acme.com").Error(); !strings.Contains(got, want) {
 			t.Errorf("passwordHelp(%q) = %q, want %q in it", host, got, want)
 		}
 	}
@@ -415,4 +415,3 @@ func TestTools(t *testing.T) {
 		}
 	}
 }
-

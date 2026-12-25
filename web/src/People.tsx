@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, roles, type Invite, type Role, type User } from './api'
 import { PersonFace } from './avatars'
 import { ago } from './format'
+import { locale, t } from './i18n'
 import { PlusIcon } from './icons'
 import { can, roleAbout, roleName } from './roles'
 import { CopyField, Dialog, errorText, PageHead } from './ui'
@@ -37,16 +38,14 @@ export function People({ me, onChanged }: { me: User; onChanged?: () => void }) 
   return (
     <section className="settings-section">
       <PageHead
-        title="People"
+        title={t.people.title}
         actions={
           <button className="primary" onClick={() => setInviting(true)}>
-            <PlusIcon /> Invite someone
+            <PlusIcon /> {t.people.inviteButton}
           </button>
         }
       >
-        The people of the company who can sign in, and their roles. Each role does everything the ones under it do: a user works in the office; an
-        editor also makes and changes agents, their skills and schedules, and the memory; an admin also manages people, AI and the server; an owner
-        also manages the owners. Agents are told each person’s title and what they say about themselves.
+        {t.people.about}
       </PageHead>
       {error && <p className="form-error">{error}</p>}
 
@@ -57,35 +56,32 @@ export function People({ me, onChanged }: { me: User; onChanged?: () => void }) 
             <div className="row-text">
               <strong className="clamp-1">
                 {u.name}
-                {u.id === me.id && <span className="muted"> (you)</span>}
+                {u.id === me.id && <span className="muted"> {t.people.you}</span>}
               </strong>
               <p className="clamp-1">
                 {u.title && `${u.title} · `}
-                {u.email} · {u.id === me.id ? 'active now' : `last active ${ago(u.last_active_at)}`}
+                {u.email} · {u.id === me.id ? t.people.activeNow : t.people.lastActive(ago(u.last_active_at))}
               </p>
             </div>
             {u.id === me.id || (u.role === 'owner' && !owner) ? (
-              <span className="badge">{roleName[u.role]}</span>
+              <span className="badge">{roleName(u.role)}</span>
             ) : (
               <>
                 <label className="field">
-                  <span className="visually-hidden">Role of {u.name}</span>
+                  <span className="visually-hidden">{t.people.roleOf(u.name)}</span>
                   <select value={u.role} onChange={(e) => act(() => api.setRole(u.id, e.target.value as Role))}>
                     {giveable.map((r) => (
                       <option key={r} value={r}>
-                        {roleName[r]}
+                        {roleName(r)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <button className="ghost small-btn" onClick={() => setEditing(u)}>
-                  Profile
+                  {t.people.profile}
                 </button>
-                <button
-                  className="ghost small-btn"
-                  onClick={() => confirm(`Remove ${u.name}? They won't be able to sign in. Their runs stay.`) && act(() => api.deleteUser(u.id))}
-                >
-                  Remove
+                <button className="ghost small-btn" onClick={() => confirm(t.people.removeConfirm(u.name)) && act(() => api.deleteUser(u.id))}>
+                  {t.common.remove}
                 </button>
               </>
             )}
@@ -95,13 +91,11 @@ export function People({ me, onChanged }: { me: User; onChanged?: () => void }) 
           <div key={`invite-${i.id}`} className="row">
             <span className="tile">?</span>
             <div className="row-text">
-              <strong>Invited {roleName[i.role]?.toLowerCase() ?? i.role}, not joined yet</strong>
-              <p>
-                By {i.invited_by || 'an admin'}, {ago(i.created_at)}. The link works until {new Date(i.expires_at).toLocaleDateString()}.
-              </p>
+              <strong>{t.people.invitedNotJoined(t.roles.withoutArticle[i.role] ?? i.role)}</strong>
+              <p>{t.people.invitedBy(i.invited_by || t.people.anAdmin, ago(i.created_at), new Date(i.expires_at).toLocaleDateString(locale()))}</p>
             </div>
             <button className="ghost small-btn" onClick={() => act(() => api.cancelInvite(i.id))}>
-              Cancel invite
+              {t.people.cancelInvite}
             </button>
           </div>
         ))}
@@ -156,15 +150,15 @@ export function ProfileDialog({
     }
   }
   return (
-    <Dialog title={`${user.name}’s profile`} onClose={onClose}>
+    <Dialog title={t.people.profileOf(user.name)} onClose={onClose}>
       <ProfileFields title={title} about={about} onTitle={setTitle} onAbout={setAbout} />
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button className="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </button>
         <button className="primary" onClick={save} disabled={busy}>
-          Save
+          {t.common.save}
         </button>
       </div>
     </Dialog>
@@ -186,20 +180,20 @@ export function ProfileFields({
   return (
     <>
       <label className="field">
-        <span>Title</span>
-        <input value={title} onChange={(e) => onTitle(e.target.value)} maxLength={60} placeholder="Head of marketing" />
-        <span className="field-help">What they do, in a few words. Agents and people see it beside their name.</span>
+        <span>{t.people.titleLabel}</span>
+        <input value={title} onChange={(e) => onTitle(e.target.value)} maxLength={60} placeholder={t.people.titleExample} />
+        <span className="field-help">{t.people.titleHelp}</span>
       </label>
       <label className="field">
-        <span>About</span>
+        <span>{t.people.aboutLabel}</span>
         <textarea
           value={about}
           onChange={(e) => onAbout(e.target.value)}
           maxLength={500}
           rows={4}
-          placeholder="What I work on, and what to ask me about."
+          placeholder={t.people.aboutExample}
         />
-        <span className="field-help">Every agent is told it, so it knows whom to ask what. At most 500 characters.</span>
+        <span className="field-help">{t.people.aboutHelp}</span>
       </label>
     </>
   )
@@ -225,15 +219,15 @@ function InviteDialog({ roles, onClose }: { roles: Role[]; onClose: () => void }
   }
 
   return (
-    <Dialog title="Invite someone" onClose={onClose}>
+    <Dialog title={t.people.invite.title} onClose={onClose}>
       {link ? (
         <>
-          <p>Send this link to them yourself: Swarble doesn’t send email. They choose their name and password when they open it.</p>
-          <CopyField value={link} label="Invite link" />
-          <p className="muted small">It works once, for 7 days.</p>
+          <p>{t.people.invite.sendIt}</p>
+          <CopyField value={link} label={t.people.invite.link} />
+          <p className="muted small">{t.people.invite.worksOnce}</p>
           <div className="form-actions">
             <button className="primary" onClick={onClose}>
-              Done
+              {t.common.done}
             </button>
           </div>
         </>
@@ -243,8 +237,8 @@ function InviteDialog({ roles, onClose }: { roles: Role[]; onClose: () => void }
             {[...roles].reverse().map((r) => (
               <button key={r} type="button" className="choice" aria-pressed={role === r} onClick={() => setRole(r)}>
                 <span>
-                  <strong>{roleName[r]}</strong>
-                  <small>{roleAbout[r]}</small>
+                  <strong>{roleName(r)}</strong>
+                  <small>{roleAbout(r)}</small>
                 </span>
               </button>
             ))}
@@ -252,10 +246,10 @@ function InviteDialog({ roles, onClose }: { roles: Role[]; onClose: () => void }
           {error && <p className="form-error">{error}</p>}
           <div className="form-actions">
             <button className="ghost" onClick={onClose}>
-              Cancel
+              {t.common.cancel}
             </button>
             <button className="primary" onClick={create} disabled={busy}>
-              Create invite link
+              {t.people.invite.create}
             </button>
           </div>
         </>

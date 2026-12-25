@@ -3,6 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import { fileURL } from './api'
+import { t } from './i18n'
 import { FileIcon } from './icons'
 
 // Markdown shows what an agent wrote, as it reads: headings, lists, tables,
@@ -52,8 +53,8 @@ function Picture({ src, alt }: { src: string; alt: string }) {
   const [broken, setBroken] = useState(false)
   if (broken || !src) {
     return (
-      <a className="chip" href={src} target="_blank" rel="noreferrer" title="Open the file">
-        <FileIcon size={14} /> {alt || 'A picture'}
+      <a className="chip" href={src} target="_blank" rel="noreferrer" title={t.markdown.openFile}>
+        <FileIcon size={14} /> {alt || t.markdown.picture}
       </a>
     )
   }

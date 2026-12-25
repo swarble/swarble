@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -33,22 +34,18 @@ import (
 // thinks with its own sign-in on this computer (a Claude plan, or an
 // Anthropic Console account), which keeps its sessions in its own folder.
 type Claude struct {
-	path string // the claude executable; "" if there is none
+	locator // the claude executable
 }
 
 // NewClaude returns the runner of Claude Code at path, or of the claude
-// Swarble finds if path is "".
+// Swarble finds if path is "", as soon as it is installed.
 func NewClaude(path string) *Claude {
-	if path == "" {
-		path, _ = FindClaude()
-	} else if _, err := exec.LookPath(path); err != nil {
-		path = "" // no such executable: the runner isn't installed
-	}
-	return &Claude{path: path}
+	c := &Claude{}
+	c.look(path, FindClaude)
+	return c
 }
 
-func (c *Claude) ID() string   { return models.RunnerClaude }
-func (c *Claude) Path() string { return c.path }
+func (c *Claude) ID() string { return models.RunnerClaude }
 
 // FindClaude returns the path of Claude Code's executable: on PATH, or where
 // its installers put it (an app started from the Dock may not have the
@@ -354,13 +351,15 @@ type claudeUsage struct {
 
 func (u claudeUsage) read() int64 { return u.Input + u.CacheCreation + u.CacheRead }
 
-// Run runs Claude Code headless on job.
+// Run runs Claude Code headless on job. What it writes for people, why a
+// run failed, is in the language of ctx (see i18n.Language).
 func (c *Claude) Run(ctx context.Context, job Job, step func(kind, text string)) (*Result, error) {
+	lang := i18n.Language(ctx)
 	mcp, err := mcpConfig(job)
 	if err != nil {
-		return nil, fmt.Errorf("Its MCP servers couldn't be set up: %w", err)
+		return nil, i18n.Errorf("Its MCP servers couldn't be set up: %w", err)
 	}
-	cmd := command(ctx, job, c.path, claudeArgs(job, mcp)...)
+	cmd := command(ctx, job, c.Path(), claudeArgs(job, mcp)...)
 	// A run ends with its reply: work left running in the background would
 	// be stopped, and what it found lost.
 	cmd.Env = append(cmd.Env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
@@ -375,7 +374,7 @@ func (c *Claude) Run(ctx context.Context, job Job, step func(kind, text string))
 	var res *Result
 	var tokens usage
 	stderr, err := output(cmd, func(line []byte) {
-		if r := readClaudeLine(line, job.Dir, step, &tokens); r != nil {
+		if r := readClaudeLine(line, job.Dir, lang, step, &tokens); r != nil {
 			res = r
 		}
 	})
@@ -385,14 +384,14 @@ func (c *Claude) Run(ctx context.Context, job Job, step func(kind, text string))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return nil, fmt.Errorf("Claude Code ended without a result (%v): %s", err, stderr)
+	return nil, i18n.Errorf("Claude Code ended without a result (%v): %s", err, stderr)
 }
 
 // readClaudeLine reads a line of Claude Code's stream-json output: it passes
 // what the agent says and the tools it uses to step, counts the tokens its
-// model read in tokens, and returns the result line. It skips what it
-// doesn't know.
-func readClaudeLine(line []byte, dir string, step func(kind, text string), tokens *usage) *Result {
+// model read in tokens, and returns the result line, with why it failed in
+// language lang if Claude Code doesn't say. It skips what it doesn't know.
+func readClaudeLine(line []byte, dir, lang string, step func(kind, text string), tokens *usage) *Result {
 	var ev struct {
 		Type    string `json:"type"`
 		Message struct {
@@ -429,10 +428,10 @@ func readClaudeLine(line []byte, dir string, step func(kind, text string), token
 		if json.Unmarshal(line, &r) == nil {
 			if strings.Contains(r.Subtype, "budget") {
 				r.IsError = true
-				r.Result = "It stopped once it had spent what was left of this month's budget. An admin can raise the budget."
+				r.Result = i18n.Sprintf(lang, "It stopped once it had spent what was left of this month's budget. An admin can raise the budget.")
 			}
 			if r.IsError && r.Result == "" {
-				r.Result = "Claude Code reported an error (" + r.Subtype + ")."
+				r.Result = i18n.Sprintf(lang, "Claude Code reported an error (%s).", r.Subtype)
 			}
 			res := &Result{Text: r.Result, SessionID: r.SessionID, CostUSD: r.TotalCostUSD, IsError: r.IsError,
 				InputTokens: tokens.input, ContextTokens: tokens.last}

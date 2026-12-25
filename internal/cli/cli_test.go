@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -70,5 +71,23 @@ func TestModulesHidden(t *testing.T) {
 	t.Setenv(ModulesEnv, "1")
 	if got := modulesFor(nil); len(got) == 0 || got.Get("projects") == nil {
 		t.Fatalf("modules with %s=1: %d", ModulesEnv, len(got))
+	}
+}
+
+// TestIsTerminal: /dev/null is a character device, and no terminal: install
+// doesn't ask it questions.
+func TestIsTerminal(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	if isTerminal(null) {
+		t.Error("/dev/null is a terminal")
+	}
+	file, _ := os.CreateTemp(t.TempDir(), "x")
+	defer file.Close()
+	if isTerminal(file) {
+		t.Error("a file is a terminal")
 	}
 }

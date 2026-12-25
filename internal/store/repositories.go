@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -105,15 +106,7 @@ func (s *Store) RepositoryToken(ctx context.Context, name string) (string, error
 	}
 	token, err := s.unseal(sealed, "repository:"+name)
 	if err != nil {
-		return "", errNotReadable("the token of the repository " + name)
+		return "", i18n.Errorf("the token of the repository %s can't be read with this secret.key: an admin saves it again", name)
 	}
 	return token, nil
-}
-
-// errNotReadable says that what was encrypted can't be read with this
-// secret.key anymore.
-type errNotReadable string
-
-func (e errNotReadable) Error() string {
-	return string(e) + " can't be read with this secret.key: an admin saves it again"
 }

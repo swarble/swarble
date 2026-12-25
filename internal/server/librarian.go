@@ -40,7 +40,7 @@ func (s *server) saveLibrarian(c *gin.Context) {
 	in.AgentID = strings.TrimSpace(in.AgentID)
 	if in.AgentID != "" {
 		if _, err := s.store.Agent(ctx, in.AgentID); errors.Is(err, store.ErrNotFound) {
-			writeError(c, http.StatusBadRequest, "There is no agent "+in.AgentID+".")
+			writeError(c, http.StatusBadRequest, "There is no agent %s.", in.AgentID)
 			return
 		} else if err != nil {
 			fail(c, err)
@@ -73,7 +73,7 @@ func (s *server) saveLibrarian(c *gin.Context) {
 func (s *server) reviewMemory(c *gin.Context) {
 	run, err := s.queue.ReviewMemory(c.Request.Context(), currentUser(c).ID)
 	if err != nil {
-		writeError(c, http.StatusConflict, err.Error())
+		writeErr(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusCreated, run)

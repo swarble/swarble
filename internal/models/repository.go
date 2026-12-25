@@ -1,11 +1,12 @@
 package models
 
 import (
-	"errors"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Repository is a code repository that agents work on: one on GitHub or
@@ -45,13 +46,13 @@ var branchName = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._/-]*$`)
 func (r Repository) Validate() error {
 	switch {
 	case !ValidFolderName(r.Name):
-		return errors.New("A repository's name is its folder's: lowercase letters, digits and hyphens, like website.")
+		return i18n.Errorf("A repository's name is its folder's: lowercase letters, digits and hyphens, like website.")
 	case strings.ContainsFunc(r.URL, unicode.IsControl):
-		return errors.New("The address has characters a repository's can't have.")
+		return i18n.Errorf("The address has characters a repository's can't have.")
 	case !r.Local() && !gitURL.MatchString(r.URL):
-		return errors.New("Write the repository's address, like https://github.com/acme/website, or the full path of a folder on this computer.")
+		return i18n.Errorf("Write the repository's address, like https://github.com/acme/website, or the full path of a folder on this computer.")
 	case r.Branch != "" && (!branchName.MatchString(r.Branch) || strings.Contains(r.Branch, "..")):
-		return errors.New("That isn't a branch's name.")
+		return i18n.Errorf("That isn't a branch's name.")
 	}
 	return nil
 }

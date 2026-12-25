@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -17,7 +19,7 @@ func TestSetup(t *testing.T) {
 		t.Fatal("a new Swarble should need its first owner")
 	}
 	alex := models.User{Name: "Alex Morgan", Email: "alex@example.com"}
-	u, err := s.Setup(ctx, " Acme ", alex, password)
+	u, err := s.Setup(ctx, " Acme ", "", alex, password)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +29,10 @@ func TestSetup(t *testing.T) {
 	if company, _ := s.Company(ctx); company != "Acme" {
 		t.Fatalf("company %q", company)
 	}
-	if _, err := s.Setup(ctx, "Acme", models.User{Name: "Eve", Email: "eve@example.com"}, password); !errors.Is(err, ErrSetupDone) {
+	if l, err := s.Language(ctx); err != nil || l.Code != models.DefaultLanguage {
+		t.Fatalf("language after a setup that picked none: %+v, %v", l, err)
+	}
+	if _, err := s.Setup(ctx, "Acme", "", models.User{Name: "Eve", Email: "eve@example.com"}, password); !errors.Is(err, ErrSetupDone) {
 		t.Fatalf("second setup: %v, want ErrSetupDone", err)
 	}
 	if got, err := s.UserByEmail(ctx, "ALEX@example.com"); err != nil || got.ID != u.ID {
@@ -35,6 +40,57 @@ func TestSetup(t *testing.T) {
 	}
 	if _, err := s.UserByEmail(ctx, "nobody@example.com"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("user by an unknown email: %v", err)
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	// A company set up before there was a choice has no language saved:
+	// it works in the default one.
+	if l, err := s.Language(ctx); err != nil || l.Code != models.DefaultLanguage || l.Name != "English" {
+		t.Fatalf("language of a company that picked none: %+v, %v", l, err)
+	}
+	if _, err := s.Setup(ctx, "Acme", "EN", models.User{Name: "Alex", Email: "alex@example.com"}, password); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.Language(ctx); l.Code != "en" {
+		t.Fatalf("language picked at setup: %+v", l)
+	}
+	if err := s.SetLanguage(ctx, "xx"); err == nil {
+		t.Fatal("a language Swarble doesn't have was saved")
+	}
+	if err := s.SetLanguage(ctx, "en"); err != nil {
+		t.Fatal(err)
+	}
+	// One Swarble no longer has, as after going back to an older version:
+	// the default one.
+	if err := setSetting(ctx, s.db, "language", "xx"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.Language(ctx); l.Code != models.DefaultLanguage {
+		t.Fatalf("language Swarble doesn't have: %+v", l)
+	}
+
+	// A message written in a transaction, which holds the database's only
+	// connection, is in the company's language without asking it.
+	done := make(chan string)
+	go func() {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		defer tx.Rollback()
+		done <- i18n.Language(s.WithLanguage(ctx))
+	}()
+	select {
+	case got := <-done:
+		if got != "en" {
+			t.Fatalf("language in a transaction: %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("writing a message in a transaction waits for the database")
 	}
 }
 

@@ -3,13 +3,19 @@
 #   docker compose up -d --build
 #
 # Then open http://localhost:7700 and set it up right away: whoever opens a
-# new Swarble first becomes its admin. Sign a runner in to think with your
-# Claude plan, say:
+# new Swarble first becomes its owner. The image comes with opencode; Claude
+# Code and Codex are yours to add, in the volume:
+#
+#   docker compose exec swarble sh -c 'curl -fsSL https://claude.ai/install.sh | bash'
+#   docker compose exec swarble sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+#
+# Sign a runner in to think with your Claude or ChatGPT plan, say:
 #
 #   docker compose exec swarble claude auth login
+#   docker compose exec swarble codex login --device-auth
 #
-# Everything Swarble keeps is in the swarble volume. The README's "Run it in
-# Docker" has the rest.
+# Everything Swarble keeps is in the swarble volume.
+# https://docs.swarble.com/operate/docker/ has the rest.
 
 services:
   swarble:
@@ -27,6 +33,12 @@ services:
       - "127.0.0.1:7700:7700"
     volumes:
       - swarble:/home/swarble
+    # Codex's sandbox (bubblewrap) makes a user namespace for each command,
+    # which Docker's default seccomp profile doesn't allow. Codex reads files
+    # with commands: without its sandbox, its agents can't work while
+    # commands run in one (Settings → Access).
+    security_opt:
+      - seccomp:unconfined
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/api/state"]
       interval: 30s

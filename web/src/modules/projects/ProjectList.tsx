@@ -4,6 +4,7 @@ import { PlusIcon } from '../../icons'
 import { PageHead, errorText } from '../../ui'
 import type { ModulePageProps } from '../contract'
 import { projectsApi, statusName, statuses, type Project } from './api'
+import { t } from './i18n'
 import { BoardIcon, ProjectDialog, projectURL } from './parts'
 
 /** The projects, the one changed last first: a click opens one's board. */
@@ -18,23 +19,22 @@ export function ProjectList(_: ModulePageProps) {
   return (
     <div className="page">
       <PageHead
-        title="Projects"
+        title={t.projectList.title}
         actions={
           <button className="primary" onClick={() => setCreating(true)}>
-            <PlusIcon size={15} /> New project
+            <PlusIcon size={15} /> {t.projectList.newProject}
           </button>
         }
       >
-        The office’s work, in projects with tasks on a board. Give a task to an agent and ask it to work on it: it keeps the task up
-        to date as it works, and you check it before it is done.
+        {t.projectList.about}
       </PageHead>
       {error && <p className="form-error">{error}</p>}
       {list?.length === 0 && (
         <div className="memory-empty">
           <BoardIcon size={28} />
-          <p>No projects yet. Make one for work that belongs together, like a website launch or the next newsletter, and add its tasks.</p>
+          <p>{t.projectList.empty}</p>
           <button className="primary" onClick={() => setCreating(true)}>
-            <PlusIcon size={15} /> New project
+            <PlusIcon size={15} /> {t.projectList.newProject}
           </button>
         </div>
       )}
@@ -66,18 +66,18 @@ function ProjectCard({ project: p }: { project: Project }) {
       {p.description && <span className="artifact-card-text clamp-2">{p.description}</span>}
       <span className="projects-counts">
         {total === 0 ? (
-          <small className="muted">No tasks yet</small>
+          <small className="muted">{t.projectList.noTasks}</small>
         ) : (
           statuses
             .filter((s) => p.counts[s])
             .map((s) => (
               <span key={s} className={`projects-count projects-${s}`}>
-                {statusName[s]} {p.counts[s]}
+                {t.projectList.count(statusName[s], p.counts[s] ?? 0)}
               </span>
             ))
         )}
       </span>
-      <small className="muted">Changed {ago(p.updated_at)}</small>
+      <small className="muted">{t.projectList.changed(ago(p.updated_at))}</small>
     </a>
   )
 }

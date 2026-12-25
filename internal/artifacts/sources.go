@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"os"
@@ -16,6 +15,7 @@ import (
 
 	"golang.org/x/text/encoding/htmlindex"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
@@ -23,8 +23,8 @@ import (
 
 // Fetch fetches source src once, for agent, which published it or is about
 // to: what the page gets as its data, JSON. Its errors are written for the
-// agent, and for the people who see them on the page, and never hold a
-// secret's value.
+// agent, in English, and for the people who see them on the page, in their
+// language with i18n.Text, and never hold a secret's value.
 func (f *Fetcher) Fetch(ctx context.Context, src models.Source, agent models.Agent) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, sourceTime)
 	defer cancel()
@@ -36,14 +36,14 @@ func (f *Fetcher) Fetch(ctx context.Context, src models.Source, agent models.Age
 	case models.SourceFile:
 		return f.file(ctx, src)
 	}
-	return nil, fmt.Errorf("a source is of type web, tool or file, not %q", src.Type)
+	return nil, i18n.Errorf("a source is of type web, tool or file, not %q", src.Type)
 }
 
 // tool runs the tool of an integration that src names, for agent.
 func (f *Fetcher) tool(ctx context.Context, src models.Source, agent models.Agent) (json.RawMessage, error) {
 	in, err := f.store.Integration(ctx, src.Integration)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, fmt.Errorf("there is no integration %q: name it by its ID", src.Integration)
+		return nil, i18n.Errorf("there is no integration %q: name it by its ID", src.Integration)
 	}
 	if err != nil {
 		return nil, err
@@ -56,14 +56,14 @@ func (f *Fetcher) tool(ctx context.Context, src models.Source, agent models.Agen
 	defer os.RemoveAll(dir)
 	got, err := integrations.ReadTool(ctx, in, integrations.Run{Agent: agent, Dir: dir, Store: f.store}, src.Tool, src.Arguments)
 	if err != nil {
-		return nil, fmt.Errorf("%s of %s: %w", src.Tool, in.Name, err)
+		return nil, i18n.Errorf("%s of %s: %w", src.Tool, in.Name, err)
 	}
 	b, err := json.Marshal(got)
 	if err != nil {
 		return nil, err
 	}
 	if len(b) > models.MaxSourceBytes {
-		return nil, fmt.Errorf("%s of %s gave more than %d MB: ask it for less", src.Tool, in.Name, models.MaxSourceBytes>>20)
+		return nil, i18n.Errorf("%s of %s gave more than %d MB: ask it for less", src.Tool, in.Name, models.MaxSourceBytes>>20)
 	}
 	return b, nil
 }
@@ -72,19 +72,19 @@ func (f *Fetcher) tool(ctx context.Context, src models.Source, agent models.Agen
 func (f *Fetcher) file(ctx context.Context, src models.Source) (json.RawMessage, error) {
 	name, ok := f.store.CleanFilePath(src.Path)
 	if !ok {
-		return nil, fmt.Errorf("there is no file %s in the company's files: give its path there", src.Path)
+		return nil, i18n.Errorf("there is no file %s in the company's files: give its path there", src.Path)
 	}
 	file, info, err := f.store.OpenFile(ctx, name)
 	if err != nil {
-		return nil, fmt.Errorf("there is no file %s in the company's files: give its path there", name)
+		return nil, i18n.Errorf("there is no file %s in the company's files: give its path there", name)
 	}
 	defer file.Close()
 	if info.IsDir() {
-		return nil, fmt.Errorf("there is no file %s in the company's files: it is a folder", name)
+		return nil, i18n.Errorf("there is no file %s in the company's files: it is a folder", name)
 	}
 	b, err := readAll(file)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, i18n.Errorf("%s: %w", name, err)
 	}
 	return decode(b, "", name)
 }
@@ -96,7 +96,7 @@ func readAll(r io.Reader) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) > models.MaxSourceBytes {
-		return nil, fmt.Errorf("it is larger than %d MB, more than a page may get", models.MaxSourceBytes>>20)
+		return nil, i18n.Errorf("it is larger than %d MB, more than a page may get", models.MaxSourceBytes>>20)
 	}
 	return b, nil
 }
@@ -139,7 +139,7 @@ func asText(b []byte, charset string) (string, error) {
 	}
 	b = bytes.TrimPrefix(b, []byte("\uFEFF"))
 	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
-		return "", errors.New("it isn't text or JSON: a page gets text, such as JSON, XML, CSV or HTML")
+		return "", i18n.Errorf("it isn't text or JSON: a page gets text, such as JSON, XML, CSV or HTML")
 	}
 	return string(b), nil
 }

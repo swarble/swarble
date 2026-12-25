@@ -15,6 +15,7 @@ import {
   type Frequency,
 } from './cron'
 import { ago, blockedBy, clip, postURL, skillLabel, statusLabel } from './format'
+import { t } from './i18n'
 import { ClockIcon, PauseIcon, PlayIcon, PlusIcon } from './icons'
 import { Dialog, errorText, PageHead } from './ui'
 import { useMe } from './peopleContext'
@@ -64,33 +65,32 @@ export function SchedulesPage({ agents, info, onChanged }: { agents: Agent[] | n
   return (
     <div className="page">
       <PageHead
-        title="Schedules"
+        title={t.schedules.page.title}
         actions={
           agents?.length && editor ? (
             <button className="primary" onClick={() => setEditing({})}>
-              <PlusIcon /> New schedule
+              <PlusIcon /> {t.schedules.newSchedule}
             </button>
           ) : undefined
         }
       >
-        What agents do on their own, again and again: run a skill or a prompt every few minutes, every morning or every Monday. Each run is a post on
-        Home.
+        {t.schedules.page.about}
       </PageHead>
       {error && <p className="form-error">{error}</p>}
       {agents?.length === 0 && (
         <div className="empty-note">
-          <p>No agents yet. Start one, then give it something to do on a schedule.</p>
+          <p>{t.schedules.page.noAgents}</p>
           <a className="primary" href="#/new">
-            <PlusIcon /> New agent
+            <PlusIcon /> {t.schedules.page.newAgent}
           </a>
         </div>
       )}
       {list && agents && agents.length > 0 && list.length === 0 && (
         <div className="empty-note">
-          <p>Nothing runs on a schedule yet. Have an agent run a skill every morning, or check something every hour.</p>
+          <p>{t.schedules.page.none}</p>
           {editor && (
             <button className="primary" onClick={() => setEditing({})}>
-              <PlusIcon /> New schedule
+              <PlusIcon /> {t.schedules.newSchedule}
             </button>
           )}
         </div>
@@ -107,7 +107,7 @@ export function SchedulesPage({ agents, info, onChanged }: { agents: Agent[] | n
                 </span>
               </a>
               <button className="ghost small-btn" onClick={() => setEditing({ agentId: a.id })}>
-                <PlusIcon size={14} /> Add
+                <PlusIcon size={14} /> {t.common.add}
               </button>
             </div>
             <ScheduleRows
@@ -121,7 +121,7 @@ export function SchedulesPage({ agents, info, onChanged }: { agents: Agent[] | n
         ))}
       {list && list.length > 0 && without.length > 0 && (
         <section className="schedule-group">
-          <h2 className="section-label">Nothing on a schedule</h2>
+          <h2 className="section-label">{t.schedules.page.nothingOnSchedule}</h2>
           <div className="chips">
             {without.map((a) => (
               <button
@@ -129,7 +129,7 @@ export function SchedulesPage({ agents, info, onChanged }: { agents: Agent[] | n
                 type="button"
                 className="chip chip-btn"
                 onClick={() => setEditing({ agentId: a.id })}
-                title={`Add a schedule for ${a.name}`}
+                title={t.schedules.page.addFor(a.name)}
               >
                 <AgentFace agent={a} size={20} /> {a.name} <PlusIcon size={12} />
               </button>
@@ -169,16 +169,16 @@ export function AgentSchedules({ agent, blocked, onChanged }: { agent: Agent; bl
     <>
       <div className="files-bar">
         <p className="muted small" style={{ flex: 1 }}>
-          What {agent.name} does on its own, again and again: run one of its skills, or a prompt. Each run is a post in its activities and on Home.
+          {t.schedules.agent.about(agent.name)}
         </p>
         {editor && (
           <button className="ghost small-btn" onClick={() => setEditing({})}>
-            <PlusIcon size={15} /> New schedule
+            <PlusIcon size={15} /> {t.schedules.newSchedule}
           </button>
         )}
       </div>
       {error && <p className="form-error">{error}</p>}
-      {list?.length === 0 && <p className="empty-note">Nothing on a schedule yet.</p>}
+      {list?.length === 0 && <p className="empty-note">{t.schedules.agent.none}</p>}
       {list && list.length > 0 && (
         <ScheduleRows agent={agent} blocked={blocked} schedules={list} onEdit={(s) => setEditing({ schedule: s })} onChanged={changed} />
       )}
@@ -227,7 +227,7 @@ function ScheduleRows({
     try {
       if (what === 'run') {
         await api.runSchedule(s.id)
-        setNotice({ id: s.id, ok: true, text: `${agent.name} is on it.` })
+        setNotice({ id: s.id, ok: true, text: t.schedules.rows.onIt(agent.name) })
       } else {
         await api.updateSchedule(s.id, { ...inputOf(s), enabled: what === 'resume' })
       }
@@ -250,7 +250,7 @@ function ScheduleRows({
                   <span className="chip skill-chip">
                     <PlayIcon size={12} /> {skillLabel(s.skill)}
                   </span>
-                  {s.prompt && <span className="clamp-1"> for {clip(s.prompt, 120)}</span>}
+                  {s.prompt && <span className="clamp-1"> {t.schedules.rows.forPrompt(clip(s.prompt, 120))}</span>}
                 </>
               ) : (
                 <span className="clamp-2">{s.prompt}</span>
@@ -258,13 +258,13 @@ function ScheduleRows({
             </strong>
             <p>
               {scheduleText(s)}
-              {s.enabled ? (s.next_run_at ? ` · next ${until(s.next_run_at)}` : '') : ' · paused'}
-              {s.created_by_name && ` · set by ${s.created_by_name}`}
+              {s.enabled ? (s.next_run_at ? ` · ${t.schedules.rows.next(until(s.next_run_at))}` : '') : ` · ${t.schedules.rows.paused}`}
+              {s.created_by_name && ` · ${t.schedules.rows.setBy(s.created_by_name)}`}
             </p>
             {s.last_run && (
               <p>
                 <a href={postURL(s.last_run)} className="schedule-last">
-                  <span className={`badge ${s.last_run.status}`}>{statusLabel[s.last_run.status]}</span> last run {ago(s.last_run.created_at)}
+                  <span className={`badge ${s.last_run.status}`}>{statusLabel[s.last_run.status]}</span> {t.schedules.rows.lastRun(ago(s.last_run.created_at))}
                 </a>
               </p>
             )}
@@ -276,15 +276,15 @@ function ScheduleRows({
                 className="ghost small-btn"
                 onClick={() => act(s, 'run')}
                 disabled={busy === s.id || blocked}
-                title="Run it once now: when it runs next stays"
+                title={t.schedules.rows.runNowTitle}
               >
-                <PlayIcon size={13} /> Run now
+                <PlayIcon size={13} /> {t.schedules.rows.runNow}
               </button>
               <button className="ghost small-btn" onClick={() => act(s, s.enabled ? 'pause' : 'resume')} disabled={busy === s.id}>
-                {s.enabled ? 'Pause' : 'Resume'}
+                {s.enabled ? t.schedules.rows.pause : t.schedules.rows.resume}
               </button>
               <button className="ghost small-btn" onClick={() => onEdit(s)}>
-                Edit
+                {t.common.edit}
               </button>
             </div>
           )}
@@ -325,7 +325,7 @@ function ScheduleDialog({
   const [deleting, setDeleting] = useState(false)
   const setF = (change: Partial<Frequency>) => setFreq((f) => ({ ...f, ...change }))
   const chosen = agents.find((a) => a.id === agent)
-  const name = chosen?.name ?? 'the agent'
+  const name = chosen?.name ?? t.schedules.dialog.theAgent
 
   useEffect(() => {
     if (!agent) return
@@ -380,31 +380,31 @@ function ScheduleDialog({
   if (deleting && schedule) {
     return (
       <Dialog
-        title="Delete this schedule?"
+        title={t.schedules.dialog.deleteTitle}
         onClose={() => setDeleting(false)}
         footer={
           <>
             <button className="ghost" onClick={() => setDeleting(false)}>
-              Cancel
+              {t.common.cancel}
             </button>
             <button className="danger-btn" onClick={remove} disabled={busy}>
-              Delete it
+              {t.schedules.dialog.deleteIt}
             </button>
           </>
         }
       >
-        <p>{name} stops doing this on its own. The posts of its runs stay in its activities and on Home.</p>
+        <p>{t.schedules.dialog.deleteAbout(name)}</p>
         {error && <p className="form-error">{error}</p>}
       </Dialog>
     )
   }
 
   return (
-    <Dialog title={schedule ? `${name}’s schedule` : 'New schedule'} onClose={onClose} wide>
+    <Dialog title={schedule ? t.schedules.dialog.title(name) : t.schedules.newSchedule} onClose={onClose} wide>
       <form className="form" onSubmit={save}>
         {schedule || fixedAgent ? (
           <div className="field">
-            <span>Agent</span>
+            <span>{t.schedules.dialog.agent}</span>
             {chosen && (
               <span className="schedule-agent-fixed">
                 <AgentFace agent={chosen} size={28} />
@@ -415,7 +415,7 @@ function ScheduleDialog({
           </div>
         ) : (
           <label className="field">
-            <span>Agent</span>
+            <span>{t.schedules.dialog.agent}</span>
             <span className="schedule-agent-pick">
               {chosen && <AgentFace agent={chosen} size={28} />}
               <select value={agent} onChange={(e) => setAgent(e.target.value)} data-autofocus>
@@ -431,21 +431,21 @@ function ScheduleDialog({
         )}
 
         <div className="field">
-          <span>What it does</span>
-          <div className="segmented" role="group" aria-label="What it does">
+          <span>{t.schedules.dialog.whatItDoes}</span>
+          <div className="segmented" role="group" aria-label={t.schedules.dialog.whatItDoes}>
             <button type="button" aria-pressed={kind === 'skill'} onClick={() => setKind('skill')} disabled={skills.length === 0}>
-              <PlayIcon size={13} /> Run a skill
+              <PlayIcon size={13} /> {t.schedules.dialog.runSkill}
             </button>
             <button type="button" aria-pressed={kind === 'task'} onClick={() => setKind('task')}>
-              Write a prompt
+              {t.schedules.dialog.writePrompt}
             </button>
           </div>
-          {skills.length === 0 && <span className="field-help">{name} has no skills yet: write a prompt of what to do each time.</span>}
+          {skills.length === 0 && <span className="field-help">{t.schedules.dialog.noSkills(name)}</span>}
         </div>
 
         {kind === 'skill' && skills.length > 0 && (
           <label className="field">
-            <span>Skill</span>
+            <span>{t.schedules.dialog.skill}</span>
             <select value={skill} onChange={(e) => setSkill(e.target.value)}>
               {skills.map((s) => (
                 <option key={s.name} value={s.name}>
@@ -460,17 +460,17 @@ function ScheduleDialog({
           <label className="field">
             <span>{picked.input.charAt(0).toUpperCase() + picked.input.slice(1)}</span>
             <input value={prompt} onChange={(e) => setPrompt(e.target.value)} required />
-            <span className="field-help">What each run is for: the skill asks for it.</span>
+            <span className="field-help">{t.schedules.dialog.inputHelp}</span>
           </label>
         )}
         {kind === 'task' && (
           <label className="field">
-            <span>Prompt</span>
+            <span>{t.schedules.dialog.prompt}</span>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               rows={4}
-              placeholder="Check the support inbox, answer what you can, and list what needs a person."
+              placeholder={t.schedules.dialog.promptExample}
               required
               data-autofocus={schedule || fixedAgent ? true : undefined}
             />
@@ -478,16 +478,16 @@ function ScheduleDialog({
         )}
 
         <div className="field">
-          <span>When</span>
-          <div className="schedule-when" role="group" aria-label="When it runs">
+          <span>{t.schedules.dialog.when}</span>
+          <div className="schedule-when" role="group" aria-label={t.schedules.dialog.whenItRuns}>
             <ClockIcon size={15} />
-            <select value={freq.kind} onChange={(e) => setF({ kind: e.target.value as Frequency['kind'] })} aria-label="Repeat">
-              <option value="every">every</option>
-              <option value="daily">every day</option>
-              <option value="weekdays">on weekdays</option>
-              <option value="weekly">every week</option>
-              <option value="monthly">every month</option>
-              <option value="custom">on a cron schedule</option>
+            <select value={freq.kind} onChange={(e) => setF({ kind: e.target.value as Frequency['kind'] })} aria-label={t.schedules.dialog.repeat}>
+              <option value="every">{t.schedules.dialog.kinds.every}</option>
+              <option value="daily">{t.schedules.dialog.kinds.daily}</option>
+              <option value="weekdays">{t.schedules.dialog.kinds.weekdays}</option>
+              <option value="weekly">{t.schedules.dialog.kinds.weekly}</option>
+              <option value="monthly">{t.schedules.dialog.kinds.monthly}</option>
+              <option value="custom">{t.schedules.dialog.kinds.custom}</option>
             </select>
             {freq.kind === 'every' && (
               <>
@@ -499,21 +499,21 @@ function ScheduleDialog({
                   step={1}
                   value={Number.isNaN(freq.every) ? '' : freq.every}
                   onChange={(e) => setF({ every: e.target.valueAsNumber })}
-                  aria-label="Every how many"
+                  aria-label={t.schedules.dialog.everyHowMany}
                   aria-invalid={!everyOk(freq)}
                 />
-                <select value={freq.unit} onChange={(e) => setF({ unit: e.target.value as Frequency['unit'] })} aria-label="Minutes, hours or days">
-                  <option value="minutes">minutes</option>
-                  <option value="hours">hours</option>
-                  <option value="days">days</option>
+                <select value={freq.unit} onChange={(e) => setF({ unit: e.target.value as Frequency['unit'] })} aria-label={t.schedules.dialog.unitLabel}>
+                  <option value="minutes">{t.schedules.dialog.units.minutes}</option>
+                  <option value="hours">{t.schedules.dialog.units.hours}</option>
+                  <option value="days">{t.schedules.dialog.units.days}</option>
                 </select>
               </>
             )}
             {freq.kind === 'weekly' && (
               <>
-                <span className="muted">on</span>
-                <select value={freq.weekday} onChange={(e) => setF({ weekday: Number(e.target.value) })} aria-label="On">
-                  {weekdays.map((w, i) => (
+                <span className="muted">{t.schedules.dialog.onWord}</span>
+                <select value={freq.weekday} onChange={(e) => setF({ weekday: Number(e.target.value) })} aria-label={t.schedules.dialog.onWeekday}>
+                  {weekdays().map((w, i) => (
                     <option key={w} value={i}>
                       {w}
                     </option>
@@ -523,8 +523,8 @@ function ScheduleDialog({
             )}
             {freq.kind === 'monthly' && (
               <>
-                <span className="muted">on the</span>
-                <select value={freq.day} onChange={(e) => setF({ day: Number(e.target.value) })} aria-label="On day">
+                <span className="muted">{t.schedules.dialog.onTheWord}</span>
+                <select value={freq.day} onChange={(e) => setF({ day: Number(e.target.value) })} aria-label={t.schedules.dialog.onDay}>
                   {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
                     <option key={d} value={d}>
                       {d}
@@ -535,8 +535,8 @@ function ScheduleDialog({
             )}
             {['daily', 'weekdays', 'weekly', 'monthly'].includes(freq.kind) && (
               <>
-                <span className="muted">at</span>
-                <input type="time" value={freq.time} onChange={(e) => setF({ time: e.target.value })} required aria-label="At" />
+                <span className="muted">{t.schedules.dialog.atWord}</span>
+                <input type="time" value={freq.time} onChange={(e) => setF({ time: e.target.value })} required aria-label={t.schedules.dialog.atTime} />
               </>
             )}
             {freq.kind === 'custom' && (
@@ -545,18 +545,18 @@ function ScheduleDialog({
                 onChange={(e) => setF({ custom: e.target.value })}
                 className="mono schedule-cron"
                 placeholder="*/30 9-18 * * 1-5"
-                aria-label="Cron expression"
+                aria-label={t.schedules.dialog.cronExpression}
               />
             )}
             {freq.kind !== 'every' && (
               <>
-                <span className="muted">in</span>
+                <span className="muted">{t.schedules.dialog.inWord}</span>
                 <input
                   className="schedule-tz"
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
                   list="schedule-timezones"
-                  aria-label="Time zone"
+                  aria-label={t.schedules.dialog.timeZone}
                   required
                 />
                 <datalist id="schedule-timezones">
@@ -568,17 +568,15 @@ function ScheduleDialog({
             )}
           </div>
           {!everyOk(freq) ? (
-            <p className="form-error small">
-              Write a whole number from 1 to {maxEvery[freq.unit]} {freq.unit}.
-            </p>
+            <p className="form-error small">{t.schedules.dialog.wholeNumber(maxEvery[freq.unit], freq.unit)}</p>
           ) : (
             <span className="field-help">
               {freq.kind === 'custom'
-                ? 'Five fields: minute, hour, day of the month, month, day of the week.'
+                ? t.schedules.dialog.customHelp
                 : freq.kind === 'every' && toCron(freq).startsWith('@every')
-                  ? 'Counted from when it is saved, then from each run.'
-                  : `${scheduleText({ cron: toCron(freq), timezone: freq.kind === 'every' ? '' : timezone })}.`}{' '}
-              A time that comes while its last run still goes is skipped.
+                  ? t.schedules.dialog.everyHelp
+                  : t.schedules.dialog.whenHelp(scheduleText({ cron: toCron(freq), timezone: freq.kind === 'every' ? '' : timezone }))}{' '}
+              {t.schedules.dialog.skipped}
             </span>
           )}
         </div>
@@ -587,17 +585,17 @@ function ScheduleDialog({
         <div className="form-actions">
           {schedule && (
             <button type="button" className="danger-link push-left" onClick={() => setDeleting(true)}>
-              Delete schedule
+              {t.schedules.dialog.deleteSchedule}
             </button>
           )}
           <button type="button" className="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button className="primary" disabled={busy || !ok}>
-            {schedule ? 'Save' : 'Add schedule'}
+            {schedule ? t.common.save : t.schedules.dialog.addSchedule}
           </button>
         </div>
-        {!schedule && <p className="muted small">Its runs start as you. Pause it, or change it, any time.</p>}
+        {!schedule && <p className="muted small">{t.schedules.dialog.runsAsYou}</p>}
       </form>
     </Dialog>
   )

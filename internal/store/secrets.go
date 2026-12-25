@@ -2,8 +2,8 @@ package store
 
 import (
 	"context"
-	"errors"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -125,7 +125,7 @@ func (s *Store) SecretValues(ctx context.Context) ([]SecretValue, error) {
 		}
 		value, err := s.unseal(r.sealed, "secret:"+r.sec.Name)
 		if err != nil {
-			return nil, errors.New("The secret " + r.sec.Name + " can't be read with this secret.key: an admin saves it again in Settings → Secrets.")
+			return nil, i18n.Errorf("The secret %s can't be read with this secret.key: an admin saves it again in Settings → Secrets.", r.sec.Name)
 		}
 		out = append(out, SecretValue{Secret: r.sec, Value: value})
 	}

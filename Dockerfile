@@ -1,13 +1,18 @@
 # syntax=docker/dockerfile:1
 
 # Swarble in a container: the swarble command, with the web UI and the agent
-# templates inside, and Claude Code and opencode to run agents on.
+# templates inside, and opencode to run agents on.
 #
 #   docker compose up -d        (see compose.yaml)
 #
 # Everything it keeps is in /home/swarble, a volume: Swarble's data folder
-# (~/.swarble) and the runners' sign-ins. The runners themselves are in the
-# image, so a new image brings new versions of them.
+# (~/.swarble) and the runners' sign-ins. opencode is in the image, so a new
+# image brings a new version of it. Claude Code and Codex, the runners of
+# Anthropic and OpenAI, are yours to add: their installers put them in the
+# volume, where they update themselves and Swarble finds them.
+#
+#   docker compose exec swarble sh -c 'curl -fsSL https://claude.ai/install.sh | bash'
+#   docker compose exec swarble sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
 
 ARG GO_VERSION=1.25
 ARG NODE_VERSION=22
@@ -30,18 +35,24 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=${VERSION}" -o /out/swarble .
 
-# What runs. Node.js is there for the runners, and for the browser's MCP
-# server (npx); git for the code repositories; the rest for agents' commands.
+# What runs. Node.js is there for the browser's MCP server (npx); git for
+# the code repositories; curl for the runners' installers; the rest for
+# agents' commands.
 FROM node:${NODE_VERSION}-bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client python3 ripgrep tini \
     && rm -rf /var/lib/apt/lists/*
 
-# The runners, where every user finds them, out of the volume.
-ARG CLAUDE_CODE_VERSION=latest
+# opencode 2, where every user finds it, out of the volume. Its installer
+# puts it in the home folder of whoever runs it: here, one that passes.
+# (npm has opencode 1 only, which Swarble's runs don't work with.)
 ARG OPENCODE_VERSION=latest
-RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} opencode-ai@${OPENCODE_VERSION} \
-    && npm cache clean --force
+RUN curl -fsSL https://opencode.ai/v2/install -o /tmp/opencode-install \
+    && if [ "$OPENCODE_VERSION" = latest ]; then set --; else set -- --version "$OPENCODE_VERSION"; fi \
+    && HOME=/tmp/opencode bash /tmp/opencode-install --no-modify-path "$@" \
+    && mv /tmp/opencode/.opencode/bin/opencode /usr/local/bin/opencode \
+    && rm -rf /tmp/opencode /tmp/opencode-install \
+    && opencode --version
 
 # Google Chrome, for agents allowed a browser: docker compose build
 # --build-arg WITH_CHROME=true. Google makes it for amd64 only.
@@ -57,10 +68,12 @@ RUN useradd --create-home --shell /bin/bash swarble
 USER swarble
 WORKDIR /home/swarble
 # SWARBLE_DOCKER makes Swarble show the runners' commands as docker compose
-# exec commands. The runners update with the image, not by themselves.
+# exec commands. opencode updates with the image, not by itself. The
+# installers of Claude Code and Codex put them in ~/.local/bin, which is on
+# PATH.
 ENV HOME=/home/swarble \
+    PATH=/home/swarble/.local/bin:$PATH \
     SWARBLE_DOCKER=1 \
-    DISABLE_AUTOUPDATER=1 \
     OPENCODE_DISABLE_AUTOUPDATE=true
 VOLUME ["/home/swarble"]
 EXPOSE 7700

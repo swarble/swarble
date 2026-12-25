@@ -32,6 +32,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
 )
@@ -44,9 +45,11 @@ type Module struct {
 	// underscore, its API is under /api/m/<ID>, its pages under #/m/<ID>, and
 	// its tools on an MCP server of that name. It never changes.
 	ID string
-	// Name is what people call it, e.g. "Projects".
-	Name string
-	// Description says in a sentence what it does, for Settings → Modules.
+	// Name is what people call it, e.g. "Projects", and Description says in
+	// a sentence what it does, for Settings → Modules. Both are written in
+	// English and marked with i18n.Mark, for Swarble to say them in the
+	// company's language.
+	Name        string
 	Description string
 
 	// Migrations build its tables, in order, as the store's own do: each
@@ -203,19 +206,34 @@ func User(c *gin.Context) models.User {
 // owner, who may do everything an admin may.
 func IsAdmin(c *gin.Context) bool { return models.RoleAtLeast(User(c).Role, models.RoleAdmin) }
 
-// Error answers the request of c with status and msg, written for people,
-// as Swarble's API does: {"error": msg}.
-func Error(c *gin.Context, status int, msg string) {
-	c.AbortWithStatusJSON(status, gin.H{"error": msg})
+// Error answers the request of c with status and a message written for
+// people, as Swarble's API does: {"error": "..."}. The message is format,
+// with args as fmt.Sprintf does, in the company's language: format must be
+// written out, so that the catalogs of the languages have it (see
+// internal/i18n).
+func Error(c *gin.Context, status int, format string, args ...any) {
+	c.AbortWithStatusJSON(status, gin.H{"error": i18n.Sprintf(i18n.Language(c.Request.Context()), format, args...)})
+}
+
+// Errorf returns a message written for people, format with args as
+// fmt.Errorf does (but without %w), as an error: its Error is in English,
+// for agents and logs, and Said answers with it in the company's language.
+// As with Error, format must be written out.
+func Errorf(format string, args ...any) error { return i18n.Errorf(format, args...) }
+
+// Said answers the request of c with status and err, written for people:
+// in the company's language if Errorf made it, else as it is.
+func Said(c *gin.Context, status int, err error) {
+	c.AbortWithStatusJSON(status, gin.H{"error": i18n.Text(i18n.Language(c.Request.Context()), err)})
 }
 
 // Fail answers the request of c with err, as Swarble's API does: 404 for
-// ErrNotFound, else 500, which it logs.
+// ErrNotFound, else 500, which it logs. err is said as Said says it.
 func Fail(c *gin.Context, err error) {
 	if errors.Is(err, ErrNotFound) {
 		Error(c, http.StatusNotFound, "not found")
 		return
 	}
 	slog.Error("api", "method", c.Request.Method, "path", c.Request.URL.Path, "err", err)
-	Error(c, http.StatusInternalServerError, "Something went wrong: "+err.Error())
+	Error(c, http.StatusInternalServerError, "Something went wrong: %s", i18n.Text(i18n.Language(c.Request.Context()), err))
 }

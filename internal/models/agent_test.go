@@ -31,9 +31,13 @@ func TestAgentValidate(t *testing.T) {
 		{"model that is a flag", with(func(a *Agent) { a.Model = "--dangerously-skip-permissions" }), false},
 		{"model with a space", with(func(a *Agent) { a.Model = "sonnet --verbose" }), false},
 		{"tool Swarble doesn't offer", with(func(a *Agent) { a.Tools = []string{"read", "CronCreate"} }), false},
-		{"runner Swarble doesn't know", with(func(a *Agent) { a.Runner = "codex" }), false},
+		{"runner Swarble doesn't know", with(func(a *Agent) { a.Runner = "aider" }), false},
 		{"Claude Code with an OpenAI model", with(func(a *Agent) { a.Provider = ProviderOpenAI }), false},
 		{"opencode without a model", with(func(a *Agent) { a.Runner, a.Provider = RunnerOpenCode, ProviderOpenAI }), false},
+		{"Codex with OpenAI's default model", with(func(a *Agent) { a.Runner, a.Provider = RunnerCodex, ProviderOpenAI }), true},
+		{"Codex with a local model", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerCodex, ProviderOllama, "qwen3:8b" }), true},
+		{"Codex with a local provider and no model", with(func(a *Agent) { a.Runner, a.Provider = RunnerCodex, ProviderOllama }), false},
+		{"Codex with an Anthropic model", with(func(a *Agent) { a.Runner = RunnerCodex }), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.agent.Validate(); (err == nil) != tc.ok {

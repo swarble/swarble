@@ -2,7 +2,8 @@
 # make run      build the web UI and run Swarble in this terminal (swarble serve)
 # make install  build, then install swarble on this Mac: the swarble command in
 #               ~/.local/bin, and a background service (swarble install)
-# make test     go vet, the Go tests and the UI's type check
+# make test     go vet, the Go tests, the UI's type check, and the check that
+#               the UI's text is in its language catalogs (web/src/i18n)
 # make linux    build swarble-linux-amd64 and swarble-linux-arm64, for servers:
 #               install.sh --binary installs one
 # make mac      build swarble-darwin-arm64 and swarble-darwin-amd64
@@ -30,7 +31,7 @@ install: all
 test:
 	go vet ./...
 	go test ./...
-	cd web && npm install --no-audit --no-fund && npm run typecheck
+	cd web && npm install --no-audit --no-fund && npm run typecheck && npm run i18n:check
 
 # SQLite is pure Go, so Swarble cross-compiles without cgo.
 linux: web

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/swarble/swarble/internal/artifacts"
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
@@ -38,6 +39,9 @@ type Queue struct {
 	tools   *integrations.Host // serves the tools of agents' integrations, and Swarble's own, to their runs; nil for none
 	sources *artifacts.Fetcher // fetches what the sources of the artifacts agents publish give
 	modules module.List        // the modules Swarble has (see UseModules)
+	// artifacts gives runs the tools to publish artifacts, and tells agents
+	// of them (see UseArtifacts).
+	artifacts bool
 
 	giving sync.Mutex // held while a run gives a colleague work (see giveWork)
 }
@@ -67,6 +71,10 @@ func NewQueue(st *store.Store, runners []Runner, account *Account) *Queue {
 	}
 	return q
 }
+
+// UseArtifacts gives runs the tools to publish artifacts, and tells their
+// agents how, if on; else they have neither. Call it before Run.
+func (q *Queue) UseArtifacts(on bool) { q.artifacts = on }
 
 // ServeIntegrations has runs get the tools of their agents' integrations
 // from h.
@@ -234,10 +242,12 @@ func (q *Queue) WhileStopped(ctx context.Context, f func() error) error {
 }
 
 // execute has the agent's runner work on run, saving its steps as they come,
-// and records how the run ended.
+// and records how the run ended: why it failed, if it did, in the language
+// of ctx (see i18n.Language).
 func (q *Queue) execute(ctx context.Context, run models.Run) {
 	// Saving goes on after ctx ends: a stopped run is still recorded.
 	save := context.WithoutCancel(ctx)
+	lang := i18n.Language(save)
 	log := slog.With("run", run.ID, "agent", run.AgentID)
 	run.Status = models.StatusFailed
 	var questions []models.Question // what its reply asks the people
@@ -256,7 +266,7 @@ func (q *Queue) execute(ctx context.Context, run models.Run) {
 		return
 	}
 	if err != nil {
-		run.Error = err.Error()
+		run.Error = i18n.Text(lang, err)
 		return
 	}
 	log.Info("run started", "name", j.Agent.Name, "runner", rn.ID(), "workspace", j.Dir, "sign_in", j.SignIn)
@@ -284,13 +294,13 @@ func (q *Queue) execute(ctx context.Context, run models.Run) {
 	case errors.Is(context.Cause(ctx), errStopped):
 		run.Status = models.StatusStopped
 	case ctx.Err() != nil:
-		run.Error = "Swarble stopped before the run ended."
+		run.Error = i18n.Sprintf(lang, "Swarble stopped before the run ended.")
 	case err != nil:
-		run.Error = err.Error()
+		run.Error = i18n.Text(lang, err)
 	case res.IsError:
-		run.Error = res.Text
+		run.Error = res.Text // the runner's words, or Swarble's in lang
 		if run.Error == "" {
-			run.Error = "The runner reported an error."
+			run.Error = i18n.Sprintf(lang, "The runner reported an error.")
 		}
 	default:
 		run.Status = models.StatusDone
@@ -343,32 +353,35 @@ func (q *Queue) passed(ctx context.Context, run models.Run) bool {
 // prepare gathers what run needs, and the runner that does it, bringing its
 // agent's copies of the code repositories up to date. ctx is the run's,
 // which stopping it ends; save outlives it. Its errors are written for the
-// people of the office.
+// people of the office (see i18n.Errorf), but for the store's; the steps it
+// adds to the run's post are in the language of ctx.
 func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner, integrations.Tools, error) {
 	agent, err := q.store.Agent(save, run.AgentID)
 	if err != nil {
-		return Job{}, nil, integrations.Tools{}, errors.New("Its agent couldn't be read: " + err.Error())
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("Its agent couldn't be read: %w", err)
 	}
 	info, _ := models.RunnerByID(agent.Runner)
 	var maxCost float64
 	rn := q.runners[agent.Runner]
 	if rn == nil || rn.Path() == "" {
-		return Job{}, nil, integrations.Tools{}, errors.New(info.Name + " isn't installed on this computer. An admin can see how to install it in Settings → AI.")
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("%s isn't installed on this computer. An admin can see how to install it in Settings → AI.", info.Name)
 	}
 	if on, err := q.store.RunnerOn(save, rn.ID()); err != nil {
 		return Job{}, nil, integrations.Tools{}, err
 	} else if !on {
-		return Job{}, nil, integrations.Tools{}, errors.New(info.Name + " is turned off on this computer. An admin can turn it on in Settings → AI.")
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("%s is turned off on this computer. An admin can turn it on in Settings → AI.", info.Name)
 	}
 	// What it may spend: none once a budget is used up.
-	if left, err := q.budgetLeft(save, agent); err != nil {
-		return Job{}, nil, integrations.Tools{}, err // written for people when it is used up
+	if left, used, err := q.budgetLeft(save, agent); err != nil {
+		return Job{}, nil, integrations.Tools{}, err
+	} else if used != nil {
+		return Job{}, nil, integrations.Tools{}, used
 	} else if left > 0 {
 		maxCost = left
 	}
 	provider, err := q.store.Provider(save, agent.Provider)
 	if err != nil {
-		return Job{}, nil, integrations.Tools{}, errors.New("Its AI provider, " + agent.Provider + ", isn't one Swarble knows.")
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("Its AI provider, %s, isn't one Swarble knows.", agent.Provider)
 	}
 	access, err := q.store.Access(save)
 	if err != nil {
@@ -390,8 +403,8 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 		case slices.Contains(q.Status(save, rn.ID(), false).SignedIn, provider.ID):
 			j.SignIn = true
 		default:
-			return Job{}, nil, integrations.Tools{}, errors.New("There is no " + provider.Name + " API key yet, and " + info.Name + " isn't signed in to " + provider.Name +
-				" on this computer. An admin can add a key, or see how to sign " + info.Name + " in, in Settings → AI.")
+			return Job{}, nil, integrations.Tools{}, i18n.Errorf("There is no %[1]s API key yet, and %[2]s isn't signed in to %[1]s on this computer. "+
+				"An admin can add a key, or sign %[2]s in, in Settings → AI.", provider.Name, info.Name)
 		}
 	}
 
@@ -399,7 +412,7 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	if run.Skill != "" {
 		sk, err := q.store.Skill(save, agent.ID, run.Skill)
 		if err != nil {
-			return Job{}, nil, integrations.Tools{}, errors.New("Its skill " + run.Skill + " isn't there anymore.")
+			return Job{}, nil, integrations.Tools{}, i18n.Errorf("Its skill %s isn't there anymore.", run.Skill)
 		}
 		skill = &sk
 	}
@@ -425,7 +438,7 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 			return Job{}, nil, integrations.Tools{}, err
 		}
 		if j.Session == "" && run.GivenBy == "" {
-			return Job{}, nil, integrations.Tools{}, errors.New("There is no conversation to continue: the first run ended before it started one. Run the task again instead.")
+			return Job{}, nil, integrations.Tools{}, i18n.Errorf("There is no conversation to continue: the first run ended before it started one. Run the task again instead.")
 		}
 		q.rotateSession(save, run, rn, &j)
 	}
@@ -461,6 +474,9 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	if b.company, err = q.store.Company(save); err != nil {
 		return Job{}, nil, integrations.Tools{}, err
 	}
+	if b.language, err = q.store.Language(save); err != nil {
+		return Job{}, nil, integrations.Tools{}, err
+	}
 	if b.people, err = q.store.Users(save); err != nil {
 		return Job{}, nil, integrations.Tools{}, err
 	}
@@ -481,7 +497,7 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	}
 	b.rules = rules.Content
 	if err := q.store.CopyMemory(save, agent.ID); err != nil {
-		return Job{}, nil, integrations.Tools{}, errors.New("The company memory couldn't be copied into its workspace: " + err.Error())
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("The company memory couldn't be copied into its workspace: %w", err)
 	}
 	notes, files, err := q.store.MemoryForAgents(save)
 	if err != nil {
@@ -527,8 +543,8 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 		return Job{}, nil, integrations.Tools{}, err
 	}
 	if q.tools != nil {
-		// Swarble's own tools: publishing artifacts, and passing its
-		// colleagues work, if it has any.
+		// Swarble's own tools: the memory's, publishing artifacts if they
+		// are on, and passing its colleagues work, if it has any.
 		if b.colleagues, err = q.colleagues(save, agent.ID); err != nil {
 			tools.Close()
 			return Job{}, nil, integrations.Tools{}, err
@@ -538,11 +554,14 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 			name = officeServerAlt
 		}
 		tools.Add(q.tools, map[string]mcp.Server{name: q.officeTools(ctx, run, j, len(b.colleagues) > 0, librarian)})
-		b.artifacts = true
+		b.artifacts = q.artifacts
 	}
 	b.modules = q.moduleTools(save, run, j, &tools)
 	j.Integrations, b.tools = tools.Servers, tools.Notes
 	j.System = systemPrompt(agent, b)
+	if j.Session != "" {
+		j.Update = replyBriefing(b)
+	}
 	return j, rn, tools, nil
 }
 
@@ -634,8 +653,9 @@ const rotateShare = 60
 // rotateSession has run, a reply, go on in a fresh session of its runner
 // rn, if the session it would continue has filled more than rotateShare
 // percent of its model's context window: with a note of what the
-// conversation is, in place of all that was said in it. It is for opencode
-// only: Claude Code makes room in a long session itself.
+// conversation is, in place of all that was said in it, and a step of the
+// run's post that says so, in the language of ctx. It is for opencode only:
+// Claude Code makes room in a long session itself.
 func (q *Queue) rotateSession(ctx context.Context, run models.Run, rn Runner, j *Job) {
 	if j.Session == "" || rn.ID() != models.RunnerOpenCode {
 		return
@@ -662,7 +682,7 @@ func (q *Queue) rotateSession(ctx context.Context, run models.Run, rn Runner, j 
 	}
 	j.Session = ""
 	j.Prompt = note + "\n\n---\n\n" + j.Prompt
-	q.store.AddEvent(ctx, run.ID, models.EventTool, fmt.Sprintf("Fresh session: the last one had filled %d%% of the model's context window", last.ContextTokens*100/window))
+	q.store.AddEvent(ctx, run.ID, models.EventTool, i18n.Sprintf(i18n.Language(ctx), "Fresh session: the last one had filled %d%% of the model's context window", last.ContextTokens*100/window))
 }
 
 // rootOf returns the first run of the conversation run is in.

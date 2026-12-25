@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, type Agent, type FieldAnswer, type Question, type Run, type User } from './api'
 import { ago, clip, plain } from './format'
+import { t } from './i18n'
 import { Markdown } from './Markdown'
 import { errorText } from './ui'
 
@@ -18,11 +19,13 @@ export const isShort = (q: Question) =>
 // answers, the oldest first.
 export const openQuestions = (root: Run) => [root, ...(root.replies ?? [])].flatMap((r) => r.questions ?? []).filter((q) => q.status === 'open')
 
-// questionFor says whom q asks, for user: "for you", "for Sam", "for everyone".
-export const questionFor = (q: Question, user: User) => (q.to === 0 ? 'for everyone' : q.to === user.id ? 'for you' : `for ${q.to_name || 'someone'}`)
+// questionFor says whom q asks, for user: everyone, you (user) or someone
+// else, and that one's name, as t.questions.asks takes them.
+export const questionFor = (q: Question, user: User) =>
+  ({ to: q.to === 0 ? 'everyone' : q.to === user.id ? 'you' : 'someone', name: q.to_name || t.questions.someone }) as const
 
 // questionTitle is what q asks, in a line: its title, or the reply that asks it.
-export const questionTitle = (q: Question, run?: Run) => q.title || clip(plain(run?.result ?? ''), 140) || 'A question'
+export const questionTitle = (q: Question, run?: Run) => q.title || clip(plain(run?.result ?? ''), 140) || t.questions.aQuestion
 
 /** RefChip is the issue a question is about: a link if it is one. */
 export function RefChip({ value }: { value: string }) {
@@ -46,7 +49,7 @@ export function RefChip({ value }: { value: string }) {
 
 /** cancel asks whoever clicked whether to cancel q, and does. */
 async function cancel(q: Question, agent: Agent | undefined, onDone: () => void, onError: (s: string) => void) {
-  if (!confirm(`Cancel this question? Nobody does what it is about: ${agent?.name ?? 'the agent'} stops that part of the work.`)) return
+  if (!confirm(t.questions.confirmCancel(agent?.name))) return
   try {
     await api.cancelQuestion(q.id)
     onDone()
@@ -81,15 +84,15 @@ export function QuickAnswer({ q, agent, onDone }: { q: Question; agent?: Agent; 
           type="button"
           className={o.recommended ? 'primary small-btn' : 'ghost small-btn'}
           disabled={busy !== ''}
-          title={[o.detail, o.recommended ? `${agent?.name ?? 'The agent'} would pick this` : ''].filter(Boolean).join('. ')}
+          title={[o.detail, o.recommended ? t.questions.wouldPick(agent?.name) : ''].filter(Boolean).join('. ')}
           onClick={() => pick(o.label)}
         >
-          {busy === o.label ? 'Sending…' : o.label}
-          {o.recommended && <span className="suggested">Suggested</span>}
+          {busy === o.label ? t.common.sending : o.label}
+          {o.recommended && <span className="suggested">{t.questions.suggested}</span>}
         </button>
       ))}
       <button type="button" className="link-btn small" disabled={busy !== ''} onClick={() => cancel(q, agent, onDone, setError)}>
-        Cancel
+        {t.common.cancel}
       </button>
       {error && <span className="form-error small">{error}</span>}
     </div>
@@ -102,6 +105,7 @@ export function QuickAnswer({ q, agent, onDone }: { q: Question; agent?: Agent; 
  * right there, any other opens its post to answer.
  */
 export function QuestionLine({ q, run, agent, user, onDone }: { q: Question; run?: Run; agent?: Agent; user: User; onDone: () => void }) {
+  const whom = questionFor(q, user)
   return (
     <div className="question-line">
       <div className="question-line-head">
@@ -109,7 +113,7 @@ export function QuestionLine({ q, run, agent, user, onDone }: { q: Question; run
           ?
         </span>
         <span className="question-line-who">
-          {agent?.name ?? 'An agent'} asks {questionFor(q, user)}
+          {t.questions.asks(agent?.name, whom.to, whom.name)}
         </span>
         <RefChip value={q.ref} />
         <time className="muted small">{ago(q.created_at)}</time>
@@ -122,7 +126,7 @@ export function QuestionLine({ q, run, agent, user, onDone }: { q: Question; run
       ) : (
         <div className="quick-answer">
           <a className="primary small-btn" href={`#/posts/${q.root_id}/reply`}>
-            Answer
+            {t.questions.answer}
           </a>
         </div>
       )}
@@ -151,13 +155,13 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
           <span className="ask-mark" aria-hidden="true">
             ?
           </span>
-          <strong>{q.title || 'Question'}</strong>
+          <strong>{q.title || t.questions.question}</strong>
           <RefChip value={q.ref} />
         </div>
         <p className="muted small">
           {q.status === 'answered'
-            ? `${q.by_name || 'Someone'} answered ${ago(q.answered_at)}.`
-            : `${q.by_name || 'Someone'} cancelled it ${ago(q.answered_at)}: nobody does what it was about.`}
+            ? t.questions.answered(q.by_name || t.common.someone, ago(q.answered_at))
+            : t.questions.cancelled(q.by_name || t.common.someone, ago(q.answered_at))}
         </p>
       </div>
     )
@@ -177,6 +181,7 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
     }
   }
   const words = q.fields.length === 0
+  const whom = questionFor(q, user)
 
   return (
     <form className="question-form" onSubmit={send}>
@@ -184,7 +189,7 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
         <span className="ask-mark" aria-hidden="true">
           ?
         </span>
-        <span className="muted small">Question {questionFor(q, user)}</span>
+        <span className="muted small">{t.questions.questionFor(whom.to, whom.name)}</span>
         <RefChip value={q.ref} />
       </div>
       {q.title && <h3 className="question-form-title">{q.title}</h3>}
@@ -198,7 +203,7 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
           {f.label && (
             <legend>
               {f.label}
-              {f.optional && <span className="muted small"> (optional)</span>}
+              {f.optional && <span className="muted small"> ({t.common.optional})</span>}
             </legend>
           )}
           {f.kind === 'text' ? (
@@ -206,7 +211,7 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
               rows={2}
               value={answers[i].text}
               onChange={(e) => set(i, { text: e.target.value })}
-              aria-label={f.label || q.title || 'Your answer'}
+              aria-label={f.label || q.title || t.questions.yourAnswer}
             />
           ) : (
             <>
@@ -232,7 +237,7 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
                     />
                     <span>
                       <strong>{o.label}</strong>
-                      {o.recommended && <span className="suggested">Suggested</span>}
+                      {o.recommended && <span className="suggested">{t.questions.suggested}</span>}
                       {o.detail && <small className="muted">{o.detail}</small>}
                     </span>
                   </label>
@@ -242,8 +247,8 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
                 <input
                   className="question-other"
                   value={answers[i].other}
-                  placeholder="Something else…"
-                  aria-label="Another answer"
+                  placeholder={t.questions.somethingElse}
+                  aria-label={t.questions.anotherAnswer}
                   onChange={(e) => set(i, { other: e.target.value, choices: f.kind === 'single' && e.target.value ? [] : answers[i].choices })}
                 />
               )}
@@ -253,27 +258,27 @@ export function QuestionForm({ q, agent, user, onDone }: { q: Question; agent?: 
       ))}
       {words || noting ? (
         <label className="field">
-          <span className={words ? 'visually-hidden' : undefined}>{words ? 'Your answer' : 'A note'}</span>
+          <span className={words ? 'visually-hidden' : undefined}>{words ? t.questions.yourAnswer : t.questions.aNote}</span>
           <textarea
             rows={words ? 3 : 2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={words ? `Answer ${agent?.name ?? 'the agent'}…` : 'Anything else to say with your answer'}
+            placeholder={words ? t.questions.answerAgent(agent?.name) : t.questions.noteHelp}
             autoFocus={noting}
           />
         </label>
       ) : (
         <button type="button" className="link-btn small" onClick={() => setNoting(true)}>
-          Add a note
+          {t.questions.addNote}
         </button>
       )}
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="ghost" disabled={busy} onClick={() => cancel(q, agent, onDone, setError)}>
-          Cancel the task
+          {t.questions.cancelTask}
         </button>
         <button className="primary" disabled={busy || (words && !note.trim())}>
-          {busy ? 'Sending…' : 'Send answer'}
+          {busy ? t.common.sending : t.questions.sendAnswer}
         </button>
       </div>
     </form>

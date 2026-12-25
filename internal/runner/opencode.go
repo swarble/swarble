@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -12,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -34,22 +34,18 @@ import (
 // with its own sign-in on this computer (`opencode auth login`), and keeps
 // its sessions where it keeps them.
 type OpenCode struct {
-	path string // the opencode executable; "" if there is none
+	locator // the opencode executable
 }
 
 // NewOpenCode returns the runner of opencode at path, or of the opencode
-// Swarble finds if path is "".
+// Swarble finds if path is "", as soon as it is installed.
 func NewOpenCode(path string) *OpenCode {
-	if path == "" {
-		path, _ = FindOpenCode()
-	} else if _, err := exec.LookPath(path); err != nil {
-		path = "" // no such executable: the runner isn't installed
-	}
-	return &OpenCode{path: path}
+	o := &OpenCode{}
+	o.look(path, FindOpenCode)
+	return o
 }
 
-func (o *OpenCode) ID() string   { return models.RunnerOpenCode }
-func (o *OpenCode) Path() string { return o.path }
+func (o *OpenCode) ID() string { return models.RunnerOpenCode }
 
 // FindOpenCode returns the path of opencode's executable: on PATH, or where
 // its installers put it.
@@ -200,27 +196,12 @@ func openCodePath(p aPath) string {
 // openCodeMCPServers are the MCP servers of agent a's mcp.json, which is in
 // Claude Code's format, in opencode's.
 func openCodeMCPServers(a models.Agent) (map[string]any, error) {
-	if len(a.MCPServers) == 0 {
-		return nil, nil
-	}
-	data, err := os.ReadFile(filepath.Join(a.Folder, models.MCPFile))
-	if err != nil {
+	own, err := agentMCPServers(a)
+	if own == nil || err != nil {
 		return nil, err
 	}
-	var file struct {
-		MCPServers map[string]struct {
-			Command string            `json:"command"`
-			Args    []string          `json:"args"`
-			Env     map[string]string `json:"env"`
-			URL     string            `json:"url"`
-			Headers map[string]string `json:"headers"`
-		} `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("%s: %w", models.MCPFile, err)
-	}
 	servers := map[string]any{}
-	for name, s := range file.MCPServers {
+	for name, s := range own {
 		if s.URL != "" {
 			servers[name] = map[string]any{"type": "remote", "url": s.URL, "headers": s.Headers}
 		} else {
@@ -288,15 +269,18 @@ func copyFolder(from, to string) error {
 	})
 }
 
-// Run runs opencode headless on job.
+// Run runs opencode headless on job. What it writes for people, why a run
+// failed and the steps it marks failed, is in the language of ctx (see
+// i18n.Language).
 func (o *OpenCode) Run(ctx context.Context, job Job, step func(kind, text string)) (*Result, error) {
+	lang := i18n.Language(ctx)
 	if job.Agent.Model == "" {
-		return &Result{Text: "opencode needs a model: edit the agent and write one.", IsError: true}, nil
+		return &Result{Text: i18n.Sprintf(lang, "opencode needs a model: edit the agent and write one."), IsError: true}, nil
 	}
 	if err := writeOpenCodeFolder(job); err != nil {
-		return nil, fmt.Errorf("Its opencode settings couldn't be written: %w", err)
+		return nil, i18n.Errorf("Its opencode settings couldn't be written: %w", err)
 	}
-	cmd := command(ctx, job, o.path, openCodeArgs(job)...)
+	cmd := command(ctx, job, o.Path(), openCodeArgs(job)...)
 	// None of this computer's CLAUDE.md files and .claude skills: the agent
 	// is its folder and nothing else.
 	cmd.Env = append(cmd.Env, "OPENCODE_DISABLE_CLAUDE_CODE=1")
@@ -309,7 +293,7 @@ func (o *OpenCode) Run(ctx context.Context, job Job, step func(kind, text string
 		cmd.Env = append(cmd.Env, "OPENCODE_DB="+db)
 	}
 	var out openCodeOutput
-	stderr, err := output(cmd, func(line []byte) { out.read(line, job.Dir, step) })
+	stderr, err := output(cmd, func(line []byte) { out.read(line, job.Dir, lang, step) })
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -319,9 +303,9 @@ func (o *OpenCode) Run(ctx context.Context, job Job, step func(kind, text string
 	case out.err != "":
 		res.Text, res.IsError = out.err, true
 	case err != nil && out.session == "":
-		return nil, fmt.Errorf("opencode ended without a result (%v): %s", err, stderr)
+		return nil, i18n.Errorf("opencode ended without a result (%v): %s", err, stderr)
 	case err != nil:
-		res.Text, res.IsError = "opencode ended with an error: "+stderr, true
+		res.Text, res.IsError = i18n.Sprintf(lang, "opencode ended with an error: %s", stderr), true
 	}
 	return res, nil
 }
@@ -338,8 +322,10 @@ type openCodeOutput struct {
 }
 
 // read reads a line of opencode's output: it passes what the agent says and
-// the tools it uses to step. It skips what it doesn't know.
-func (o *openCodeOutput) read(line []byte, dir string, step func(kind, text string)) {
+// the tools it uses to step. What it says itself, of a tool that failed and
+// of an error opencode doesn't say, is in language lang. It skips what it
+// doesn't know.
+func (o *openCodeOutput) read(line []byte, dir, lang string, step func(kind, text string)) {
 	var ev struct {
 		Type      string `json:"type"`
 		SessionID string `json:"sessionID"`
@@ -386,7 +372,7 @@ func (o *openCodeOutput) read(line []byte, dir string, step func(kind, text stri
 	case "tool_use":
 		use := toolUse(ev.Part.Tool, ev.Part.State.Input, dir)
 		if ev.Part.State.Status == "error" {
-			use += " (failed)"
+			use = i18n.Sprintf(lang, "%s (failed)", use)
 		}
 		step(models.EventTool, use)
 		o.reply, o.lastPart = nil, ""
@@ -399,7 +385,7 @@ func (o *openCodeOutput) read(line []byte, dir string, step func(kind, text stri
 	case "error":
 		o.err = ev.Error.Message
 		if o.err == "" {
-			o.err = "opencode reported an error."
+			o.err = i18n.Sprintf(lang, "opencode reported an error.")
 		}
 	}
 }

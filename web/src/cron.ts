@@ -1,6 +1,7 @@
 // A schedule's frequency as its form edits it, and the cron expression the
 // server keeps: every n minutes, hours or days; every day, on weekdays, every
 // week or every month at a time; or a cron expression of one's own.
+import { locale, t } from './i18n'
 
 export type Frequency = {
   kind: 'every' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'custom'
@@ -12,7 +13,12 @@ export type Frequency = {
   custom: string // a cron expression, for custom
 }
 
-export const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+// weekdays are the names of the days of the week, from Sunday, in the UI's
+// language: "Sunday", "Monday"... (1 January 2023 was a Sunday.)
+export function weekdays() {
+  const name = new Intl.DateTimeFormat(locale(), { weekday: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, i) => name.format(new Date(Date.UTC(2023, 0, 1 + i))))
+}
 
 export const defaultFrequency: Frequency = { kind: 'daily', every: 30, unit: 'minutes', time: '09:00', weekday: 1, day: 1, custom: '0 9 * * *' }
 
@@ -23,16 +29,16 @@ export const maxEvery = { minutes: 720, hours: 168, days: 31 }
 // the hour, or the day, stay on the clock (:00, :15, :30); the others count
 // from when the schedule is saved, and then from each run.
 function everyCron(n: number, unit: Frequency['unit']): string {
-  if (unit === 'days') return n === 1 ? '0 0 * * *' : `@every ${n * 24}h`
+  if (unit === 'days') return n === 1 ? '0 0 * * *' : `@every ${n * 24}h` // i18n-ignore: cron expressions
   if (unit === 'minutes') {
     if (n === 1) return '* * * * *'
     if (n < 60 && 60 % n === 0) return `*/${n} * * * *`
     if (n % 60 === 0) return everyCron(n / 60, 'hours')
-    return `@every ${n}m`
+    return `@every ${n}m` // i18n-ignore
   }
   if (n === 1) return '0 * * * *'
   if (n < 24 && 24 % n === 0) return `0 */${n} * * *`
-  return `@every ${n}h`
+  return `@every ${n}h` // i18n-ignore
 }
 
 // everyOk reports whether f's "every" is a whole number in range.
@@ -87,26 +93,23 @@ export function fromCron(expr: string): Frequency {
   return { ...base, kind: 'custom' }
 }
 
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
-
 // describeCron says when a schedule runs: "Every 15 minutes", "Every day at
 // 09:00", "Weekdays at 08:30", "On the 1st of each month at 09:00".
 export function describeCron(expr: string): string {
   const f = fromCron(expr)
-  const unit = (n: number) => (n === 1 ? f.unit.slice(0, -1) : f.unit)
   switch (f.kind) {
     case 'every':
-      return f.every === 1 ? `Every ${unit(1)}` : `Every ${f.every} ${unit(f.every)}`
+      return t.cron.every[f.unit](f.every)
     case 'daily':
-      return `Every day at ${f.time}`
+      return t.cron.daily(f.time)
     case 'weekdays':
-      return `Weekdays at ${f.time}`
+      return t.cron.weekdays(f.time)
     case 'weekly':
-      return `Every ${weekdays[f.weekday]} at ${f.time}`
+      return t.cron.weekly(weekdays()[f.weekday], f.time)
     case 'monthly':
-      return `On the ${ordinal(f.day)} of each month at ${f.time}`
+      return t.cron.monthly(f.day, f.time)
     case 'custom':
-      return `Cron ${expr}`
+      return t.cron.custom(expr)
   }
 }
 
@@ -116,7 +119,7 @@ export const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().tim
 // timezones are the time zones to pick from: this browser's knows them all.
 export const timezones: string[] = (() => {
   try {
-    return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf('timeZone')
+    return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf('timeZone') // i18n-ignore: a key of Intl
   } catch {
     return ['UTC']
   }
@@ -133,13 +136,13 @@ export function scheduleText(s: { cron: string; timezone: string }) {
 // "Mon 21 Dec at 09:00".
 export function until(ms: number) {
   const s = Math.round((ms - Date.now()) / 1000)
-  if (s < 60) return 'in a moment'
-  if (s < 3600) return `in ${Math.round(s / 60)} min`
+  if (s < 60) return t.cron.inAMoment
+  if (s < 3600) return t.cron.inMinutes(Math.round(s / 60))
   const at = new Date(ms)
-  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const time = at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const today = new Date()
   const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
-  if (at.toDateString() === today.toDateString()) return s < 6 * 3600 ? `in ${Math.round(s / 3600)} h` : `today at ${time}`
-  if (at.toDateString() === tomorrow.toDateString()) return `tomorrow at ${time}`
-  return `${at.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`
+  if (at.toDateString() === today.toDateString()) return s < 6 * 3600 ? t.cron.inHours(Math.round(s / 3600)) : t.cron.todayAt(time)
+  if (at.toDateString() === tomorrow.toDateString()) return t.cron.tomorrowAt(time)
+  return t.cron.dayAt(at.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }), time)
 }

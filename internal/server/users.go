@@ -56,7 +56,7 @@ func (s *server) updateUser(c *gin.Context) {
 			u.About = *in.About
 		}
 		if err := models.CheckProfile(u.Title, u.About); err != nil {
-			writeError(c, http.StatusBadRequest, err.Error())
+			writeErr(c, http.StatusBadRequest, err)
 			return
 		}
 		if u, err = s.store.SetProfile(ctx, id, u); err != nil {

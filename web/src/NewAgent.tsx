@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Agent, type AgentInput, type Info, type Template } from './api'
-import { AccessFields, allowed, blankAgent, fromTemplate, IdentityFields, InstructionsField, thinksWithText, ThinksWith } from './AgentFields'
+import { AccessFields, allowed, blankAgent, fromTemplate, IdentityFields, InstructionsField, modelNeeded, thinksWithText, ThinksWith, toolInSentence } from './AgentFields'
 import { AgentFace, faceOf, freeFaceFor } from './avatars'
 import { agentIdFor, skillLabel } from './format'
+import { t } from './i18n'
 import { CheckIcon, ChevronLeftIcon, PlayIcon, PlusIcon, SearchIcon } from './icons'
 import { Markdown } from './Markdown'
 import { errorText, PageHead } from './ui'
@@ -10,22 +11,24 @@ import { errorText, PageHead } from './ui'
 /** The pages of making an agent, in order. Skills shows only for a template that has some. */
 type Step = 'start' | 'identity' | 'instructions' | 'skills' | 'brain' | 'access' | 'review'
 
-const allSteps: { id: Step; label: string }[] = [
-  { id: 'start', label: 'Start' },
-  { id: 'identity', label: 'Name' },
-  { id: 'instructions', label: 'Instructions' },
-  { id: 'skills', label: 'Skills' },
-  { id: 'brain', label: 'Thinks with' },
-  { id: 'access', label: 'Access' },
-  { id: 'review', label: 'Review' },
+const allSteps = (): { id: Step; label: string }[] => [
+  { id: 'start', label: t.newAgent.step.start },
+  { id: 'identity', label: t.newAgent.step.identity },
+  { id: 'instructions', label: t.newAgent.step.instructions },
+  { id: 'skills', label: t.newAgent.step.skills },
+  { id: 'brain', label: t.newAgent.step.brain },
+  { id: 'access', label: t.newAgent.step.access },
+  { id: 'review', label: t.newAgent.step.review },
 ]
 
 /** The shelf of templates without a category. */
-const OTHER = 'Other'
+const otherShelf = () => t.newAgent.otherShelf
 
 // NewAgent makes an agent, a step at a time. It starts with where to start
 // from: a blank agent, or a template from the gallery, which can be
-// searched and browsed by shelf, and whose page says all about it. Then a
+// searched and browsed by shelf, and whose page says all about it. With no
+// templates (none ship today: templates/ is empty), there is nothing to
+// pick, and it starts with a blank agent's name. Then a
 // page each for its name, its instructions, which of its template's skills
 // it starts with, what it thinks with and what it may do, each filled in
 // from the template and all of them editable; and a last look, which makes
@@ -43,10 +46,21 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api.templates().then(setTemplates, (e: Error) => setError(e.message))
+    api.templates().then(
+      (list) => {
+        setTemplates(list)
+        if (list.length === 0) {
+          setStepState('identity')
+          setReached('identity')
+        }
+      },
+      (e: Error) => setError(e.message),
+    )
   }, [])
 
-  const steps = allSteps.filter((s) => s.id !== 'skills' || (template?.skills.length ?? 0) > 0)
+  const steps = allSteps().filter(
+    (s) => (s.id !== 'skills' || (template?.skills.length ?? 0) > 0) && (s.id !== 'start' || templates?.length !== 0),
+  )
   const at = steps.findIndex((s) => s.id === step)
   const setStep = (s: Step) => {
     setStepState(s)
@@ -59,13 +73,13 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
     setDirty(true)
   }
 
-  /** Starts over from template t, or a blank agent (null). */
-  function choose(t: Template | null) {
-    const same = reached !== 'start' && (t?.id ?? '') === (template?.id ?? '')
+  /** Starts over from template chosen, or a blank agent (null). */
+  function choose(chosen: Template | null) {
+    const same = reached !== 'start' && (chosen?.id ?? '') === (template?.id ?? '')
     if (!same) {
-      if (dirty && !confirm('Start over? What you changed is replaced.')) return
-      setTemplate(t)
-      setForm(t ? fromTemplate(info, t) : blankAgent(info))
+      if (dirty && !confirm(t.newAgent.confirmStartOver)) return
+      setTemplate(chosen)
+      setForm(chosen ? fromTemplate(info, chosen) : blankAgent(info))
       setDirty(false)
     }
     setStepState('identity')
@@ -76,8 +90,8 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
   // What each page needs before the next one.
   const runner = info.runners.find((r) => r.id === form.runner)
   const blocked: Partial<Record<Step, string>> = {
-    identity: form.name.trim() ? undefined : 'Give it a name.',
-    brain: form.runner !== 'claude' && !form.model.trim() ? `Pick a model for ${runner?.name ?? 'the runner'}.` : undefined,
+    identity: form.name.trim() ? undefined : t.newAgent.giveName,
+    brain: modelNeeded(info, form) && !form.model.trim() ? t.newAgent.pickModelFor(runner?.name ?? t.newAgent.theRunner) : undefined,
   }
   const firstBlocked = steps.slice(1, at + 1).find((s) => blocked[s.id])
 
@@ -112,14 +126,16 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
   // The faces other agents wear, and so the one this one gets, until someone picks one.
   const taken = agents.map((a) => faceOf(a).id)
   const newFace = freeFaceFor(id, taken)
-  const name = form.name.trim() || 'the agent'
+  const name = form.name.trim() || t.newAgent.theAgent
+
+  // Whether there are templates is known once they are read.
+  if (templates === null && !error) return <div className="page" />
 
   if (step === 'start') {
     return (
       <div className="page">
-        <PageHead title="New agent" actions={<button className="ghost" onClick={onCancel}>Cancel</button>}>
-          Start from a template, which comes with its instructions and skills, or from a blank agent. You can change everything
-          on the next pages.
+        <PageHead title={t.newAgent.title} actions={<button className="ghost" onClick={onCancel}>{t.common.cancel}</button>}>
+          {t.newAgent.startAbout}
         </PageHead>
         <StepBar steps={steps} at={at} reached={reached} onPick={setStep} />
         {error && <p className="form-error">{error}</p>}
@@ -130,31 +146,28 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
 
   return (
     <div className="page page-narrow">
-      <PageHead title={template ? `New agent from ${template.name}` : 'New agent'}>
-        {template ? 'Everything the template set is yours to change.' : 'A blank agent: say who it is and how it works.'}
+      <PageHead title={template ? t.newAgent.titleFrom(template.name) : t.newAgent.title}>
+        {template ? t.newAgent.fromTemplateAbout : t.newAgent.blankAbout}
       </PageHead>
       <StepBar steps={steps} at={at} reached={reached} onPick={setStep} />
       <form className="card form wizard-page" onSubmit={next} key={step}>
         {step === 'identity' && (
           <>
-            <WizardHead title="Who is it?">Its name, and its face in the office: click the face to pick another, and its color.</WizardHead>
+            <WizardHead title={t.newAgent.whoIsIt}>{t.newAgent.whoIsItAbout}</WizardHead>
             <IdentityFields form={form} onChange={change} id={id} newFace={newFace} taken={taken} autoFocus />
           </>
         )}
         {step === 'instructions' && (
           <>
-            <WizardHead title={`How ${name} works`}>
-              {template ? `The ${template.name} template’s instructions. Tune them to your company: its products, its customers, how you like things done.` : 'Say who it is, what it does, and how you like it done.'}
+            <WizardHead title={t.newAgent.howItWorks(name)}>
+              {template ? t.newAgent.templateInstructions(template.name) : t.newAgent.blankInstructions}
             </WizardHead>
             <InstructionsField form={form} onChange={change} autoFocus />
           </>
         )}
         {step === 'skills' && template && (
           <>
-            <WizardHead title="Skills it starts with">
-              Things {name} knows how to do, step by step. Each is a button on its card and its page, which runs it. Uncheck those it
-              doesn’t need; you can add skills of your own, and change these, on its page later.
-            </WizardHead>
+            <WizardHead title={t.newAgent.skillsTitle}>{t.newAgent.skillsAbout(name)}</WizardHead>
             <div className="skill-picks">
               {template.skills.map((sk) => {
                 const on = form.skills?.includes(sk.name) ?? true
@@ -168,7 +181,7 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
                     <span>
                       <strong>{skillLabel(sk.name)}</strong>
                       <span className="muted small">{sk.description}</span>
-                      <span className="muted small">{sk.input ? `When it runs, it asks for ${sk.input}.` : 'Runs in one click.'}</span>
+                      <span className="muted small">{sk.input ? t.newAgent.whenItRuns(sk.input) : t.newAgent.oneClick}</span>
                     </span>
                   </label>
                 )
@@ -178,13 +191,13 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
         )}
         {step === 'brain' && (
           <>
-            <WizardHead title={`What ${name} thinks with`}>The runner that does its work, and the AI model it thinks with.</WizardHead>
+            <WizardHead title={t.newAgent.thinksWithTitle(name)}>{t.newAgent.thinksWithAbout}</WizardHead>
             <ThinksWith info={info} form={form} onChange={change} />
           </>
         )}
         {step === 'access' && (
           <>
-            <WizardHead title={`What ${name} may do`}>On this computer, within what an admin allows every agent.</WizardHead>
+            <WizardHead title={t.newAgent.mayDoTitle(name)}>{t.newAgent.mayDoAbout}</WizardHead>
             <AccessFields info={info} form={form} onChange={change} />
           </>
         )}
@@ -193,52 +206,52 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
             <div className="wizard-head">
               <AgentFace agent={{ id, avatar: form.avatar || newFace, color: form.color }} size={56} />
               <div>
-                <h2>{form.name || 'No name yet'}</h2>
-                <p className="muted small">{form.title || 'No title'}</p>
+                <h2>{form.name || t.newAgent.noName}</h2>
+                <p className="muted small">{form.title || t.newAgent.noTitle}</p>
               </div>
             </div>
             <dl className="review">
-              <ReviewRow label="Started from" onEdit={() => setStep('start')}>
-                {template ? `The ${template.name} template` : 'A blank agent'}
+              <ReviewRow label={t.newAgent.startedFrom} onEdit={() => setStep('start')}>
+                {template ? t.newAgent.theTemplate(template.name) : t.newAgent.aBlankAgent}
               </ReviewRow>
-              <ReviewRow label="Instructions" onEdit={() => setStep('instructions')}>
-                {form.instructions.trim() ? <span className="clamp-3">{form.instructions}</span> : <span className="muted">None: it goes by the company’s rules and memory only.</span>}
+              <ReviewRow label={t.newAgent.instructions} onEdit={() => setStep('instructions')}>
+                {form.instructions.trim() ? <span className="clamp-3">{form.instructions}</span> : <span className="muted">{t.newAgent.noInstructions}</span>}
               </ReviewRow>
               {template && template.skills.length > 0 && (
-                <ReviewRow label="Skills" onEdit={() => setStep('skills')}>
-                  {form.skills?.length ? form.skills.map(skillLabel).join(', ') : <span className="muted">None</span>}
+                <ReviewRow label={t.newAgent.skills} onEdit={() => setStep('skills')}>
+                  {form.skills?.length ? form.skills.map(skillLabel).join(', ') : <span className="muted">{t.newAgent.none}</span>}
                 </ReviewRow>
               )}
-              <ReviewRow label="Thinks with" onEdit={() => setStep('brain')}>
+              <ReviewRow label={t.newAgent.thinksWith} onEdit={() => setStep('brain')}>
                 {thinksWithText(info, form)}
               </ReviewRow>
-              <ReviewRow label="May" onEdit={() => setStep('access')}>
-                {info.tools
-                  .filter((t) => form.tools.includes(t.name) && allowed(info, t.name))
-                  .map((t) => t.description.toLowerCase())
-                  .join(', ') || <span className="muted">Nothing but think</span>}
-                {form.repositories.length > 0 && `; works on ${form.repositories.join(', ')}`}
+              <ReviewRow label={t.newAgent.may} onEdit={() => setStep('access')}>
+                {t.newAgent.mayLine(
+                  info.tools
+                    .filter((tool) => form.tools.includes(tool.name) && allowed(info, tool.name))
+                    .map(toolInSentence)
+                    .join(', ') || <span className="muted">{t.newAgent.nothingButThink}</span>,
+                  form.repositories,
+                )}
               </ReviewRow>
             </dl>
-            {!template && <p className="muted small">Give it skills on its page once it is made.</p>}
-            {form.manager && (
-              <p className="muted small">
-                It is a manager: it runs the work of those who report to it. Pick who does on their edit pages, under Team.
-              </p>
-            )}
+            {!template && <p className="muted small">{t.newAgent.skillsLater}</p>}
+            {form.manager && <p className="muted small">{t.newAgent.isManager}</p>}
           </>
         )}
 
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           <button type="button" className="ghost push-left" onClick={onCancel}>
-            Cancel
+            {t.common.cancel}
           </button>
-          <button type="button" className="ghost" onClick={() => setStep(steps[at - 1].id)}>
-            Back
-          </button>
+          {at > 0 && (
+            <button type="button" className="ghost" onClick={() => setStep(steps[at - 1].id)}>
+              {t.newAgent.back}
+            </button>
+          )}
           <button className="primary" disabled={saving}>
-            {step === 'review' ? (saving ? 'Making it…' : `Make ${form.name.trim() || 'the agent'}`) : 'Continue'}
+            {step === 'review' ? (saving ? t.newAgent.making : t.newAgent.make(form.name.trim() || t.newAgent.theAgent)) : t.newAgent.continue}
           </button>
         </div>
       </form>
@@ -263,7 +276,7 @@ function ReviewRow({ label, onEdit, children }: { label: string; onEdit: () => v
       <dt>{label}</dt>
       <dd>{children}</dd>
       <button type="button" className="link-btn small" onClick={onEdit}>
-        Change
+        {t.common.change}
       </button>
     </div>
   )
@@ -273,7 +286,7 @@ function ReviewRow({ label, onEdit, children }: { label: string; onEdit: () => v
 function StepBar({ steps, at, reached, onPick }: { steps: { id: Step; label: string }[]; at: number; reached: Step; onPick: (s: Step) => void }) {
   const furthest = Math.max(at, steps.findIndex((s) => s.id === reached))
   return (
-    <ol className="wizard-steps" aria-label="Steps">
+    <ol className="wizard-steps" aria-label={t.newAgent.steps}>
       {steps.map((s, i) => {
         const state = i === at ? 'current' : i < at ? 'done' : 'todo'
         const open = i !== at && i <= furthest
@@ -306,15 +319,16 @@ function Gallery({ templates, current, onChoose, info }: { templates: Template[]
   const [query, setQuery] = useState('')
   const [shelf, setShelf] = useState('all')
   const [open, setOpen] = useState<string | null>(current || null)
-  const shelfOf = (t: Template) => t.category || OTHER
-  const shelves = [...new Set(templates.map(shelfOf))].sort((a, b) => (a === OTHER ? 1 : b === OTHER ? -1 : a.localeCompare(b)))
+  const other = otherShelf()
+  const shelfOf = (tpl: Template) => tpl.category || other
+  const shelves = [...new Set(templates.map(shelfOf))].sort((a, b) => (a === other ? 1 : b === other ? -1 : a.localeCompare(b)))
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const shown = useMemo(
     () => templates.filter((t) => (shelf === 'all' || shelfOf(t) === shelf) && words.every((w) => searchText(t).includes(w))),
     [templates, shelf, words.join(' ')], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const page = open ? templates.find((t) => t.id === open) : undefined
-  if (page) return <TemplatePage t={page} info={info} onBack={() => setOpen(null)} onUse={() => onChoose(page)} />
+  if (page) return <TemplatePage template={page} info={info} onBack={() => setOpen(null)} onUse={() => onChoose(page)} />
 
   return (
     <div className="gallery">
@@ -325,16 +339,16 @@ function Gallery({ templates, current, onChoose, info }: { templates: Template[]
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search templates: SEO, pull requests, app store…"
-            aria-label="Search the templates"
+            placeholder={t.newAgent.searchPlaceholder}
+            aria-label={t.newAgent.search}
             autoFocus
           />
         </label>
-        <div className="gallery-shelves" role="group" aria-label="Shelves">
+        <div className="gallery-shelves" role="group" aria-label={t.newAgent.shelves}>
           {['all', ...shelves].map((s) => (
             <button key={s} type="button" className="chip-toggle" aria-pressed={shelf === s} onClick={() => setShelf(s)}>
-              {s === 'all' ? 'All' : s}
-              <span className="chip-count">{s === 'all' ? templates.length : templates.filter((t) => shelfOf(t) === s).length}</span>
+              {s === 'all' ? t.newAgent.all : s}
+              <span className="chip-count">{s === 'all' ? templates.length : templates.filter((tpl) => shelfOf(tpl) === s).length}</span>
             </button>
           ))}
         </div>
@@ -346,27 +360,27 @@ function Gallery({ templates, current, onChoose, info }: { templates: Template[]
               <PlusIcon size={22} />
             </span>
             <span className="gallery-titles">
-              <strong>Blank agent</strong>
-              <span className="muted small">From scratch</span>
+              <strong>{t.newAgent.blank}</strong>
+              <span className="muted small">{t.newAgent.fromScratch}</span>
             </span>
-            <span className="gallery-blurb">Give it a name, write how it works, and add its skills as you go.</span>
+            <span className="gallery-blurb">{t.newAgent.blankBlurb}</span>
           </button>
         )}
-        {shown.map((t) => (
-          <button key={t.id} type="button" className={`gallery-card${current === t.id ? ' is-current' : ''}`} onClick={() => setOpen(t.id)}>
+        {shown.map((tpl) => (
+          <button key={tpl.id} type="button" className={`gallery-card${current === tpl.id ? ' is-current' : ''}`} onClick={() => setOpen(tpl.id)}>
             <span className="gallery-card-head">
-              <AgentFace agent={t} size={40} />
+              <AgentFace agent={tpl} size={40} />
               <span className="gallery-titles">
-                <strong className="clamp-1">{t.name}</strong>
-                <span className="muted small clamp-1">{t.title}</span>
+                <strong className="clamp-1">{tpl.name}</strong>
+                <span className="muted small clamp-1">{tpl.title}</span>
               </span>
             </span>
-            <span className="gallery-blurb clamp-3">{t.description}</span>
+            <span className="gallery-blurb clamp-3">{tpl.description}</span>
             <span className="gallery-chips">
-              <span className="chip">{shelfOf(t)}</span>
-              {t.skills.length > 0 && (
+              <span className="chip">{shelfOf(tpl)}</span>
+              {tpl.skills.length > 0 && (
                 <span className="chip">
-                  <PlayIcon size={11} /> {t.skills.length === 1 ? '1 skill' : `${t.skills.length} skills`}
+                  <PlayIcon size={11} /> {t.newAgent.skillCount(tpl.skills.length)}
                 </span>
               )}
             </span>
@@ -375,9 +389,9 @@ function Gallery({ templates, current, onChoose, info }: { templates: Template[]
       </div>
       {shown.length === 0 && (
         <p className="muted gallery-none">
-          No template matches “{query.trim()}”.{' '}
+          {t.newAgent.noMatch(query.trim())}{' '}
           <button type="button" className="link-btn" onClick={() => onChoose(null)}>
-            Start a blank agent
+            {t.newAgent.startBlank}
           </button>
         </p>
       )}
@@ -386,34 +400,34 @@ function Gallery({ templates, current, onChoose, info }: { templates: Template[]
 }
 
 /** A template's page in the gallery: everything about it, to decide whether to start from it. */
-function TemplatePage({ t, info, onBack, onUse }: { t: Template; info: Info; onBack: () => void; onUse: () => void }) {
-  const form = fromTemplate(info, t)
+function TemplatePage({ template, info, onBack, onUse }: { template: Template; info: Info; onBack: () => void; onUse: () => void }) {
+  const form = fromTemplate(info, template)
   return (
     <div className="card template-page">
       <button type="button" className="link-btn back-link" onClick={onBack}>
-        <ChevronLeftIcon size={15} /> All templates
+        <ChevronLeftIcon size={15} /> {t.newAgent.allTemplates}
       </button>
       <header className="template-head">
-        <AgentFace agent={t} size={64} />
+        <AgentFace agent={template} size={64} />
         <div>
-          <h2>{t.name}</h2>
-          <p className="muted small">{[t.title, t.category || OTHER].filter(Boolean).join(' · ')}</p>
-          <p>{t.description}</p>
+          <h2>{template.name}</h2>
+          <p className="muted small">{[template.title, template.category || otherShelf()].filter(Boolean).join(' · ')}</p>
+          <p>{template.description}</p>
         </div>
       </header>
 
-      {t.skills.length > 0 && (
+      {template.skills.length > 0 && (
         <section>
-          <h3>Its skills</h3>
+          <h3>{t.newAgent.itsSkills}</h3>
           <ul className="template-skills">
-            {t.skills.map((sk) => (
+            {template.skills.map((sk) => (
               <li key={sk.name}>
                 <PlayIcon size={13} />
                 <span>
                   <strong>{skillLabel(sk.name)}</strong>
                   <span className="muted small">
                     {sk.description}
-                    {sk.input ? ` Asks for ${sk.input}.` : ''}
+                    {sk.input ? ` ${t.newAgent.asksFor(sk.input)}` : ''}
                   </span>
                 </span>
               </li>
@@ -423,28 +437,29 @@ function TemplatePage({ t, info, onBack, onUse }: { t: Template; info: Info; onB
       )}
 
       <section>
-        <h3>It works with</h3>
+        <h3>{t.newAgent.worksWithTitle}</h3>
         <p className="small">
-          {thinksWithText(info, form)}; it may{' '}
-          {info.tools
-            .filter((tool) => t.tools.includes(tool.name))
-            .map((tool) => tool.description.toLowerCase())
-            .join(', ')}
-          .
+          {t.newAgent.worksWith(
+            thinksWithText(info, form),
+            info.tools
+              .filter((tool) => template.tools.includes(tool.name))
+              .map(toolInSentence)
+              .join(', '),
+          )}
         </p>
       </section>
 
-      {t.instructions && (
+      {template.instructions && (
         <details className="template-instructions">
-          <summary>How it is told to work</summary>
-          <Markdown text={t.instructions} />
+          <summary>{t.newAgent.toldToWork}</summary>
+          <Markdown text={template.instructions} />
         </details>
       )}
 
       <div className="form-actions">
-        <span className="muted small push-left">Everything stays yours to change on the next pages.</span>
+        <span className="muted small push-left">{t.newAgent.yoursToChange}</span>
         <button type="button" className="primary" onClick={onUse} autoFocus>
-          Use this template
+          {t.newAgent.useTemplate}
         </button>
       </div>
     </div>

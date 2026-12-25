@@ -33,7 +33,7 @@ func doctorCmd(b Build, args []string) error {
 	fs := flags("doctor", "Usage: swarble doctor [flags]\n\nChecks this computer as Swarble's background service sees it: its settings, the data folder, the database, secret.key, "+
 		"the company's files, the disk, the runners, git, the browser, the service and whether Swarble answers. It says what to do about what it finds, "+
 		"and exits with 1 if something is a problem. It changes nothing. Each flag checks with another setting than the service's. On a server, run it with sudo.")
-	c.addFlags(fs, "addr", "domain", "data", "files", "claude", "opencode", "agent-user")
+	c.addFlags(fs, "addr", "domain", "data", "files", "claude", "opencode", "codex", "agent-user")
 	if err := noArgs(fs, args); err != nil {
 		return err
 	}
@@ -59,6 +59,7 @@ func doctorCmd(b Build, args []string) error {
 	defer cancel()
 	d.runners(ctx)
 	d.sandbox()
+	d.codexSandbox(ctx)
 	d.git()
 	d.browser()
 	st, up := ping(c, 3*time.Second)
@@ -157,15 +158,16 @@ func (d *doctor) asAgent(command string) string {
 	return command
 }
 
-// restartCmd restarts Swarble, so that it finds what was installed since.
-func (d *doctor) restartCmd() string {
+// installCmd installs a runner as the user that runs agents: its install
+// script, piped to shell. In Docker, it goes in the volume.
+func (d *doctor) installCmd(script, shell string) string {
 	switch {
 	case d.docker:
-		return "docker compose restart swarble"
-	case runtime.GOOS == "linux" && os.Geteuid() != 0:
-		return "sudo swarble restart"
+		return "docker compose exec swarble sh -c 'curl -fsSL " + script + " | " + shell + "'"
+	case d.agent != nil:
+		return "curl -fsSL " + script + " | sudo -u " + d.agent.Name + " -H " + shell
 	}
-	return "swarble restart"
+	return "curl -fsSL " + script + " | " + shell
 }
 
 // command checks that swarble is a command in this terminal.
@@ -203,7 +205,7 @@ func (d *doctor) settings(err error) {
 	}
 	d.ok("Settings", "%s", about)
 	for _, s := range settings {
-		if s.key == "claude" || s.key == "opencode" {
+		if s.key == "claude" || s.key == "opencode" || s.key == "codex" {
 			continue // the runners' checks say
 		}
 		if v := *s.field(&d.c); v != "" {
@@ -447,23 +449,27 @@ func (d *doctor) disk() {
 	}
 }
 
-// runners checks Claude Code and opencode, as the user that runs agents:
-// installed, their version, and signed in by themselves. One of them is
-// enough.
+// runners checks Claude Code, opencode and Codex, as the user that runs
+// agents: installed, their version, and signed in by themselves. One of
+// them is enough: Swarble finds another once it is installed.
 func (d *doctor) runners(ctx context.Context) {
-	claude, opencode := runner.NewClaude(expand(d.c.Claude)), runner.NewOpenCode(expand(d.c.OpenCode))
-	some := claude.Path() != "" || opencode.Path() != ""
+	claude, opencode, codex := runner.NewClaude(expand(d.c.Claude)), runner.NewOpenCode(expand(d.c.OpenCode)), runner.NewCodex(expand(d.c.Codex))
+	some := claude.Path() != "" || opencode.Path() != "" || codex.Path() != ""
+	// Codex signs in in a browser; on a server or in Docker, with a code.
+	codexLogin := "codex login"
+	if d.docker || d.agent != nil {
+		codexLogin += " --device-auth"
+	}
 	for _, r := range []struct {
-		name, key, setting, script, login string
-		rn                                runner.Runner
+		name, key, setting, login string
+		rn                        runner.Runner
 	}{
-		{"Claude Code", "claude", d.c.Claude, "https://claude.ai/install.sh", "claude auth login", claude},
-		{"opencode", "opencode", d.c.OpenCode, "https://opencode.ai/v2/install", "opencode auth login", opencode},
+		{"Claude Code", "claude", d.c.Claude, "claude auth login", claude},
+		{"opencode", "opencode", d.c.OpenCode, "opencode auth login", opencode},
+		{"Codex", "codex", d.c.Codex, codexLogin, codex},
 	} {
-		install := "curl -fsSL " + r.script + " | bash"
-		if d.agent != nil {
-			install = "curl -fsSL " + r.script + " | sudo -u " + d.agent.Name + " -H bash"
-		}
+		info, _ := models.RunnerByID(r.key)
+		install := d.installCmd(info.InstallScript, info.InstallShell)
 		path := r.rn.Path()
 		_, statErr := os.Stat(expand(r.setting))
 		switch {
@@ -474,10 +480,10 @@ func (d *doctor) runners(ctx context.Context) {
 			d.problem(r.name, "%s is %s, which isn't a program: install it there, or swarble config unset %s", r.key, r.setting, r.key)
 			continue
 		case path == "" && !some:
-			d.problem(r.name, "isn't installed, and neither is the other runner, so agents can't run: install it (%s), then %s", install, d.restartCmd())
+			d.problem(r.name, "isn't installed, and neither is another runner, so agents can't run: install one, such as this one (%s)", install)
 			continue
 		case path == "":
-			d.note(r.name, "isn't installed: to run agents on it, install it (%s), then %s", install, d.restartCmd())
+			d.note(r.name, "isn't installed: to run agents on it, install it (%s)", install)
 			continue
 		case d.agent != nil && os.Geteuid() != 0:
 			d.note(r.name, "%s: sudo swarble doctor checks its version and sign-in, as %s", path, d.agent.Name)
@@ -490,7 +496,7 @@ func (d *doctor) runners(ctx context.Context) {
 		case len(st.SignedIn) > 0:
 			d.ok(r.name, "%s at %s, signed in: %s", st.Version, path, st.Account)
 		default:
-			d.note(r.name, "%s at %s, not signed in by itself: its agents think with the company's API key, if an admin added one in Settings → AI; or sign it in (%s)",
+			d.note(r.name, "%s at %s, not signed in by itself: its agents think with the company's API key, if an admin added one in Settings → AI; or sign it in, with Sign in on that page or in a terminal (%s)",
 				st.Version, path, d.asAgent(r.login))
 		}
 	}
@@ -512,6 +518,27 @@ func (d *doctor) sandbox() {
 		return
 	}
 	d.ok("Sandbox", "bubblewrap and socat, for Claude Code's sandbox")
+}
+
+// codexSandbox checks, on Linux, that Codex's sandbox starts, as the user
+// that runs agents: Codex reads files with commands, so without it, its
+// agents do nothing while commands run in a sandbox.
+func (d *doctor) codexSandbox(ctx context.Context) {
+	codex := runner.NewCodex(expand(d.c.Codex))
+	if runtime.GOOS != "linux" || codex.Path() == "" || (d.agent != nil && os.Geteuid() != 0) {
+		return
+	}
+	problem := codex.SandboxProblem(ctx, d.agent)
+	switch {
+	case problem == "":
+		d.ok("Sandbox", "Codex's starts")
+	case d.docker:
+		d.problem("Sandbox", "Codex's can't start in this container (%s): Codex's agents can't run commands, nor read files, while commands run in a sandbox. "+
+			"Run the container with security_opt seccomp:unconfined, as Swarble's compose.yaml does, or let commands run without a sandbox in Settings → Access", problem)
+	default:
+		d.problem("Sandbox", "Codex's can't start (%s): Codex's agents can't run commands, nor read files, while commands run in a sandbox. "+
+			"Let bubblewrap make user namespaces here, or let commands run without a sandbox in Settings → Access", problem)
+	}
 }
 
 // versionPattern finds the version in what a program's --version prints.
@@ -544,7 +571,7 @@ func (d *doctor) git() {
 // browser checks for what the browser agents may use needs: Node.js and
 // Google Chrome.
 func (d *doctor) browser() {
-	p := strings.TrimSuffix(runner.BrowserProblem(), ".")
+	p := strings.TrimSuffix(runner.BrowserProblem("en"), ".") // the terminal's words are English
 	switch {
 	case p == "":
 		d.ok("Browser", "Node.js (npx) and Google Chrome, for agents allowed a browser")

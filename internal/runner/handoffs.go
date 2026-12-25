@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
@@ -131,20 +132,28 @@ type passing struct {
 }
 
 // officeTools is the MCP server of Swarble's own tools for run, in job j:
-// the memory's (see memorytools.go), publishing artifacts (see
-// artifacts.go), and, if colleagues, passing its colleagues work; and, if
+// the memory's (see memorytools.go), publishing artifacts if they are on
+// (see artifacts.go and UseArtifacts), and, if colleagues, passing its
+// colleagues work; and, if
 // librarian, the librarian's (see librarian.go). runCtx is the run's: once
-// someone stopped it, it passes no more.
+// someone stopped it, it passes no more; what the tools keep for people is
+// in its language (see i18n.Language).
 func (q *Queue) officeTools(runCtx context.Context, run models.Run, j Job, colleagues, librarian bool) mcp.Server {
 	agent := j.Agent
-	tools := append(slices.Clone(memoryTools), artifactTools...)
-	instructions := "Your office's tools: search the office's memory and posts, and read what you find; remember what you learn; " +
-		"and publish artifacts, pages the people of the office open again and again, whose data Swarble keeps up to date."
+	tools := slices.Clone(memoryTools)
+	instructions := "Your office's tools: search the office's memory and posts, and read what you find; and remember what you learn."
+	if q.artifacts {
+		tools = append(tools, artifactTools...)
+		instructions = "Your office's tools: search the office's memory and posts, and read what you find; remember what you learn; " +
+			"and publish artifacts, pages the people of the office open again and again, whose data Swarble keeps up to date."
+	}
 	if colleagues {
 		tools = append([]mcp.Tool{giveWorkTool, handOverTool, askTool}, tools...)
 		instructions = "Your office's tools: give a colleague, another agent of the office, a part of your task, " +
-			"hand it the whole task, or ask it a question; search the office's memory and posts, and remember what you learn; " +
-			"and publish artifacts, pages the people of the office open again and again."
+			"hand it the whole task, or ask it a question; search the office's memory and posts, and remember what you learn."
+		if q.artifacts {
+			instructions = strings.TrimSuffix(instructions, ".") + "; and publish artifacts, pages the people of the office open again and again."
+		}
 	}
 	if librarian {
 		tools = append(tools, librarianTools...)
@@ -160,12 +169,13 @@ func (q *Queue) officeTools(runCtx context.Context, run models.Run, j Job, colle
 		Instructions: instructions,
 		Tools:        tools,
 		Call: func(ctx context.Context, name string, args json.RawMessage) (any, error) {
+			ctx = i18n.WithLanguage(ctx, func() string { return i18n.Language(runCtx) })
 			kind, ok := officeKinds[name]
 			if !ok || !colleagues {
 				switch {
 				case has(memoryTools, name):
 					return q.memoryCall(ctx, j, run, name, args)
-				case has(artifactTools, name):
+				case q.artifacts && has(artifactTools, name):
 					return q.artifactCall(ctx, j, run, name, args)
 				case librarian && has(librarianTools, name):
 					return q.librarianCall(ctx, run, name, args)
@@ -277,12 +287,11 @@ func (q *Queue) pass(ctx context.Context, run models.Run, agent models.Agent, in
 		return "", errors.New(to.Name + " is already on a part of this task, or waits for one: it can't take another until it is done. " +
 			"Do this part yourself, or say in your reply what is left for it.")
 	}
-	if _, err := q.budgetLeft(ctx, to); err != nil {
-		if used := (budgetUsed{}); errors.As(err, &used) {
-			return "", errors.New(to.Name + " can't work now: it, or the company, has used its budget for this month. " +
-				"Do it yourself, or say in your reply what is left for it.")
-		}
+	if _, used, err := q.budgetLeft(ctx, to); err != nil {
 		return "", err
+	} else if used != nil {
+		return "", errors.New(to.Name + " can't work now: it, or the company, has used its budget for this month. " +
+			"Do it yourself, or say in your reply what is left for it.")
 	}
 
 	// The limits.

@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Keys of the integration's values.
@@ -41,7 +42,7 @@ func NormalizeSite(s string) (string, error) {
 		s = s[:i]
 	}
 	if !sitePattern.MatchString(s) {
-		return "", errors.New("the Jira site must look like your-company.atlassian.net")
+		return "", i18n.Errorf("the Jira site must look like your-company.atlassian.net")
 	}
 	return s, nil
 }
@@ -56,7 +57,7 @@ var (
 func NormalizeProject(s string) (string, error) {
 	k := strings.ToUpper(strings.TrimSpace(s))
 	if !projectPattern.MatchString(k) {
-		return "", fmt.Errorf("%q is not a Jira project key (like PROJ)", k)
+		return "", i18n.Errorf("%q is not a Jira project key (like PROJ)", k)
 	}
 	return k, nil
 }
@@ -105,17 +106,31 @@ type APIError struct {
 	Message string
 }
 
-func (e *APIError) Error() string {
+// Error says e in English, for the agents.
+func (e *APIError) Error() string { return e.said().Error() }
+
+// said is e as people read it, in their language (see i18n.Errorf).
+func (e *APIError) said() error {
 	switch e.Status {
 	case http.StatusUnauthorized:
-		return "Jira rejected the email and API token (401). Check them in Swarble's Settings → Integrations."
+		return i18n.Errorf("Jira rejected the email and API token (401). Check them in Swarble's Settings → Integrations.")
 	case http.StatusForbidden:
-		return "Jira refused access (403): " + e.Message
+		return i18n.Errorf("Jira refused access (403): %s", e.Message)
 	}
 	if e.Message == "" {
-		return fmt.Sprintf("Jira returned %d", e.Status)
+		return i18n.Errorf("Jira returned %d", e.Status)
 	}
-	return fmt.Sprintf("Jira returned %d: %s", e.Status, e.Message)
+	return i18n.Errorf("Jira returned %d: %s", e.Status, e.Message)
+}
+
+// Translatable is err as people read it in their language (see i18n.Text),
+// for the connection test: an *APIError as the message it says, and any
+// other error as it is.
+func Translatable(err error) error {
+	if e, ok := err.(*APIError); ok {
+		return e.said()
+	}
+	return err
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
@@ -174,7 +189,7 @@ func (c *Client) send(req *http.Request, hc *http.Client) (*http.Response, error
 	}
 	res, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("could not reach Jira at %s: %w", c.BaseURL, err)
+		return nil, i18n.Errorf("could not reach Jira at %s: %w", c.BaseURL, err)
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		defer res.Body.Close()

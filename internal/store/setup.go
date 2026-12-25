@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -23,8 +24,9 @@ func (s *Store) SetupNeeded(ctx context.Context) (bool, error) {
 }
 
 // Setup makes person u, who signs in with password, the owner of the
-// organization, company, and returns them.
-func (s *Store) Setup(ctx context.Context, company string, u models.User, password string) (models.User, error) {
+// organization, company, which works in language (a code of
+// models.Languages; "" for the default one), and returns them.
+func (s *Store) Setup(ctx context.Context, company, language string, u models.User, password string) (models.User, error) {
 	// One transaction: of two people setting up at once, one is the owner.
 	// The home organization's database is the accounts' too.
 	tx, err := s.acc.BeginTx(ctx, nil)
@@ -49,9 +51,13 @@ func (s *Store) Setup(ctx context.Context, company string, u models.User, passwo
 	if err := setSetting(ctx, tx, "company", strings.TrimSpace(company)); err != nil {
 		return models.User{}, err
 	}
+	if err := setSetting(ctx, tx, "language", models.CompanyLanguage(language).Code); err != nil {
+		return models.User{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.User{}, err
 	}
+	s.language.Store(models.CompanyLanguage(language).Code)
 	return s.User(ctx, id)
 }
 
@@ -73,6 +79,45 @@ func (s *Store) Company(ctx context.Context) (string, error) {
 // SetCompany saves the company's name.
 func (s *Store) SetCompany(ctx context.Context, name string) error {
 	return setSetting(ctx, s.db, "company", strings.TrimSpace(name))
+}
+
+// Language returns the company's language: the one it picked, or the
+// default one if it picked none (as every company set up before there was a
+// choice), or picked one Swarble no longer has. It reads the settings, and
+// keeps what it read for WithLanguage.
+func (s *Store) Language(ctx context.Context) (models.Language, error) {
+	code, err := s.setting(ctx, "language")
+	if err != nil {
+		return models.CompanyLanguage(""), err
+	}
+	l := models.CompanyLanguage(code)
+	s.language.Store(l.Code)
+	return l, nil
+}
+
+// WithLanguage returns ctx with the company's language, which the messages
+// written for people with it are in (see i18n). It is the language as the
+// store last read or saved it, without asking the database: a message may
+// be written in the middle of a transaction, which holds the database's
+// only connection. A new language shows at once.
+func (s *Store) WithLanguage(ctx context.Context) context.Context {
+	return i18n.WithLanguage(ctx, func() string {
+		code, _ := s.language.Load().(string)
+		return code
+	})
+}
+
+// SetLanguage saves the company's language, a code of models.Languages.
+func (s *Store) SetLanguage(ctx context.Context, code string) error {
+	l, ok := models.LanguageOf(code)
+	if !ok {
+		return i18n.Errorf("Swarble has no language %s", code)
+	}
+	if err := setSetting(ctx, s.db, "language", l.Code); err != nil {
+		return err
+	}
+	s.language.Store(l.Code)
+	return nil
 }
 
 // setting returns the value of setting key; "" if it has none.

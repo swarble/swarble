@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # install.sh installs Swarble, or updates it.
 #
-# On a Mac, run it as yourself: it installs Claude Code if it isn't there,
-# and the swarble command in ~/.local/bin, which runs Swarble as a
-# background service of yours (swarble install) and sets it up in the
-# terminal, if you like:
+# On a Mac, run it as yourself: it installs the swarble command in
+# ~/.local/bin, which runs Swarble as a background service of yours
+# (swarble install) and sets it up in the terminal, if you like:
 #
 #   curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | bash
 #
@@ -22,14 +21,23 @@
 # It makes two users. swarble runs the server and owns its data, in
 # /var/lib/swarble. swarble-agent runs the agents: it can read the agents'
 # folders and write in their workspaces, and nothing else of Swarble's. It
-# installs Claude Code and opencode for swarble-agent.
+# installs opencode for swarble-agent.
+#
+# Claude Code and Codex, the runners of Anthropic and OpenAI, are yours to
+# add: with --with-claude and --with-codex, or when it asks, if you run it
+# in a terminal. Run unattended without them, it leaves them out. You can
+# add one later: run it again with its option, or install it yourself, as
+# Settings → AI says. Swarble finds it without a restart.
 #
 # Options:
 #   --domain NAME   serve HTTPS at NAME (on Linux)
 #   --binary PATH   install this swarble binary, not the latest release
 #   --version TAG   install this release, e.g. v0.1.0, not the latest
+#   --with-claude   install Claude Code, Anthropic's agent tool, too
+#   --with-codex    install Codex, OpenAI's agent tool, too
 #
-# Running it again updates Swarble and the runners; the data stays.
+# Running it again updates Swarble and the runners it installed; the data
+# stays.
 set -euo pipefail
 
 REPO=swarble/swarble
@@ -41,17 +49,48 @@ UNIT=/etc/systemd/system/swarble.service
 domain=""
 binary=""
 version=""
+with_claude=""
+with_codex=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) domain="$2"; shift 2 ;;
     --binary) binary="$2"; shift 2 ;;
     --version) version="$2"; shift 2 ;;
+    --with-claude) with_claude=1; shift ;;
+    --with-codex) with_codex=1; shift ;;
     *) echo "install.sh: unknown option $1" >&2; exit 2 ;;
   esac
 done
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { echo "install.sh: $*" >&2; exit 1; }
+
+# wants says whether to install a runner, given its option ($1, 1 if
+# given) and a question ($2): yes with its option; else, from a terminal,
+# if the person answers yes; no, run unattended.
+wants() {
+  [ "$1" = 1 ] && return 0
+  ( : < /dev/tty ) 2> /dev/null || return 1
+  printf '\n%s [y/N] ' "$2" > /dev/tty
+  read -r answer < /dev/tty || return 1
+  case "$answer" in
+    y | Y | yes | Yes | YES) return 0 ;;
+  esac
+  return 1
+}
+
+CLAUDE_QUESTION="Install Claude Code too, Anthropic's agent tool, for agents to run on?"
+CODEX_QUESTION="Install Codex too, OpenAI's agent tool, for agents to run on?"
+
+# runs_codex says whether the swarble at $1 runs agents on Codex: a release
+# from before Codex has no -codex, and refuses a flag it doesn't know.
+runs_codex() {
+  help=$("$1" serve -h 2>&1) || true
+  case "$help" in
+    *"  -codex "*) return 0 ;;
+  esac
+  return 1
+}
 
 # download puts the release's swarble for this system ($1, e.g. darwin-arm64)
 # at $2, or the binary --binary names.
@@ -77,14 +116,22 @@ if [ "$(uname -s)" = Darwin ]; then
     x86_64) arch=amd64 ;;
     *) fail "there is no Swarble for $(uname -m) yet" ;;
   esac
-  if ! command -v claude > /dev/null && [ ! -x "$HOME/.local/bin/claude" ]; then
-    say "Installing Claude Code, which agents run on"
-    curl -fsSL https://claude.ai/install.sh | bash ||
-      echo "Claude Code didn't install: agents can't run on it until it does. Try again later."
-  fi
   say "Downloading Swarble"
   tmp=$(mktemp -d)
   download "darwin-$arch" "$tmp/swarble"
+  # Claude Code and Codex: yours to add, if they aren't here yet.
+  if ! command -v claude > /dev/null && [ ! -x "$HOME/.local/bin/claude" ] && wants "$with_claude" "$CLAUDE_QUESTION"; then
+    say "Installing Claude Code"
+    curl -fsSL https://claude.ai/install.sh | bash ||
+      echo "Claude Code didn't install: agents can't run on it until it does. Try again later."
+  fi
+  if ! runs_codex "$tmp/swarble"; then
+    [ "$with_codex" != 1 ] || echo "This release of Swarble doesn't run Codex yet: Codex isn't installed."
+  elif ! command -v codex > /dev/null && [ ! -x "$HOME/.local/bin/codex" ] && wants "$with_codex" "$CODEX_QUESTION"; then
+    say "Installing Codex"
+    curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh ||
+      echo "Codex didn't install: agents can't run on it until it does. Try again later."
+  fi
   say "Installing the swarble command, and Swarble as a background service"
   # It may ask to set Swarble up: from the terminal, not from this script.
   if [ -r /dev/tty ]; then
@@ -143,12 +190,24 @@ download "linux-$arch" "$tmp"
 install -m 0755 "$tmp" "$BIN"
 rm -f "$tmp"
 
-say "Installing Claude Code and opencode for swarble-agent"
+say "Installing opencode for swarble-agent"
 as_agent() { runuser -u swarble-agent -- bash -c "cd ~ && $1"; }
-as_agent 'curl -fsSL https://claude.ai/install.sh | bash' ||
-  echo "Claude Code didn't install: agents can't run on it until it does. Try again later."
 as_agent 'curl -fsSL https://opencode.ai/v2/install | bash' ||
   echo "opencode didn't install: agents can't run on it until it does. Try again later."
+
+# Claude Code and Codex: yours to add. One installed already is updated.
+if [ -x "$AGENT_HOME/.local/bin/claude" ] || wants "$with_claude" "$CLAUDE_QUESTION"; then
+  say "Installing Claude Code for swarble-agent"
+  as_agent 'curl -fsSL https://claude.ai/install.sh | bash' ||
+    echo "Claude Code didn't install: agents can't run on it until it does. Try again later."
+fi
+if ! runs_codex "$BIN"; then
+  [ "$with_codex" != 1 ] || echo "This release of Swarble doesn't run Codex yet: Codex isn't installed."
+elif [ -x "$AGENT_HOME/.local/bin/codex" ] || wants "$with_codex" "$CODEX_QUESTION"; then
+  say "Installing Codex for swarble-agent"
+  as_agent 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh' ||
+    echo "Codex didn't install: agents can't run on it until it does. Try again later."
+fi
 
 if [ -n "$domain" ]; then
   listen="-domain $domain"
@@ -156,6 +215,13 @@ if [ -n "$domain" ]; then
 else
   listen="-addr 127.0.0.1:7700"
   url="http://localhost:7700 (through an SSH tunnel: ssh -L 7700:localhost:7700 this-server)"
+fi
+
+# Where the runners are, for the service: Codex only for a swarble that
+# runs it.
+runners="-claude $AGENT_HOME/.local/bin/claude -opencode $AGENT_HOME/.opencode/bin/opencode"
+if runs_codex "$BIN"; then
+  runners="$runners -codex $AGENT_HOME/.local/bin/codex"
 fi
 
 say "Writing the service, $UNIT"
@@ -168,14 +234,15 @@ Wants=network-online.target
 [Service]
 User=swarble
 Group=swarble
-ExecStart=$BIN serve -data $DATA -agent-user swarble-agent -claude $AGENT_HOME/.local/bin/claude -opencode $AGENT_HOME/.opencode/bin/opencode $listen
+ExecStart=$BIN serve -data $DATA -agent-user swarble-agent $runners $listen
 Restart=on-failure
 # New files are swarble's alone, unless Swarble says otherwise.
 UMask=0027
-# Ports 80 and 443 for HTTPS, and starting agents as swarble-agent. Agents
-# start with no capabilities at all: see runner.Account.
-AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID
+# Ports 80 and 443 for HTTPS; starting agents as swarble-agent, and stopping
+# them, which takes a signal to another user's process. Agents start with no
+# capabilities at all: see runner.Account.
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_KILL
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_KILL
 ProtectSystem=full
 ProtectHome=true
 PrivateTmp=true
@@ -188,6 +255,11 @@ systemctl enable swarble > /dev/null 2>&1
 systemctl restart swarble
 
 say "Swarble is running at $url"
-echo "Open it now and set it up: whoever opens a new Swarble first becomes its admin."
+echo "Open it now and set it up: whoever opens a new Swarble first becomes its owner."
 echo "Or set it up here: sudo -u swarble $BIN setup -data $DATA"
 echo "Its log: journalctl -u swarble -f (swarble logs -f). Back it up by copying $DATA."
+for runner in claude codex; do
+  [ -x "$AGENT_HOME/.local/bin/$runner" ] && continue
+  [ $runner = codex ] && ! runs_codex "$BIN" && continue
+  echo "To add $([ $runner = claude ] && echo 'Claude Code' || echo Codex) later, run this again with --with-$runner."
+done

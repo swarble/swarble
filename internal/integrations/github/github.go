@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Keys of the integration's values.
@@ -43,7 +45,7 @@ var (
 func NormalizeLogin(s string) (string, error) {
 	s = strings.TrimPrefix(strings.TrimSpace(s), "@")
 	if !loginPattern.MatchString(s) {
-		return "", errors.New("enter a GitHub username, like octocat")
+		return "", i18n.Errorf("enter a GitHub username, like octocat")
 	}
 	return s, nil
 }
@@ -54,7 +56,7 @@ func NormalizeLogin(s string) (string, error) {
 // typed.
 func ParseRepo(s string) (string, error) {
 	in := strings.TrimSpace(s)
-	bad := fmt.Errorf("%q is not a GitHub repository like acme/web", in)
+	bad := i18n.Errorf("%q is not a GitHub repository like acme/web", in)
 	r, link := cutPrefixFold(in, "git@github.com:")
 	if !link {
 		rest, scheme := cutPrefixFold(in, "https://")
@@ -107,7 +109,7 @@ func parseRepos(s string) ([]string, error) {
 		}
 	}
 	if len(out) > 100 {
-		return nil, errors.New("at most 100 repositories")
+		return nil, i18n.Errorf("at most 100 repositories")
 	}
 	return out, nil
 }
@@ -148,24 +150,40 @@ type APIError struct {
 	Message string
 }
 
-func (e *APIError) Error() string {
+// Error says e in English, for the agents.
+func (e *APIError) Error() string { return e.said().Error() }
+
+// said is e as people read it, in their language (see i18n.Errorf).
+func (e *APIError) said() error {
 	msg := e.Message
 	if msg == "" {
 		msg = http.StatusText(e.Status)
 	}
 	switch {
 	case e.Status == http.StatusUnauthorized:
-		return "GitHub rejected the token (401). It may have expired or been revoked: check it in Swarble's Settings → Integrations."
+		return i18n.Errorf("GitHub rejected the token (401). It may have expired or been revoked: check it in Swarble's Settings → Integrations.")
 	case e.Status == http.StatusTooManyRequests || e.Status == http.StatusForbidden && strings.Contains(strings.ToLower(msg), "rate limit"):
-		return fmt.Sprintf("GitHub's rate limit was reached (%d): %s. Try again later.", e.Status, msg)
+		return i18n.Errorf("GitHub's rate limit was reached (%d): %s. Try again later.", e.Status, msg)
 	case e.Status == http.StatusForbidden:
-		return "GitHub refused access (403): " + msg + ". The token may lack a permission this needs (Contents, Issues or Pull requests: Read and write) or access to this repository."
+		return i18n.Errorf("GitHub refused access (403): %s. The token may lack a permission this needs (Contents, Issues or Pull requests: "+
+			"Read and write) or access to this repository.", msg)
 	case e.Status == http.StatusNotFound:
-		return "GitHub found nothing there (404): " + msg + ". Either it doesn't exist or the token can't see it; a fine-grained token only reaches the repositories it was given."
+		return i18n.Errorf("GitHub found nothing there (404): %s. Either it doesn't exist or the token can't see it; a fine-grained token "+
+			"only reaches the repositories it was given.", msg)
 	case e.Status == http.StatusUnprocessableEntity:
-		return "GitHub could not do that (422): " + msg + "."
+		return i18n.Errorf("GitHub could not do that (422): %s.", msg)
 	}
-	return fmt.Sprintf("GitHub returned %d: %s", e.Status, msg)
+	return i18n.Errorf("GitHub returned %d: %s", e.Status, msg)
+}
+
+// Translatable is err as people read it in their language (see i18n.Text),
+// for the connection test: an *APIError as the message it says, and any
+// other error as it is.
+func Translatable(err error) error {
+	if e, ok := err.(*APIError); ok {
+		return e.said()
+	}
+	return err
 }
 
 // do sends a request to path (with query) and decodes the JSON response into
@@ -200,7 +218,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	res, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach GitHub: %w", err)
+		return i18n.Errorf("could not reach GitHub: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {

@@ -84,7 +84,7 @@ func readSkill(c *gin.Context, name string) (models.Skill, bool) {
 		Instructions: strings.TrimSpace(in.Instructions),
 	}
 	if err := sk.Validate(); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return sk, false
 	}
 	return sk, true

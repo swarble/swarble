@@ -89,7 +89,7 @@ func (h *Host) Open(list []models.Integration, run Run, taken func(name string) 
 	t := Tools{Servers: map[string]string{}}
 	servers := map[string]mcp.Server{}
 	for _, in := range list {
-		in = View(in)
+		in = View("en", in) // for the agent: in English, as all it is told
 		k := KindOf(in.Type)
 		if k == nil || !in.Configured {
 			t.Notes = append(t.Notes, brokenNote(k, in))

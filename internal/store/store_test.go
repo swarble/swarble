@@ -9,9 +9,9 @@ import (
 	"github.com/swarble/swarble/internal/models"
 )
 
-// templates are the agent templates of the repository: the tests check the
-// ones that ship.
-var templates = os.DirFS("../../templates")
+// templates are the agent templates of the tests: none ships in the
+// repository's templates/ (TestShippedTemplates checks any that does).
+var templates = os.DirFS("testdata/templates")
 
 // open opens a store in a new folder for a test, and closes it when the
 // test ends.

@@ -23,6 +23,11 @@ func TestArtifactTools(t *testing.T) {
 	os.WriteFile(filepath.Join(w.Workspace, "page", "app.js"), []byte("swarble.onData(draw)"), 0o644)
 	run, _ := st.CreateRun(ctx, models.Run{AgentID: w.ID, UserID: 7, Prompt: "a page of our sales"})
 	j := Job{Agent: w, Dir: w.Workspace, Files: st.FilesFolder()}
+	// Off, as Swarble runs unless SWARBLE_ARTIFACTS=1: none of their tools.
+	if srv := q.officeTools(ctx, run, j, false, false); len(srv.Tools) != len(memoryTools) || strings.Contains(srv.Instructions, "artifact") {
+		t.Fatalf("with artifacts off, an agent has %d tools: %s", len(srv.Tools), srv.Instructions)
+	}
+	q.UseArtifacts(true)
 	srv := q.officeTools(ctx, run, j, false, false)
 	if len(srv.Tools) != len(memoryTools)+len(artifactTools) {
 		t.Fatalf("an agent without colleagues has %d tools", len(srv.Tools))

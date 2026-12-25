@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, type Agent, type Skill } from './api'
 import { skillLabel } from './format'
+import { t } from './i18n'
 import { PlayIcon, PlusIcon } from './icons'
 import { useMe } from './peopleContext'
 import { can } from './roles'
@@ -24,7 +25,7 @@ export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boo
     setNote(null)
     try {
       await api.runSkill(agent.id, sk.name, input)
-      setNote({ ok: true, text: `${skillLabel(sk.name)} started.` })
+      setNote({ ok: true, text: t.skills.started(skillLabel(sk.name)) })
       setAsking(null)
       onRan()
     } catch (err) {
@@ -37,13 +38,13 @@ export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boo
   const editor = can(useMe(), 'editor')
   if (skills.length === 0 || !editor) return null
   return (
-    <div className="skill-bar" aria-label="Run a skill">
+    <div className="skill-bar" aria-label={t.skills.runASkill}>
       {skills.map((sk) => (
         <button
           key={sk.name}
           type="button"
           className="skill-btn"
-          title={sk.description + (sk.input ? ` It asks for ${sk.input}.` : '')}
+          title={sk.description + (sk.input ? ` ${t.skills.itAsksFor(sk.input)}` : '')}
           disabled={blocked || busy !== ''}
           onClick={() => (sk.input ? setAsking(sk) : run(sk))}
         >
@@ -82,7 +83,7 @@ function RunWith({
 }) {
   const [input, setInput] = useState('')
   return (
-    <Dialog title={`Run ${skillLabel(skill.name)}`} onClose={onClose}>
+    <Dialog title={t.skills.runTitle(skillLabel(skill.name))} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -98,10 +99,10 @@ function RunWith({
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           <button type="button" className="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button className="primary" disabled={busy || !input.trim()}>
-            <PlayIcon size={14} /> Run
+            <PlayIcon size={14} /> {t.common.run}
           </button>
         </div>
       </form>
@@ -133,16 +134,15 @@ export function Skills({ agent, onChanged }: { agent: Agent; onChanged: () => vo
     <>
       <div className="files-bar">
         <p className="muted small" style={{ flex: 1 }}>
-          A skill is something {agent.name} knows how to do. It sees every skill’s name and description, and reads the skill when a task calls for it.
-          Each skill is also a button on {agent.name}’s page, which runs it.
+          {t.skills.about(agent.name)}
         </p>
         {editing === null && editor && (
           <button className="ghost small-btn" onClick={() => setEditing('')}>
-            <PlusIcon size={15} /> New skill
+            <PlusIcon size={15} /> {t.skills.newSkill}
           </button>
         )}
       </div>
-      {skills.length === 0 && editing !== '' && <p className="empty-note">No skills yet.</p>}
+      {skills.length === 0 && editing !== '' && <p className="empty-note">{t.skills.noSkills}</p>}
       {editing === '' && <SkillForm agentId={agent.id} onDone={done} onCancel={() => setEditing(null)} />}
       {skills.map((s) =>
         editing === s.name ? (
@@ -152,11 +152,11 @@ export function Skills({ agent, onChanged }: { agent: Agent; onChanged: () => vo
             <div>
               <code>{s.name}</code>
               <p className="muted small">{s.description}</p>
-              <p className="muted small">{s.input ? `A run asks for ${s.input}.` : 'Runs in one click.'}</p>
+              <p className="muted small">{s.input ? t.skills.runAsksFor(s.input) : t.skills.oneClick}</p>
             </div>
             {editing === null && editor && (
               <button className="ghost small-btn" onClick={() => setEditing(s.name)}>
-                Edit
+                {t.common.edit}
               </button>
             )}
           </div>
@@ -187,7 +187,7 @@ function SkillForm({ agentId, skill, onDone, onCancel }: { agentId: string; skil
   }
 
   async function remove() {
-    if (!skill || !confirm(`Delete the skill ${skill.name}, with every file in its folder?`)) return
+    if (!skill || !confirm(t.skills.confirmDelete(skill.name))) return
     try {
       await api.deleteSkill(agentId, skill.name)
       onDone()
@@ -200,59 +200,55 @@ function SkillForm({ agentId, skill, onDone, onCancel }: { agentId: string; skil
     <form className="card form" onSubmit={submit}>
       <div className="field-row">
         <label className="field">
-          <span>Name</span>
+          <span>{t.common.name}</span>
           <input
             value={form.name}
             // A skill's name is its folder's: lowercase words joined by hyphens.
             onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') })}
-            placeholder="blog-post"
+            placeholder={t.skills.namePlaceholder}
             disabled={!!skill}
             required
             autoFocus={!skill}
           />
         </label>
         <label className="field field-wide">
-          <span>Description</span>
+          <span>{t.skills.description}</span>
           <input
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Writes a blog post. Use when asked for a post or an article."
+            placeholder={t.skills.descriptionPlaceholder}
             required
           />
         </label>
       </div>
       <label className="field">
-        <span>What a run needs</span>
-        <input value={form.input} onChange={(e) => setForm({ ...form, input: e.target.value })} placeholder="the page’s address" maxLength={200} />
-        <span className="field-help">
-          What its button asks for, like “the page’s address”. Leave it empty if the skill needs nothing: its button then runs it in one click.
-        </span>
+        <span>{t.skills.input}</span>
+        <input value={form.input} onChange={(e) => setForm({ ...form, input: e.target.value })} placeholder={t.skills.inputPlaceholder} maxLength={200} />
+        <span className="field-help">{t.skills.inputHelp}</span>
       </label>
       <label className="field">
-        <span>Instructions</span>
+        <span>{t.skills.instructions}</span>
         <textarea
           value={form.instructions}
           onChange={(e) => setForm({ ...form, instructions: e.target.value })}
           rows={8}
-          placeholder="1. Ask what the post is for, if the task doesn't say. 2. Draft it. 3. Cut a third."
+          placeholder={t.skills.instructionsPlaceholder}
           required
         />
-        <span className="field-help">
-          Read when a task calls for it. The skill’s folder can hold more files for the instructions to point to, like scripts and templates.
-        </span>
+        <span className="field-help">{t.skills.instructionsHelp}</span>
       </label>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         {skill && (
           <button type="button" className="danger-link push-left" onClick={remove}>
-            Delete skill
+            {t.skills.deleteSkill}
           </button>
         )}
         <button type="button" className="ghost" onClick={onCancel}>
-          Cancel
+          {t.common.cancel}
         </button>
         <button className="primary" disabled={saving}>
-          {skill ? 'Save' : 'Add skill'}
+          {skill ? t.common.save : t.skills.addSkill}
         </button>
       </div>
     </form>

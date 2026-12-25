@@ -11,24 +11,59 @@ import (
 	"github.com/swarble/swarble/internal/store"
 )
 
-// updateCompany answers PUT /api/company: it renames the company ({name}).
+// updateCompany answers PUT /api/company: it renames the company ({name}),
+// changes its language ({language}, a code of GET /api/state's languages),
+// or both. It answers {company, language}.
 func (s *server) updateCompany(c *gin.Context) {
 	var in struct {
-		Name string `json:"name"`
+		Name     *string `json:"name"`
+		Language *string `json:"language"`
 	}
 	if !readJSON(c, &in) {
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" || len(name) > models.MaxCompany {
+	ctx := c.Request.Context()
+	if in.Name == nil && in.Language == nil {
 		writeError(c, http.StatusBadRequest, "Write the company's name, in at most 100 characters.")
 		return
 	}
-	if err := s.store.SetCompany(c.Request.Context(), name); err != nil {
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" || len(name) > models.MaxCompany {
+			writeError(c, http.StatusBadRequest, "Write the company's name, in at most 100 characters.")
+			return
+		}
+		in.Name = &name
+	}
+	if in.Language != nil {
+		if _, ok := models.LanguageOf(*in.Language); !ok {
+			writeError(c, http.StatusBadRequest, "Pick one of Swarble's languages.")
+			return
+		}
+	}
+	if in.Name != nil {
+		if err := s.store.SetCompany(ctx, *in.Name); err != nil {
+			fail(c, err)
+			return
+		}
+	}
+	if in.Language != nil {
+		if err := s.store.SetLanguage(ctx, *in.Language); err != nil {
+			fail(c, err)
+			return
+		}
+	}
+	name, err := s.store.Company(ctx)
+	if err != nil {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"company": name})
+	language, err := s.store.Language(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"company": name, "language": language.Code})
 }
 
 // reset answers POST /api/reset: once the admin types the company's name
@@ -51,12 +86,12 @@ func (s *server) reset(c *gin.Context) {
 		return
 	}
 	if !strings.EqualFold(strings.TrimSpace(in.Company), company) {
-		writeError(c, http.StatusBadRequest, "Type the company's name, "+company+", to confirm.")
+		writeError(c, http.StatusBadRequest, "Type the company's name, %s, to confirm.", company)
 		return
 	}
 	if !in.DeleteFiles {
-		writeError(c, http.StatusBadRequest, "A reset deletes every one of the company's files too, in "+s.store.FilesFolder()+
-			": accept that they go, or copy them elsewhere first.")
+		writeError(c, http.StatusBadRequest, "A reset deletes every one of the company's files too, in %s: accept that they go, or copy them elsewhere first.",
+			s.store.FilesFolder())
 		return
 	}
 	if err := s.queue.WhileStopped(ctx, func() error { return s.store.Reset(ctx) }); err != nil {
@@ -92,7 +127,7 @@ func (s *server) updateMe(c *gin.Context) {
 			profile.About = *in.About
 		}
 		if err := models.CheckProfile(profile.Title, profile.About); err != nil {
-			writeError(c, http.StatusBadRequest, err.Error())
+			writeErr(c, http.StatusBadRequest, err)
 			return
 		}
 		u, err := s.store.SetProfile(ctx, me.ID, profile)
@@ -104,7 +139,7 @@ func (s *server) updateMe(c *gin.Context) {
 	}
 	if in.Password != "" {
 		if err := models.CheckPassword(in.Password); err != nil {
-			writeError(c, http.StatusBadRequest, err.Error())
+			writeErr(c, http.StatusBadRequest, err)
 			return
 		}
 		if !s.checkOwnPassword(c, in.CurrentPassword) {
@@ -113,7 +148,7 @@ func (s *server) updateMe(c *gin.Context) {
 	}
 	if name := strings.TrimSpace(in.Name); name != "" && name != me.Name {
 		if err := models.CheckName(name); err != nil {
-			writeError(c, http.StatusBadRequest, err.Error())
+			writeErr(c, http.StatusBadRequest, err)
 			return
 		}
 		u, err := s.store.SetName(ctx, me.ID, name)

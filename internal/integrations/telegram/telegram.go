@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/chattext"
 	"github.com/swarble/swarble/internal/integrations/connect"
 )
@@ -70,20 +71,35 @@ type APIError struct {
 	RetryAfter  time.Duration
 }
 
-func (e *APIError) Error() string {
+// Error is what e says, in English, as the tools tell agents.
+func (e *APIError) Error() string { return e.Message().Error() }
+
+// Message is what e says, as a message of i18n's: in the language of
+// whoever reads it (see i18n.Text).
+func (e *APIError) Message() error {
 	switch {
 	case e.Code == http.StatusUnauthorized || e.Code == http.StatusNotFound:
-		return "Telegram rejected the bot token. Copy it again from @BotFather (/mybots → the bot → API Token)."
+		return i18n.Errorf("Telegram rejected the bot token. Copy it again from @BotFather (/mybots → the bot → API Token).")
 	case e.Code == http.StatusTooManyRequests:
-		return fmt.Sprintf("Telegram's rate limit was reached; try again in %s", cmp.Or(e.RetryAfter, time.Minute))
+		return i18n.Errorf("Telegram's rate limit was reached; try again in %s", cmp.Or(e.RetryAfter, time.Minute))
 	case e.Code == http.StatusConflict:
-		return "another program reads this bot's messages (Telegram allows one at a time): give Swarble a bot of its own, made with @BotFather"
+		return i18n.Errorf("another program reads this bot's messages (Telegram allows one at a time): give Swarble a bot of its own, made with @BotFather")
 	case strings.Contains(e.Description, "chat not found"):
-		return "Telegram knows no such chat, or the bot isn't in it: add the bot to the group first"
+		return i18n.Errorf("Telegram knows no such chat, or the bot isn't in it: add the bot to the group first")
 	case strings.Contains(e.Description, "bot was blocked"), strings.Contains(e.Description, "bot was kicked"):
-		return "the bot was removed from that chat, or blocked: add it again"
+		return i18n.Errorf("the bot was removed from that chat, or blocked: add it again")
 	}
-	return "Telegram: " + cmp.Or(e.Description, strconv.Itoa(e.Code))
+	return i18n.Errorf("Telegram: %s", cmp.Or(e.Description, strconv.Itoa(e.Code)))
+}
+
+// ForPeople is err, an error of the Client's, as people read it: an
+// *APIError as its Message, which i18n.Text says in their language, and
+// any other error as it is.
+func ForPeople(err error) error {
+	if e, ok := err.(*APIError); ok {
+		return e.Message()
+	}
+	return err
 }
 
 // IsParseError reports whether err is Telegram refusing a message's
@@ -112,12 +128,12 @@ func (c *Client) send(ctx context.Context, method, contentType string, body io.R
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		// The URL has the token in it: say only where.
-		return fmt.Errorf("could not reach Telegram (%s)", strings.ReplaceAll(err.Error(), c.Token, "…"))
+		return i18n.Errorf("could not reach Telegram (%s)", strings.ReplaceAll(err.Error(), c.Token, "…"))
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("could not read Telegram's answer: %w", err)
+		return i18n.Errorf("could not read Telegram's answer: %w", err)
 	}
 	var r struct {
 		OK          bool            `json:"ok"`
@@ -129,7 +145,7 @@ func (c *Client) send(ctx context.Context, method, contentType string, body io.R
 		} `json:"parameters"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		return fmt.Errorf("Telegram answered %s with something that isn't its API's JSON", res.Status)
+		return i18n.Errorf("Telegram answered %s with something that isn't its API's JSON", res.Status)
 	}
 	if !r.OK {
 		return &APIError{Code: cmp.Or(r.ErrorCode, res.StatusCode), Description: r.Description, RetryAfter: time.Duration(r.Parameters.RetryAfter) * time.Second}
@@ -484,24 +500,26 @@ var (
 	chatPattern  = regexp.MustCompile(`^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})$`)
 )
 
-// NormalizeToken checks a bot token as @BotFather gives it.
+// NormalizeToken checks a bot token as @BotFather gives it. What is wrong
+// is a message of i18n's, said in the language of whoever reads it.
 func NormalizeToken(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if !tokenPattern.MatchString(s) {
-		return "", errors.New("that isn't a bot token: @BotFather gives one like 123456789:AAH…")
+		return "", i18n.Errorf("that isn't a bot token: @BotFather gives one like 123456789:AAH…")
 	}
 	return s, nil
 }
 
 // NormalizeChat checks a chat as people give it: its ID (-1001234567890),
-// or a public group's or channel's @username or t.me link.
+// or a public group's or channel's @username or t.me link. What is wrong
+// is a message of i18n's, as NormalizeToken's.
 func NormalizeChat(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if rest, ok := strings.CutPrefix(strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://"), "t.me/"); ok {
 		s = "@" + strings.Trim(rest, "/")
 	}
 	if !chatPattern.MatchString(s) {
-		return "", fmt.Errorf("%q isn't a Telegram chat: give its ID (-1001234567890) or a public one's @username", s)
+		return "", i18n.Errorf("%q isn't a Telegram chat: give its ID (-1001234567890) or a public one's @username", s)
 	}
 	return s, nil
 }
@@ -529,29 +547,33 @@ func ChatList(s string) []string {
 
 // Check tests the bot c of an integration with values: who it is, whether
 // it reads all of a group's messages, and the chats linked to it, which it
-// must still be in.
+// must still be in. What it says, and its errors, are for the people
+// testing it, in the language of ctx (see i18n.Language).
 func Check(ctx context.Context, c *Client, values map[string]string) (connect.Result, error) {
+	lang := i18n.Language(ctx)
 	me, err := c.Me(ctx)
 	if err != nil {
-		return connect.Result{}, err
+		return connect.Result{}, ForPeople(err)
 	}
 	var names []string
 	for _, chat := range ChatList(values[FieldChats]) {
 		ch, err := c.GetChat(ctx, chat)
 		if err != nil {
-			return connect.Result{}, fmt.Errorf("the chat %s: %w. Add @%s to it again, or unlink it", chat, err, me.Username)
+			return connect.Result{}, i18n.Errorf("the chat %s: %w. Add @%s to it again, or unlink it", chat, ForPeople(err), me.Username)
 		}
 		names = append(names, ch.Name())
 	}
-	msg := fmt.Sprintf("Connected to Telegram as @%s.", me.Username)
+	msg := i18n.Sprintf(lang, "Connected to Telegram as @%s.", me.Username)
 	switch len(names) {
 	case 0:
-		msg += " No chat is linked yet: save it, then add the bot to a group with the link Swarble gives."
+		msg += " " + i18n.Sprintf(lang, "No chat is linked yet: save it, then add the bot to a group with the link Swarble gives.")
+	case 1:
+		msg += " " + i18n.Sprintf(lang, "It is in 1 linked chat: %s.", names[0])
 	default:
-		msg += fmt.Sprintf(" It is in %d linked chats: %s.", len(names), strings.Join(names, ", "))
+		msg += " " + i18n.Sprintf(lang, "It is in %d linked chats: %s.", len(names), strings.Join(names, ", "))
 	}
 	if !me.ReadsGroups {
-		msg += " In groups it gets only commands, replies to it and mentions of it, until its privacy mode is off (@BotFather, /setprivacy)."
+		msg += " " + i18n.Sprintf(lang, "In groups it gets only commands, replies to it and mentions of it, until its privacy mode is off (@BotFather, /setprivacy).")
 	}
 	return connect.Result{Message: msg, Fill: map[string]string{FieldBot: "@" + me.Username}}, nil
 }

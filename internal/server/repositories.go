@@ -49,7 +49,7 @@ func (s *server) readRepository(c *gin.Context, name string, token func() string
 	r := models.Repository{Name: name, URL: strings.TrimRight(strings.TrimSpace(in.URL), "/"), Branch: strings.TrimSpace(in.Branch)}
 	in.Token = strings.TrimSpace(in.Token)
 	if err := r.Validate(); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return r, in, false
 	}
 	if len(in.Token) > models.MaxRepositoryToken {
@@ -66,7 +66,7 @@ func (s *server) readRepository(c *gin.Context, name string, token func() string
 	url, err := runner.CheckRepository(c.Request.Context(), s.queue.Account(), check)
 	if err != nil {
 		// 502: Swarble couldn't reach it; the page offers to save it anyway.
-		writeError(c, http.StatusBadGateway, err.Error())
+		writeErr(c, http.StatusBadGateway, err)
 		return r, in, false
 	}
 	r.URL = url

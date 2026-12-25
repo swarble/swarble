@@ -6,16 +6,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/module"
 )
 
-// moduleJSON is a module as the API shows it: what it is, and whether an
-// admin turned it on.
+// moduleJSON is a module as the API shows it: what it is, in the company's
+// language, and whether an admin turned it on.
 type moduleJSON struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	On          bool   `json:"on"`
+}
+
+// newModuleJSON returns module m as the API shows it, in language lang,
+// on or off.
+func newModuleJSON(m *module.Module, lang string, on bool) moduleJSON {
+	return moduleJSON{ID: m.ID, Name: i18n.Say(lang, m.Name), Description: i18n.Say(lang, m.Description), On: on}
 }
 
 // moduleList returns the modules Swarble has, in their order, each saying
@@ -25,9 +32,10 @@ func (s *server) moduleList(c *gin.Context) ([]moduleJSON, error) {
 	if err != nil {
 		return nil, err
 	}
+	lang := i18n.Language(c.Request.Context())
 	list := make([]moduleJSON, len(s.modules))
 	for i, m := range s.modules {
-		list[i] = moduleJSON{ID: m.ID, Name: m.Name, Description: m.Description, On: slices.Contains(on, m.ID)}
+		list[i] = newModuleJSON(m, lang, slices.Contains(on, m.ID))
 	}
 	return list, nil
 }
@@ -60,7 +68,7 @@ func (s *server) setModule(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, moduleJSON{ID: m.ID, Name: m.Name, Description: m.Description, On: in.On})
+	c.JSON(http.StatusOK, newModuleJSON(m, i18n.Language(c.Request.Context()), in.On))
 }
 
 // routeModules adds the API of each module under /api/m/<ID>: in for
@@ -85,7 +93,7 @@ func (s *server) moduleOn(m *module.Module) gin.HandlerFunc {
 			return
 		}
 		if !on {
-			writeError(c, http.StatusNotFound, "The "+m.Name+" module is off: an admin turns it on in Settings → Modules.")
+			writeError(c, http.StatusNotFound, "The %s module is off: an admin turns it on in Settings → Modules.", i18n.Say(i18n.Language(c.Request.Context()), m.Name))
 			return
 		}
 		module.SetUser(c, currentUser(c))

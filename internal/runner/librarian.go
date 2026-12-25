@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
@@ -104,7 +105,8 @@ const (
 )
 
 // librarianCall runs the librarian's tool name in run, with its JSON
-// arguments. Its errors are written for the agent.
+// arguments. Its errors are written for the agent; what it keeps for
+// people, in the language of ctx (see i18n.Language).
 func (q *Queue) librarianCall(ctx context.Context, run models.Run, name string, args json.RawMessage) (any, error) {
 	var in struct {
 		Name        string `json:"name"`
@@ -137,7 +139,7 @@ func (q *Queue) librarianCall(ctx context.Context, run models.Run, name string, 
 				return "Described " + f.Name + ".", nil
 			}
 			if _, err := q.store.AddSuggestion(ctx, models.Suggestion{RunID: run.ID, Name: f.Name, Kind: models.SuggestDescribe,
-				Description: in.Description, Reason: "Someone described it already: " + f.Description}); err != nil {
+				Description: in.Description, Reason: i18n.Sprintf(i18n.Language(ctx), "Someone described it already: %s", f.Description)}); err != nil {
 				return nil, err
 			}
 			return "Someone wrote " + f.Name + "'s description, so yours is a suggestion for them.", nil
@@ -219,32 +221,37 @@ func (q *Queue) queueLibrarian(ctx context.Context) {
 }
 
 // ReviewMemory queues a review of the memory by the librarian now, for
-// user userID, and returns its run. A review that
-// still goes isn't queued again.
+// user userID, and returns its run. A review that still goes isn't queued
+// again. Its errors, and the post the run starts, are written for people,
+// the post in the language of ctx (see i18n.Language).
 func (q *Queue) ReviewMemory(ctx context.Context, userID int64) (models.Run, error) {
 	l, err := q.store.Librarian(ctx)
 	if err != nil {
 		return models.Run{}, err
 	}
 	if l.AgentID == "" {
-		return models.Run{}, errors.New("Pick the agent that does the librarian's work first.")
+		return models.Run{}, i18n.Errorf("Pick the agent that does the librarian's work first.")
 	}
 	agent, err := q.store.Agent(ctx, l.AgentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return models.Run{}, errors.New("The librarian's agent isn't there anymore: pick another.")
+		return models.Run{}, i18n.Errorf("The librarian's agent isn't there anymore: pick another.")
 	}
 	if err != nil {
 		return models.Run{}, err
 	}
 	if l.LastRunID != 0 {
 		if last, err := q.store.Run(ctx, l.LastRunID); err == nil && last.Active() {
-			return models.Run{}, errors.New("The librarian's last review still goes.")
+			return models.Run{}, i18n.Errorf("The librarian's last review still goes.")
 		}
 	}
-	if _, err := q.budgetLeft(ctx, agent); err != nil {
+	if _, used, err := q.budgetLeft(ctx, agent); err != nil {
 		return models.Run{}, err
+	} else if used != nil {
+		return models.Run{}, used
 	}
-	run, err := q.store.CreateRun(ctx, models.Run{AgentID: agent.ID, UserID: userID, Prompt: "Review the company memory, as its librarian.", Purpose: models.PurposeLibrarian})
+	// The post's words are the people's: the librarian is told librarianTask.
+	prompt := i18n.Sprintf(i18n.Language(ctx), "Review the company memory, as its librarian.")
+	run, err := q.store.CreateRun(ctx, models.Run{AgentID: agent.ID, UserID: userID, Prompt: prompt, Purpose: models.PurposeLibrarian})
 	if err != nil {
 		return models.Run{}, err
 	}

@@ -59,7 +59,7 @@ export function Walker({ stroll, face, iso, pan }: { stroll: Stroll; face: Face;
     if (!g || leg.still) return
     // Laid out where it starts before it moves, so the move is seen.
     g.getBoundingClientRect()
-    g.style.transition = `transform ${leg.ms}ms linear`
+    g.style.transition = `transform ${leg.ms}ms linear` // i18n-ignore: CSS
     g.style.transform = `translate(${tx}px, ${ty}px)`
   }, [leg, tx, ty])
   const shirt = face.shirt
@@ -274,7 +274,7 @@ export function WalkerName({
     const el = ref.current
     if (!el || leg.still) return
     el.getBoundingClientRect()
-    el.style.transition = `left ${leg.ms}ms linear, top ${leg.ms}ms linear`
+    el.style.transition = `left ${leg.ms}ms linear, top ${leg.ms}ms linear` // i18n-ignore: CSS
     el.style.left = String(to.left)
     el.style.top = String(to.top)
   }, [leg, to.left, to.top])

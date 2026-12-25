@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Integration, type IntegrationTest, type IntegrationType, type TelegramChat, type TelegramLink } from './api'
+import { t } from './i18n'
 import { SlackMark, TelegramMark } from './IntegrationMarks'
 import { CopyField, Dialog, errorText } from './ui'
 
@@ -23,7 +24,7 @@ export type ConnectProps = {
  * intro goes over the fields.
  */
 export function GenericIntegrationDialog({
-  type: t,
+  type: kind,
   integration: i,
   intro,
   hide = [],
@@ -32,7 +33,7 @@ export function GenericIntegrationDialog({
 }: ConnectProps & { intro?: ReactNode; hide?: string[] }) {
   const [name, setName] = useState(i?.name ?? '')
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(t.fields.map((f) => [f.key, f.secret ? '' : (i?.values[f.key] ?? f.default ?? '')])),
+    Object.fromEntries(kind.fields.map((f) => [f.key, f.secret ? '' : (i?.values[f.key] ?? f.default ?? '')])),
   )
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<IntegrationTest | null>(null)
@@ -40,7 +41,7 @@ export function GenericIntegrationDialog({
   const set = (key: string, v: string) => setValues((x) => ({ ...x, [key]: v }))
 
   // Secret fields left empty keep the stored value, so they aren't sent; nor is what Swarble fills in by itself.
-  const typed = t.fields.filter((f) => !f.by_connect)
+  const typed = kind.fields.filter((f) => !f.by_connect)
   const shown = typed.filter((f) => !hide.includes(f.key))
   const payload = () => Object.fromEntries(typed.filter((f) => !(f.secret && values[f.key] === '' && secretSet(f.key))).map((f) => [f.key, values[f.key]]))
   const missing = typed.some((f) => f.required && !values[f.key].trim() && !(f.secret && secretSet(f.key))) || (!!i && !name.trim())
@@ -60,17 +61,17 @@ export function GenericIntegrationDialog({
   const save = (e: FormEvent) => {
     e.preventDefault()
     void act(async () => {
-      const saved = i ? await api.updateIntegration(i.id, { name, values: payload() }) : await api.addIntegration({ type: t.type, name, values: payload() })
+      const saved = i ? await api.updateIntegration(i.id, { name, values: payload() }) : await api.addIntegration({ type: kind.type, name, values: payload() })
       onSaved(saved)
     })
   }
 
   const test = () =>
     act(async () => {
-      const res = await api.testIntegration(i ? { id: i.id, values: payload() } : { type: t.type, values: payload() })
+      const res = await api.testIntegration(i ? { id: i.id, values: payload() } : { type: kind.type, values: payload() })
       setResult(res)
       // What follows from the connection fills its (non-secret) settings.
-      const fill = Object.entries(res.fill ?? {}).filter(([k]) => t.fields.some((f) => f.key === k && !f.secret))
+      const fill = Object.entries(res.fill ?? {}).filter(([k]) => kind.fields.some((f) => f.key === k && !f.secret))
       if (res.ok && fill.length > 0) setValues((x) => ({ ...x, ...Object.fromEntries(fill) }))
     })
 
@@ -86,9 +87,9 @@ export function GenericIntegrationDialog({
   }
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : `Connect ${t.name}`} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.generic.title(kind.name)} onClose={onClose} wide>
       <form className="form" onSubmit={save}>
-        <p className="muted small">{t.description}</p>
+        <p className="muted small">{kind.description}</p>
         {intro}
         {shown.map((f, n) => {
           const help = (f.help || f.help_url) && (
@@ -96,7 +97,7 @@ export function GenericIntegrationDialog({
               {f.help}{' '}
               {f.help_url && (
                 <a href={f.help_url} target="_blank" rel="noreferrer">
-                  Open ↗
+                  {t.common.open} ↗
                 </a>
               )}
             </span>
@@ -120,12 +121,12 @@ export function GenericIntegrationDialog({
               <label htmlFor={`field-${f.key}`}>
                 <span>
                   {f.label}
-                  {!f.required && <span className="muted optional"> optional</span>}
+                  {!f.required && <span className="muted optional"> {t.common.optional}</span>}
                 </span>
               </label>
               {f.kind === 'select' ? (
                 <select id={`field-${f.key}`} value={values[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-                  {!f.required && <option value="">None</option>}
+                  {!f.required && <option value="">{t.integrationForms.generic.none}</option>}
                   {(f.options ?? []).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -148,7 +149,7 @@ export function GenericIntegrationDialog({
                   className={f.secret || f.list ? 'mono' : undefined}
                   value={values[f.key]}
                   onChange={(e) => set(f.key, e.target.value)}
-                  placeholder={f.secret && secretSet(f.key) ? 'Saved. Type a new one to replace it' : f.placeholder}
+                  placeholder={f.secret && secretSet(f.key) ? t.integrationForms.generic.savedTypeNew : f.placeholder}
                   autoComplete={f.secret ? 'new-password' : 'off'}
                   spellCheck={false}
                   data-autofocus={!i && n === 0 ? true : undefined}
@@ -156,10 +157,8 @@ export function GenericIntegrationDialog({
               )}
               {help}
               {picks && (
-                <div className="picker" role="group" aria-label={`Pick ${f.label.toLowerCase()}`}>
-                  <p className="small">
-                    Found when connecting: pick those agents work on{listOf(values[f.key]).length === 0 ? ' (none picked is every one)' : ''}.
-                  </p>
+                <div className="picker" role="group" aria-label={t.integrationForms.generic.pick(f.label)}>
+                  <p className="small">{t.integrationForms.generic.found(listOf(values[f.key]).length === 0)}</p>
                   <ul className="picker-list">
                     {choices.map((c) => (
                       <li key={c.id}>
@@ -182,17 +181,17 @@ export function GenericIntegrationDialog({
             </div>
           )
         })}
-        <NameField name={name} onChange={setName} adding={!i} placeholder={`Named after the account if empty, like “${t.name}”`} />
-        {result && <p className={result.ok ? 'banner ok' : 'banner err'}>{result.message}</p>}
+        <NameField name={name} onChange={setName} adding={!i} placeholder={t.integrationForms.generic.namePlaceholder(kind.name)} />
+        {result && <p className={result.ok ? 'banner ok' : 'banner err' /* i18n-ignore: class names */}>{result.message}</p>}
         <div className="form-actions">
           <button type="button" className="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="button" className={result?.ok ? 'ghost' : 'primary'} onClick={test} disabled={busy || missing}>
-            {busy && !result ? 'Connecting…' : result?.ok ? 'Test again' : 'Connect'}
+            {busy && !result ? t.integrationForms.shared.connecting : result?.ok ? t.integrationForms.generic.testAgain : t.common.connect}
           </button>
           <button className={result?.ok ? 'primary' : 'ghost'} disabled={busy || missing}>
-            {i ? 'Save' : `Add ${t.name}`}
+            {i ? t.common.save : t.integrationForms.shared.add(kind.name)}
           </button>
         </div>
       </form>
@@ -205,10 +204,11 @@ export function NameField({ name, onChange, adding, placeholder }: { name: strin
   return (
     <label className="field">
       <span>
-        Name{adding && <span className="muted optional"> optional</span>}
+        {t.common.name}
+        {adding && <span className="muted optional"> {t.common.optional}</span>}
       </span>
       <input value={name} onChange={(e) => onChange(e.target.value)} maxLength={60} placeholder={placeholder} required={!adding} />
-      <span className="field-help">Agents’ settings show this name, so make it tell your connections apart.</span>
+      <span className="field-help">{t.integrationForms.shared.nameHelp}</span>
     </label>
   )
 }
@@ -243,13 +243,13 @@ export function KeyField({
         rows={3}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={saved ? 'Saved. Paste a new one, or choose its file, to replace it' : (placeholder ?? 'Paste it, or choose its file')}
+        placeholder={saved ? t.integrationForms.shared.keySaved : (placeholder ?? t.integrationForms.shared.keyPaste)}
         spellCheck={false}
         autoComplete="off"
       />
       <span className="connect-row">
         <button type="button" className="ghost small-btn" onClick={() => pick.current?.click()}>
-          Choose the file…
+          {t.integrationForms.shared.chooseFile}
         </button>
         <input
           ref={pick}
@@ -262,11 +262,7 @@ export function KeyField({
             e.target.value = ''
           }}
         />
-        {account && (
-          <span className="muted small">
-            The key of <code>{account}</code>
-          </span>
-        )}
+        {account && <span className="muted small">{t.integrationForms.shared.keyOf(<code>{account}</code>)}</span>}
       </span>
     </>
   )
@@ -286,7 +282,7 @@ export function keyAccount(key: string) {
 function TestResultLine({ result, hint }: { result: IntegrationTest | null; hint?: ReactNode }) {
   if (!result) return null
   return (
-    <div className={result.ok ? 'banner ok' : 'banner err'} role="status">
+    <div className={result.ok ? 'banner ok' : 'banner err' /* i18n-ignore: class names */} role="status">
       <span>
         {result.message}
         {!result.ok && hint && <span className="banner-hint">{hint}</span>}
@@ -312,7 +308,7 @@ function useConnect() {
   return { busy, result, setResult, act }
 }
 
-/** A list to pick from, as a connection test found it, with a filter when it is long. */
+/** A list to pick from, as a connection test found it, with a filter when it is long, which filterLabel names. */
 function Picker<T>({
   intro,
   items,
@@ -321,7 +317,7 @@ function Picker<T>({
   picked,
   onToggle,
   render,
-  what,
+  filterLabel,
 }: {
   intro: ReactNode
   items: T[]
@@ -330,7 +326,7 @@ function Picker<T>({
   picked: (x: T) => boolean
   onToggle: (x: T, on: boolean) => void
   render: (x: T) => ReactNode
-  what: string
+  filterLabel: string
 }) {
   const [filter, setFilter] = useState('')
   if (items.length === 0) return null
@@ -339,7 +335,7 @@ function Picker<T>({
     <div className="picker">
       <p className="small">{intro}</p>
       {items.length > 8 && (
-        <input className="picker-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Filter ${what}`} aria-label={`Filter ${what}`} />
+        <input className="picker-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={filterLabel} aria-label={filterLabel} />
       )}
       <ul className="picker-list">
         {shown.map((x) => (
@@ -350,7 +346,7 @@ function Picker<T>({
             </label>
           </li>
         ))}
-        {shown.length === 0 && <li className="muted small">Nothing matches.</li>}
+        {shown.length === 0 && <li className="muted small">{t.integrationForms.shared.nothingMatches}</li>}
       </ul>
     </div>
   )
@@ -361,10 +357,10 @@ function ConnectActions({ busy, ready, adding, name, onClose }: { busy: boolean;
   return (
     <div className="form-actions">
       <button type="button" className="ghost" onClick={onClose} disabled={busy}>
-        Cancel
+        {t.common.cancel}
       </button>
       <button className="primary" disabled={busy || !ready}>
-        {adding ? `Add ${name}` : 'Save'}
+        {adding ? t.integrationForms.shared.add(name) : t.common.save}
       </button>
     </div>
   )
@@ -375,7 +371,7 @@ function ConnectButton({ busy, ready, result, notReady, before }: { busy: boolea
   return (
     <div className="connect-row">
       <button type="submit" formNoValidate name="connect" className={result?.ok ? 'ghost' : 'primary'} disabled={busy || !ready}>
-        {busy && !result ? 'Connecting…' : result?.ok ? 'Connect again' : 'Connect'}
+        {busy && !result ? t.integrationForms.shared.connecting : result?.ok ? t.integrationForms.shared.connectAgain : t.common.connect}
       </button>
       {!ready && <span className="muted small">{notReady}</span>}
       {ready && !result && before && <span className="muted small">{before}</span>}
@@ -429,7 +425,7 @@ const keysOf = (v: string) =>
  * Connects a Jira Cloud site in three steps: the site, an API token (with how to make one), and a connection test that
  * lists the account's projects to pick from.
  */
-export function JiraConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function JiraConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const [site, setSite] = useState(i?.values.site ?? '')
   const [email, setEmail] = useState(i?.values.email ?? '')
   const [token, setToken] = useState('')
@@ -451,11 +447,11 @@ export function JiraConnect({ type: t, integration: i, onClose, onSaved }: Conne
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: t.type, values: values() }))
+        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: kind.type, values: values() }))
       })
       return
     }
-    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: t.type, name, values: values() })))
+    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: kind.type, name, values: values() })))
   }
 
   const togglePick = (key: string, on: boolean) => setProjects((on ? [...picked.filter((k) => k !== key), key] : picked.filter((k) => k !== key)).join(', '))
@@ -463,70 +459,63 @@ export function JiraConnect({ type: t, integration: i, onClose, onSaved }: Conne
   const label = siteOf(site).split('.')[0]
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect Jira'} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.jira.title} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">
-          Agents work on Jira through an Atlassian account’s API token. They see what the account sees, and create, change, move and comment on
-          issues as far as its Jira permissions allow. They can’t delete anything.
-        </p>
+        <p className="muted small">{t.integrationForms.jira.about}</p>
         <ol className="connect-flow">
-          <Step title="Your Jira site" done={!!siteOf(site)}>
+          <Step title={t.integrationForms.jira.siteStep} done={!!siteOf(site)}>
             <label className="field">
               <input
                 value={site}
                 onChange={(e) => setSite(e.target.value)}
                 onBlur={() => setSite((v) => siteOf(v))}
+                // i18n-ignore: an example address
                 placeholder="your-company.atlassian.net"
-                aria-label="Jira site"
+                aria-label={t.integrationForms.jira.site}
                 spellCheck={false}
                 autoComplete="off"
                 data-autofocus={i ? undefined : true}
               />
-              <span className="field-help">The address you open Jira at. Pasting any Jira link (like an issue’s) works too.</span>
+              <span className="field-help">{t.integrationForms.jira.siteHelp}</span>
             </label>
           </Step>
-          <Step title="An API token" done={!!email.trim() && (!!token.trim() || tokenSaved)}>
+          <Step title={t.integrationForms.jira.tokenStep} done={!!email.trim() && (!!token.trim() || tokenSaved)}>
             <ol className="how-to">
               <li>
-                <Out href={t.fields.find((f) => f.key === 'api_token')?.help_url ?? 'https://id.atlassian.com/manage-profile/security/api-tokens'}>
-                  Open Atlassian API tokens
-                </Out>{' '}
-                and sign in with the account agents should use. They’ll see what it sees.
+                {t.integrationForms.jira.openTokens((words) => (
+                  <Out href={kind.fields.find((f) => f.key === 'api_token')?.help_url ?? 'https://id.atlassian.com/manage-profile/security/api-tokens'}>
+                    {words}
+                  </Out>
+                ))}
               </li>
-              <li>
-                Click <strong>Create API token</strong>, name it <em>Swarble</em>, choose how long it lasts, and click <strong>Create</strong>.
-              </li>
-              <li>
-                Click <strong>Copy</strong>, and paste the token here with the account’s email.
-              </li>
+              <li>{t.integrationForms.jira.createToken}</li>
+              <li>{t.integrationForms.jira.copyToken}</li>
             </ol>
             <div className="field-row">
               <label className="field">
-                <span>Account email</span>
+                <span>{t.integrationForms.jira.email}</span>
+                {/* i18n-ignore: an example address */}
                 <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" autoComplete="off" spellCheck={false} />
               </label>
               <label className="field">
-                <span>API token</span>
+                <span>{t.integrationForms.jira.token}</span>
                 <input
                   type="password"
                   className="mono"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder={tokenSaved ? 'Saved. Paste a new one to replace it' : 'Paste the token'}
+                  placeholder={tokenSaved ? t.integrationForms.shared.savedPasteNew : t.integrationForms.jira.pasteToken}
                   autoComplete="new-password"
                   spellCheck={false}
                 />
               </label>
             </div>
           </Step>
-          <Step title="Connect and pick projects" done={!!result?.ok}>
-            <ConnectButton busy={busy} ready={ready} result={result} notReady="Fill in the site, email and token first." />
-            <TestResultLine
-              result={result}
-              hint="Check that the site is right, that the email is the account the token belongs to, and that the whole token was pasted. Tokens can expire: make a new one if it’s old."
-            />
+          <Step title={t.integrationForms.jira.connectStep} done={!!result?.ok}>
+            <ConnectButton busy={busy} ready={ready} result={result} notReady={t.integrationForms.jira.notReady} />
+            <TestResultLine result={result} hint={t.integrationForms.jira.hint} />
             <Picker
-              intro="Pick the projects agents work on. Their Jira tools reach only these."
+              intro={t.integrationForms.jira.pick}
               items={listed}
               keyOf={(p) => p.key}
               text={(p) => `${p.key} ${p.name}`}
@@ -538,28 +527,27 @@ export function JiraConnect({ type: t, integration: i, onClose, onSaved }: Conne
                   <span className="picker-text">{p.name}</span>
                 </>
               )}
-              what="projects"
+              filterLabel={t.integrationForms.jira.filter}
             />
             <label className="field">
               <span>
-                Projects to work on <span className="muted optional">optional</span>
+                {t.integrationForms.jira.projects} <span className="muted optional">{t.common.optional}</span>
               </span>
+              {/* i18n-ignore: example project keys */}
               <input className="mono" value={projects} onChange={(e) => setProjects(e.target.value)} placeholder="PROJ, OPS" spellCheck={false} autoComplete="off" />
-              <span className="field-help">
-                {listed.length > 0 ? 'Picked above, or type keys.' : 'Project keys, or connect to pick them from a list.'} Empty means every project the
-                account sees.
-              </span>
+              <span className="field-help">{t.integrationForms.jira.projectsHelp(listed.length > 0)}</span>
             </label>
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!i} placeholder={label ? `${label.charAt(0).toUpperCase()}${label.slice(1)} Jira` : 'Acme Jira'} />
+        <NameField
+          name={name}
+          onChange={setName}
+          adding={!i}
+          placeholder={label ? t.integrationForms.jira.named(`${label.charAt(0).toUpperCase()}${label.slice(1)}`) : t.integrationForms.jira.example}
+        />
         <details className="details-note">
-          <summary>Why a token, not “Sign in with Atlassian”?</summary>
-          <p className="muted small">
-            Signing in with Atlassian needs an app registered in Atlassian’s developer console for each Swarble server, with its own secrets and
-            callback address. An API token works right away, belongs to one account you choose, and you can revoke it any time on the same
-            Atlassian page.
-          </p>
+          <summary>{t.integrationForms.jira.whyToken}</summary>
+          <p className="muted small">{t.integrationForms.jira.whyTokenAbout}</p>
         </details>
         <ConnectActions busy={busy} ready={ready && (!i || !!name.trim())} adding={!i} name="Jira" onClose={onClose} />
       </form>
@@ -587,7 +575,7 @@ const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
  * Connects a GitHub account in two steps: a fine-grained access token (with what to pick on GitHub's page), and a
  * connection test that lists the repositories it reaches to pick from.
  */
-export function GitHubConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function GitHubConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const [token, setToken] = useState('')
   const [account, setAccount] = useState(i?.values.account ?? '')
   const [repos, setRepos] = useState(i?.values.repos ?? '')
@@ -608,13 +596,13 @@ export function GitHubConnect({ type: t, integration: i, onClose, onSaved }: Con
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        const res = await api.testIntegration(i ? { id: i.id, values: values() } : { type: t.type, values: values() })
+        const res = await api.testIntegration(i ? { id: i.id, values: values() } : { type: kind.type, values: values() })
         setResult(res)
         if (res.ok && res.account) setAccount(res.account.login)
       })
       return
     }
-    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: t.type, name, values: values() })))
+    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: kind.type, name, values: values() })))
   }
 
   const togglePick = (repo: string, on: boolean) =>
@@ -623,56 +611,46 @@ export function GitHubConnect({ type: t, integration: i, onClose, onSaved }: Con
   const owner = picked[0]?.split('/')[0] || account
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect GitHub'} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.github.title} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">
-          Agents read and search repositories, issues and pull requests, open and change issues, open pull requests and comment, with an access
-          token that stays in Swarble. They can’t merge or close pull requests. To push code, give an agent a code repository too (Settings → Code
-          repositories).
-        </p>
+        <p className="muted small">{t.integrationForms.github.about}</p>
         <ol className="connect-flow">
-          <Step title="An access token" done={ready}>
+          <Step title={t.integrationForms.github.tokenStep} done={ready}>
             <ol className="how-to">
               <li>
-                <Out href={t.fields.find((f) => f.key === 'token')?.help_url ?? 'https://github.com/settings/personal-access-tokens/new'}>
-                  Open GitHub’s new token page
-                </Out>{' '}
-                signed in as the account agents should work as.
+                {t.integrationForms.github.openTokenPage((words) => (
+                  <Out href={kind.fields.find((f) => f.key === 'token')?.help_url ?? 'https://github.com/settings/personal-access-tokens/new'}>{words}</Out>
+                ))}
               </li>
-              <li>
-                Name it <em>Swarble</em> and pick when it expires. Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong>{' '}
-                and pick the ones agents may work on.
-              </li>
-              <li>
-                Under <strong>Permissions</strong>, set <strong>Contents</strong>, <strong>Issues</strong> and <strong>Pull requests</strong> to{' '}
-                <strong>Read and write</strong>.
-              </li>
-              <li>
-                Click <strong>Generate token</strong>, copy it, and paste it here.
-              </li>
+              <li>{t.integrationForms.github.nameToken}</li>
+              <li>{t.integrationForms.github.permissions}</li>
+              <li>{t.integrationForms.github.generate}</li>
             </ol>
             <label className="field">
-              <span>Access token</span>
+              <span>{t.integrationForms.github.token}</span>
               <input
                 type="password"
                 className="mono"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={tokenSaved ? 'Saved. Paste a new one to replace it' : 'github_pat_…'}
+                placeholder={tokenSaved ? t.integrationForms.shared.savedPasteNew : 'github_pat_…' /* i18n-ignore: how a token starts */}
                 autoComplete="new-password"
                 spellCheck={false}
                 data-autofocus={i ? undefined : true}
               />
             </label>
           </Step>
-          <Step title="Connect and pick repositories" done={!!result?.ok}>
-            <ConnectButton busy={busy} ready={ready} result={result} notReady="Paste the token first." before={account ? `Connected before as @${account}.` : undefined} />
-            <TestResultLine
+          <Step title={t.integrationForms.github.connectStep} done={!!result?.ok}>
+            <ConnectButton
+              busy={busy}
+              ready={ready}
               result={result}
-              hint="Check that the whole token was pasted and that it hasn’t expired or been revoked. Organizations may need to approve fine-grained tokens before they work."
+              notReady={t.integrationForms.github.notReady}
+              before={account ? t.integrationForms.github.connectedBefore(account) : undefined}
             />
+            <TestResultLine result={result} hint={t.integrationForms.github.hint} />
             <Picker
-              intro="Pick the repositories agents work on. Their GitHub tools reach only these."
+              intro={t.integrationForms.github.pick}
               items={listed}
               keyOf={(r) => r.full_name}
               text={(r) => `${r.full_name} ${r.description ?? ''}`}
@@ -681,31 +659,30 @@ export function GitHubConnect({ type: t, integration: i, onClose, onSaved }: Con
               render={(r) => (
                 <>
                   <code>{r.full_name}</code>
-                  <span className="muted small">{r.private ? 'private' : 'public'}</span>
+                  <span className="muted small">{r.private ? t.integrationForms.github.private : t.integrationForms.github.public}</span>
                 </>
               )}
-              what="repositories"
+              filterLabel={t.integrationForms.github.filter}
             />
             <label className="field">
               <span>
-                Repositories to work on <span className="muted optional">optional</span>
+                {t.integrationForms.github.repos} <span className="muted optional">{t.common.optional}</span>
               </span>
+              {/* i18n-ignore: example repositories */}
               <input className="mono" value={repos} onChange={(e) => setRepos(e.target.value)} placeholder="acme/web, acme/api" spellCheck={false} autoComplete="off" />
-              <span className="field-help">
-                {listed.length > 0 ? 'Picked above, or type owner/name.' : 'owner/name, or connect to pick them from a list.'} Empty means every
-                repository the token reaches.
-              </span>
+              <span className="field-help">{t.integrationForms.github.reposHelp(listed.length > 0)}</span>
             </label>
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!i} placeholder={owner ? `${owner.charAt(0).toUpperCase()}${owner.slice(1)} GitHub` : 'Acme GitHub'} />
+        <NameField
+          name={name}
+          onChange={setName}
+          adding={!i}
+          placeholder={owner ? t.integrationForms.github.named(`${owner.charAt(0).toUpperCase()}${owner.slice(1)}`) : t.integrationForms.github.example}
+        />
         <details className="details-note">
-          <summary>Why a token, not “Sign in with GitHub”?</summary>
-          <p className="muted small">
-            Signing in with GitHub needs an app registered on GitHub for each Swarble server, with its own secret and callback address. A
-            fine-grained token works right away, reaches only the repositories and permissions you picked, and you can revoke it any time on
-            GitHub’s token page.
-          </p>
+          <summary>{t.integrationForms.github.whyToken}</summary>
+          <p className="muted small">{t.integrationForms.github.whyTokenAbout}</p>
         </details>
         <ConnectActions busy={busy} ready={ready && (!i || !!name.trim())} adding={!i} name="GitHub" onClose={onClose} />
       </form>
@@ -731,7 +708,7 @@ const calendarNamesOf = (v: string) =>
  * Connects Google calendars in three steps: a Google Cloud service account's JSON key (with how to make one), sharing the
  * calendars with the service account, and a connection test that finds them.
  */
-export function GoogleCalendarConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function GoogleCalendarConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const sa = useServiceAccountKey(i)
   const [calendars, setCalendars] = useState(i?.values.calendars ?? '')
   const [name, setName] = useState(i?.name ?? '')
@@ -746,71 +723,62 @@ export function GoogleCalendarConnect({ type: t, integration: i, onClose, onSave
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: t.type, values: values() }))
+        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: kind.type, values: values() }))
       })
       return
     }
-    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: t.type, name, values: values() })))
+    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: kind.type, name, values: values() })))
   }
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect Google Calendar'} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.googleCalendar.title} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">
-          Agents find, add and change events on the Google calendars you share with a service account: a Google Cloud account of their own,
-          which sees only what you share with it. They can’t delete events or invite people.
-        </p>
+        <p className="muted small">{t.integrationForms.googleCalendar.about}</p>
         <ol className="connect-flow">
-          <Step title="A service account" done={ready}>
+          <Step title={t.integrationForms.serviceAccount.step} done={ready}>
             <ol className="how-to">
               <li>
-                <Out href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">Turn on the Google Calendar API</Out> in a Google
-                Cloud project of yours. Make one there if you have none; this costs nothing.
+                {t.integrationForms.googleCalendar.turnOnApi((words) => (
+                  <Out href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">{words}</Out>
+                ))}
               </li>
               <li>
-                <Out href={t.fields.find((f) => f.key === 'service_account_key')?.help_url ?? 'https://console.cloud.google.com/iam-admin/serviceaccounts'}>
-                  Open Service accounts
-                </Out>{' '}
-                in that project, click <strong>Create service account</strong>, name it <em>swarble</em>, and click <strong>Done</strong>. It needs no
-                roles.
+                {t.integrationForms.serviceAccount.open((words) => (
+                  <Out href={kind.fields.find((f) => f.key === 'service_account_key')?.help_url ?? 'https://console.cloud.google.com/iam-admin/serviceaccounts'}>
+                    {words}
+                  </Out>
+                ))}
               </li>
-              <li>
-                Open it, then <strong>Keys</strong> → <strong>Add key</strong> → <strong>Create new key</strong> → <strong>JSON</strong>. A key file
-                downloads: choose it here.
-              </li>
+              <li>{t.integrationForms.serviceAccount.makeKey}</li>
             </ol>
             <ServiceAccountKeyField sa={sa} onChosen={() => setResult(null)} />
           </Step>
-          <Step title="Share your calendars with it" done={picked.length > 0}>
+          <Step title={t.integrationForms.googleCalendar.shareStep} done={picked.length > 0}>
             <ol className="how-to">
               <li>
-                In{' '}
-                <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">
-                  Google Calendar ↗
-                </a>
-                , open the calendar’s <strong>Settings and sharing</strong>.
+                {t.integrationForms.googleCalendar.openSettings((words) => (
+                  <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">
+                    {words}
+                  </a>
+                ))}
               </li>
-              <li>
-                Under <strong>Share with specific people or groups</strong>, add {account ? <code>{account}</code> : 'the service account’s email'} with{' '}
-                <strong>Make changes to events</strong>, and click <strong>Send</strong>.
-              </li>
-              <li>
-                Copy its <strong>Calendar ID</strong>, under <strong>Integrate calendar</strong>. Your main calendar’s is your Gmail address.
-              </li>
+              <li>{t.integrationForms.googleCalendar.shareWith(account && <code>{account}</code>)}</li>
+              <li>{t.integrationForms.googleCalendar.copyId}</li>
             </ol>
-            {account && <CopyField value={account} label="The service account's email" />}
+            {account && <CopyField value={account} label={t.integrationForms.serviceAccount.email} />}
             <label className="field">
-              <span>Calendars</span>
+              <span>{t.integrationForms.googleCalendar.calendars}</span>
+              {/* i18n-ignore: an example calendar ID */}
               <input className="mono" value={calendars} onChange={(e) => setCalendars(e.target.value)} placeholder="you@gmail.com" spellCheck={false} autoComplete="off" />
-              <span className="field-help">Calendar IDs, separated by commas. Agents reach only these, and add events to the first unless they name another.</span>
+              <span className="field-help">{t.integrationForms.googleCalendar.calendarsHelp}</span>
             </label>
           </Step>
-          <Step title="Connect" done={!!result?.ok}>
-            <ConnectButton busy={busy} ready={ready && picked.length > 0} result={result} notReady="Choose the key and enter a calendar first." />
-            <TestResultLine result={result} hint="Check that each calendar is shared with the service account, and that the Google Calendar API is on in its project." />
+          <Step title={t.integrationForms.googleCalendar.connectStep} done={!!result?.ok}>
+            <ConnectButton busy={busy} ready={ready && picked.length > 0} result={result} notReady={t.integrationForms.googleCalendar.notReady} />
+            <TestResultLine result={result} hint={t.integrationForms.googleCalendar.hint} />
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!i} placeholder="Google Calendar" />
+        <NameField name={name} onChange={setName} adding={!i} placeholder={t.integrationForms.googleCalendar.namePlaceholder} />
         <ConnectActions busy={busy} ready={ready && picked.length > 0 && (!i || !!name.trim())} adding={!i} name="Google Calendar" onClose={onClose} />
       </form>
     </Dialog>
@@ -845,7 +813,7 @@ function ServiceAccountKeyField({ sa, onChosen }: { sa: ReturnType<typeof useSer
     <>
       <div className="connect-row">
         <button type="button" className={sa.ready ? 'ghost' : 'primary'} onClick={() => pick.current?.click()}>
-          {sa.ready ? 'Choose another' : 'Choose the key file'}
+          {sa.ready ? t.integrationForms.serviceAccount.chooseAnother : t.integrationForms.serviceAccount.chooseFile}
         </button>
         <input
           ref={pick}
@@ -860,24 +828,26 @@ function ServiceAccountKeyField({ sa, onChosen }: { sa: ReturnType<typeof useSer
         />
         {sa.account && (
           <span className="muted small">
-            {sa.pasted ? 'The key of' : 'Saved: the key of'} <code>{sa.account}</code>
+            {sa.pasted
+              ? t.integrationForms.shared.keyOf(<code>{sa.account}</code>)
+              : t.integrationForms.serviceAccount.savedKeyOf(<code>{sa.account}</code>)}
           </span>
         )}
       </div>
       <label className="field">
         <span>
-          Or paste it <span className="muted optional">the whole file</span>
+          {t.integrationForms.serviceAccount.pasteIt} <span className="muted optional">{t.integrationForms.serviceAccount.wholeFile}</span>
         </span>
         <input
           type="password"
           className="mono"
           value={sa.key}
           onChange={(e) => sa.setKey(e.target.value)}
-          placeholder={sa.saved ? 'Saved. Paste a new one to replace it' : '{ "type": "service_account", … }'}
+          placeholder={sa.saved ? t.integrationForms.shared.savedPasteNew : '{ "type": "service_account", … }' /* i18n-ignore: how a key starts */}
           autoComplete="new-password"
           spellCheck={false}
         />
-        {sa.wrong && <span className="form-error">This isn’t a service account’s JSON key. Choose the file, or paste all of it.</span>}
+        {sa.wrong && <span className="form-error">{t.integrationForms.serviceAccount.notAKey}</span>}
       </label>
     </>
   )
@@ -903,7 +873,7 @@ const propertyIdsOf = (v: string) =>
  * Connects Google Analytics in three steps: a Google Cloud service account's JSON key (with how to make one), adding it to
  * the properties as a Viewer, and a connection test that lists the properties it sees to pick from.
  */
-export function GoogleAnalyticsConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function GoogleAnalyticsConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const sa = useServiceAccountKey(i)
   const [properties, setProperties] = useState(i?.values.properties ?? '')
   const [name, setName] = useState(i?.name ?? '')
@@ -917,71 +887,58 @@ export function GoogleAnalyticsConnect({ type: t, integration: i, onClose, onSav
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: t.type, values: values() }))
+        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: kind.type, values: values() }))
       })
       return
     }
-    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: t.type, name, values: values() })))
+    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: kind.type, name, values: values() })))
   }
 
   const togglePick = (id: string, on: boolean) => setProperties((on ? [...picked.filter((p) => p !== id), id] : picked.filter((p) => p !== id)).join(', '))
   const listed = result?.ok && result.field === 'properties' ? (result.choices ?? []) : []
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect Google Analytics'} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.googleAnalytics.title} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">
-          Agents read your Google Analytics 4 properties through a service account: a Google Cloud account of their own, which sees only the
-          properties you add it to. They run reports and look up settings; they can’t change anything in Google Analytics.
-        </p>
+        <p className="muted small">{t.integrationForms.googleAnalytics.about}</p>
         <ol className="connect-flow">
-          <Step title="A service account" done={sa.ready}>
+          <Step title={t.integrationForms.serviceAccount.step} done={sa.ready}>
             <ol className="how-to">
               <li>
-                In a Google Cloud project of yours, turn on the{' '}
-                <Out href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com">Google Analytics Data API</Out> and the{' '}
-                <Out href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com">Google Analytics Admin API</Out>. Make a
-                project there if you have none; this costs nothing.
+                {t.integrationForms.googleAnalytics.turnOnApis(
+                  (words) => <Out href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com">{words}</Out>,
+                  (words) => <Out href="https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com">{words}</Out>,
+                )}
               </li>
               <li>
-                <Out href={t.fields.find((f) => f.key === 'service_account_key')?.help_url ?? 'https://console.cloud.google.com/iam-admin/serviceaccounts'}>
-                  Open Service accounts
-                </Out>{' '}
-                in that project, click <strong>Create service account</strong>, name it <em>swarble</em>, and click <strong>Done</strong>. It needs no
-                roles.
+                {t.integrationForms.serviceAccount.open((words) => (
+                  <Out href={kind.fields.find((f) => f.key === 'service_account_key')?.help_url ?? 'https://console.cloud.google.com/iam-admin/serviceaccounts'}>
+                    {words}
+                  </Out>
+                ))}
               </li>
-              <li>
-                Open it, then <strong>Keys</strong> → <strong>Add key</strong> → <strong>Create new key</strong> → <strong>JSON</strong>. A key file
-                downloads: choose it here.
-              </li>
+              <li>{t.integrationForms.serviceAccount.makeKey}</li>
             </ol>
             <ServiceAccountKeyField sa={sa} onChosen={() => setResult(null)} />
           </Step>
-          <Step title="Add it to your properties" done={listed.length > 0}>
+          <Step title={t.integrationForms.googleAnalytics.addStep} done={listed.length > 0}>
             <ol className="how-to">
               <li>
-                In{' '}
-                <a href="https://analytics.google.com/analytics/web/" target="_blank" rel="noreferrer">
-                  Google Analytics ↗
-                </a>
-                , open the property, then <strong>Admin</strong> → <strong>Property access management</strong>.
+                {t.integrationForms.googleAnalytics.openAccess((words) => (
+                  <a href="https://analytics.google.com/analytics/web/" target="_blank" rel="noreferrer">
+                    {words}
+                  </a>
+                ))}
               </li>
-              <li>
-                Click <strong>+</strong> → <strong>Add users</strong>, enter {sa.account ? <code>{sa.account}</code> : 'the service account’s email'}, pick the
-                role <strong>Viewer</strong>, and click <strong>Add</strong>. Do so for each property agents should read, or once under{' '}
-                <strong>Account access management</strong> for all of the account’s.
-              </li>
+              <li>{t.integrationForms.googleAnalytics.addUser(sa.account && <code>{sa.account}</code>)}</li>
             </ol>
-            {sa.account && <CopyField value={sa.account} label="The service account's email" />}
+            {sa.account && <CopyField value={sa.account} label={t.integrationForms.serviceAccount.email} />}
           </Step>
-          <Step title="Connect and pick properties" done={!!result?.ok}>
-            <ConnectButton busy={busy} ready={sa.ready} result={result} notReady="Choose the key file first." />
-            <TestResultLine
-              result={result}
-              hint="Check that both APIs are on in the service account’s project, and that it was added to the property as a Viewer. Access can take a few minutes to reach it."
-            />
+          <Step title={t.integrationForms.googleAnalytics.connectStep} done={!!result?.ok}>
+            <ConnectButton busy={busy} ready={sa.ready} result={result} notReady={t.integrationForms.googleAnalytics.notReady} />
+            <TestResultLine result={result} hint={t.integrationForms.googleAnalytics.hint} />
             <Picker
-              intro="Pick the properties agents work on. Their Google Analytics tools reach only these; none picked is every one."
+              intro={t.integrationForms.googleAnalytics.pick}
               items={listed}
               keyOf={(c) => c.id}
               text={(c) => `${c.name} ${c.id} ${c.detail ?? ''}`}
@@ -996,11 +953,11 @@ export function GoogleAnalyticsConnect({ type: t, integration: i, onClose, onSav
                   </span>
                 </>
               )}
-              what="properties"
+              filterLabel={t.integrationForms.googleAnalytics.filter}
             />
             <label className="field">
               <span>
-                Properties to work on <span className="muted optional">optional</span>
+                {t.integrationForms.googleAnalytics.properties} <span className="muted optional">{t.common.optional}</span>
               </span>
               <input
                 className="mono"
@@ -1010,14 +967,11 @@ export function GoogleAnalyticsConnect({ type: t, integration: i, onClose, onSav
                 spellCheck={false}
                 autoComplete="off"
               />
-              <span className="field-help">
-                {listed.length > 0 ? 'Picked above, or type IDs.' : 'Property IDs, under Admin → Property details, or links to their reports; or connect to pick them from a list.'}{' '}
-                Empty means every property the service account sees.
-              </span>
+              <span className="field-help">{t.integrationForms.googleAnalytics.propertiesHelp(listed.length > 0)}</span>
             </label>
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!i} placeholder="Google Analytics" />
+        <NameField name={name} onChange={setName} adding={!i} placeholder={t.integrationForms.googleAnalytics.namePlaceholder} />
         <ConnectActions busy={busy} ready={sa.ready && (!i || !!name.trim())} adding={!i} name="Google Analytics" onClose={onClose} />
       </form>
     </Dialog>
@@ -1028,7 +982,7 @@ export function GoogleAnalyticsConnect({ type: t, integration: i, onClose, onSav
  * Connects an Apple Account's iCloud calendars, or a CalDAV server's, in two steps: the account with an app-specific
  * password (with how to make one for iCloud), and a connection test that lists its calendars to pick the ones agents work on.
  */
-export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function CalDAVConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const [other, setOther] = useState(!!i?.values.server)
   const [server, setServer] = useState(i?.values.server ?? '')
   const [username, setUsername] = useState(i?.values.username ?? '')
@@ -1051,11 +1005,11 @@ export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: Con
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: t.type, values: values() }))
+        setResult(await api.testIntegration(i ? { id: i.id, values: values() } : { type: kind.type, values: values() }))
       })
       return
     }
-    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: t.type, name, values: values() })))
+    void act(async () => onSaved(i ? await api.updateIntegration(i.id, { name, values: values() }) : await api.addIntegration({ type: kind.type, name, values: values() })))
   }
 
   const isPicked = (n: string) => picked.some((p) => p.toLowerCase() === n.toLowerCase())
@@ -1065,38 +1019,34 @@ export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: Con
   const host = server.trim().replace(/^https?:\/\//i, '').split('/')[0]
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect Apple Calendar'} onClose={onClose} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.caldav.title} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">
-          Agents find, add and change events on your iCloud calendars, the ones Apple Calendar shows, with an app-specific password. They can’t
-          delete events or invite people.
-        </p>
+        <p className="muted small">{t.integrationForms.caldav.about}</p>
         <ol className="connect-flow">
-          <Step title={other ? 'The account' : 'An app-specific password'} done={ready}>
+          <Step title={other ? t.integrationForms.caldav.accountStep : t.integrationForms.caldav.passwordStep} done={ready}>
             {other ? (
               <label className="field">
-                <span>Server</span>
+                <span>{t.integrationForms.caldav.server}</span>
+                {/* i18n-ignore: an example address */}
                 <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="dav.example.com" spellCheck={false} autoComplete="off" />
-                <span className="field-help">The CalDAV address the service’s help gives, like dav.fastmail.com.</span>
+                <span className="field-help">{t.integrationForms.caldav.serverHelp}</span>
               </label>
             ) : (
               <ol className="how-to">
                 <li>
-                  <Out href={t.fields.find((f) => f.key === 'password')?.help_url ?? 'https://account.apple.com/account/manage/section/security'}>
-                    Open your Apple Account
-                  </Out>{' '}
-                  and sign in.
+                  {t.integrationForms.caldav.openAccount((words) => (
+                    <Out href={kind.fields.find((f) => f.key === 'password')?.help_url ?? 'https://account.apple.com/account/manage/section/security'}>
+                      {words}
+                    </Out>
+                  ))}
                 </li>
-                <li>
-                  Under <strong>Sign-In and Security</strong>, open <strong>App-Specific Passwords</strong>, click <strong>+</strong>, name it{' '}
-                  <em>Swarble</em>, and click <strong>Create</strong>.
-                </li>
-                <li>Copy the password and paste it here, with your Apple Account’s email. Your Apple Account’s own password doesn’t work here.</li>
+                <li>{t.integrationForms.caldav.makePassword}</li>
+                <li>{t.integrationForms.caldav.copyPassword}</li>
               </ol>
             )}
             <div className="field-row">
               <label className="field">
-                <span>{other ? 'User name' : 'Apple Account email'}</span>
+                <span>{other ? t.integrationForms.caldav.userName : t.integrationForms.caldav.appleEmail}</span>
                 <input
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -1107,13 +1057,13 @@ export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: Con
                 />
               </label>
               <label className="field">
-                <span>{other ? 'Password' : 'App-specific password'}</span>
+                <span>{other ? t.integrationForms.caldav.password : t.integrationForms.caldav.appPassword}</span>
                 <input
                   type="password"
                   className="mono"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={passwordSaved ? 'Saved. Paste a new one to replace it' : other ? 'An app password, if the service has them' : 'abcd-efgh-ijkl-mnop'}
+                  placeholder={passwordSaved ? t.integrationForms.shared.savedPasteNew : other ? t.integrationForms.caldav.otherPassword : 'abcd-efgh-ijkl-mnop'}
                   autoComplete="new-password"
                   spellCheck={false}
                 />
@@ -1121,20 +1071,20 @@ export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: Con
             </div>
             <span className="field-help">
               <button type="button" className="link-btn" onClick={() => setOther(!other)}>
-                {other ? 'Use iCloud' : 'Another CalDAV server, such as Fastmail or Nextcloud'}
+                {other ? t.integrationForms.caldav.useICloud : t.integrationForms.caldav.otherServer}
               </button>
             </span>
           </Step>
-          <Step title="Connect and pick calendars" done={!!result?.ok}>
+          <Step title={t.integrationForms.caldav.connectStep} done={!!result?.ok}>
             <ConnectButton
               busy={busy}
               ready={ready}
               result={result}
-              notReady={other ? 'Enter the server, user name and password first.' : 'Enter the email and password first.'}
+              notReady={other ? t.integrationForms.caldav.notReadyOther : t.integrationForms.caldav.notReady}
             />
-            <TestResultLine result={result} hint={other ? undefined : 'Check the email, and that the password is an app-specific one that hasn’t been revoked.'} />
+            <TestResultLine result={result} hint={other ? undefined : t.integrationForms.caldav.hint} />
             <Picker
-              intro="Pick the calendars agents work on. They reach only these, and add events to the first unless they name another."
+              intro={t.integrationForms.caldav.pick}
               items={listed}
               keyOf={(c) => c.id}
               text={(c) => c.name}
@@ -1144,24 +1094,34 @@ export function CalDAVConnect({ type: t, integration: i, onClose, onSaved }: Con
                 <>
                   <span className="picker-text">{c.name}</span>
                   {c.time_zone && <span className="muted small">{c.time_zone}</span>}
-                  {c.read_only && <span className="chip">read only</span>}
+                  {c.read_only && <span className="chip">{t.integrationForms.caldav.readOnly}</span>}
                 </>
               )}
-              what="calendars"
+              filterLabel={t.integrationForms.caldav.filter}
             />
             <label className="field">
               <span>
-                Calendars to work on <span className="muted optional">optional</span>
+                {t.integrationForms.caldav.calendars} <span className="muted optional">{t.common.optional}</span>
               </span>
-              <input value={calendars} onChange={(e) => setCalendars(e.target.value)} placeholder="Home, Work" spellCheck={false} autoComplete="off" />
-              <span className="field-help">
-                {listed.length > 0 ? 'Picked above, or type calendar names.' : 'Calendar names, or connect to pick them from a list.'} Empty means every
-                calendar of the account.
-              </span>
+              <input
+                value={calendars}
+                onChange={(e) => setCalendars(e.target.value)}
+                placeholder={t.integrationForms.caldav.calendarsExample}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <span className="field-help">{t.integrationForms.caldav.calendarsHelp(listed.length > 0)}</span>
             </label>
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!i} placeholder={other ? (host ? `Named after ${host}` : 'Work calendar') : 'iCloud Calendar'} />
+        <NameField
+          name={name}
+          onChange={setName}
+          adding={!i}
+          placeholder={
+            other ? (host ? t.integrationForms.caldav.namedAfter(host) : t.integrationForms.caldav.workCalendar) : t.integrationForms.caldav.iCloudCalendar
+          }
+        />
         <ConnectActions busy={busy} ready={ready && (!i || !!name.trim())} adding={!i} name="Apple Calendar" onClose={onClose} />
       </form>
     </Dialog>
@@ -1188,26 +1148,20 @@ export function SlackConnect(props: ConnectProps & { manifest: string }) {
   }
   const intro = i ? (
     <p className="small">
-      To give it more channels, invite the app to them in Slack (<code>/invite</code> and its name), then connect again and pick them. Paste a new
-      bot token only if the app was installed again.
+      {t.integrationForms.slack.moreChannels(<code>/invite</code>) /* i18n-ignore: a Slack command */}
     </p>
   ) : (
     <ol className="how-to">
       <li>
-        <a className="ghost small-btn" href={slackNewAppURL(manifest)} target="_blank" rel="noreferrer">
-          <SlackMark /> Create Swarble’s app on Slack ↗
-        </a>{' '}
-        Pick your workspace, look over what it may do, and click <strong>Create</strong>. You need to be allowed to add apps to the workspace.
+        {t.integrationForms.slack.createApp((words) => (
+          <a className="ghost small-btn" href={slackNewAppURL(manifest)} target="_blank" rel="noreferrer">
+            <SlackMark /> {words}
+          </a>
+        ))}
       </li>
-      <li>
-        On the app’s page, under <strong>Install App</strong>, click <strong>Install to</strong> your workspace, then <strong>Allow</strong>.
-      </li>
-      <li>
-        Copy the <strong>Bot User OAuth Token</strong> it shows (it starts with <code>xoxb-</code>) and paste it below.
-      </li>
-      <li>
-        In Slack, invite the app to the channels agents work in: <code>/invite @Swarble</code>. Then connect, and pick them.
-      </li>
+      <li>{t.integrationForms.slack.install}</li>
+      <li>{t.integrationForms.slack.copyToken(<code>xoxb-</code>) /* i18n-ignore: how a token starts */}</li>
+      <li>{t.integrationForms.slack.invite(<code>/invite @Swarble</code>) /* i18n-ignore: a Slack command */}</li>
     </ol>
   )
   return (
@@ -1218,18 +1172,17 @@ export function SlackConnect(props: ConnectProps & { manifest: string }) {
         <>
           {intro}
           <details className="details-note">
-            <summary>The app’s manifest</summary>
+            <summary>{t.integrationForms.slack.manifest}</summary>
             <p className="muted small">
-              If the link doesn’t fill it in: on{' '}
-              <a href="https://api.slack.com/apps" target="_blank" rel="noreferrer">
-                Slack’s apps page ↗
-              </a>
-              , click <strong>Create New App</strong> → <strong>From a manifest</strong>, pick your workspace, and paste this. The app needs no
-              address of Swarble’s: agents call Slack, and Slack never calls Swarble.
+              {t.integrationForms.slack.manifestAbout((words) => (
+                <a href="https://api.slack.com/apps" target="_blank" rel="noreferrer">
+                  {words}
+                </a>
+              ))}
             </p>
             <pre className="manifest">{manifest}</pre>
             <button type="button" className="ghost small-btn" onClick={() => void copy()}>
-              {copied ? 'Copied' : 'Copy the manifest'}
+              {copied ? t.integrationForms.slack.copied : t.integrationForms.slack.copyManifest}
             </button>
           </details>
         </>
@@ -1243,7 +1196,7 @@ export function SlackConnect(props: ConnectProps & { manifest: string }) {
  * links that link each to the integration. It lists the chats linked, which can be unlinked; while a link waits to be
  * used, it looks for the chat it links every few seconds.
  */
-export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: ConnectProps) {
+export function TelegramConnect({ type: kind, integration: i, onClose, onSaved }: ConnectProps) {
   const [current, setCurrent] = useState(i)
   const [name, setName] = useState(i?.name ?? '')
   const [token, setToken] = useState('')
@@ -1281,7 +1234,7 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
         const linked = now.find((c) => !known.current.includes(c.id))
         if (linked) {
           setLink(null)
-          setNotice(`${linked.name || linked.id} is linked: agents can send there now.`)
+          setNotice(t.integrationForms.telegram.linked(linked.name || linked.id))
         }
       } catch {
         // Tried again in a moment.
@@ -1298,7 +1251,7 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
     if (submitter(e) === 'connect') {
       void act(async () => {
         setResult(null)
-        const res = await api.testIntegration(current ? { id: current.id, values: values() } : { type: t.type, values: values() })
+        const res = await api.testIntegration(current ? { id: current.id, values: values() } : { type: kind.type, values: values() })
         setResult(res)
         if (res.ok && res.fill?.bot) setBot(res.fill.bot)
       })
@@ -1313,7 +1266,7 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
         return
       }
       // A new one stays open, to add its bot to chats.
-      const saved = await api.addIntegration({ type: t.type, name, values: values() })
+      const saved = await api.addIntegration({ type: kind.type, name, values: values() })
       setCurrent(saved)
       setName(saved.name)
       setToken('')
@@ -1328,7 +1281,7 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
       setLink(await api.telegramLink(id))
     })
   const unlink = (c: TelegramChat) => {
-    if (!id || !confirm(`Unlink ${c.name || c.id}? Agents won’t send there any more, and the bot leaves it.`)) return
+    if (!id || !confirm(t.integrationForms.telegram.unlinkConfirm(c.name || c.id))) return
     void act(async () => {
       await api.unlinkTelegramChat(id, c.id)
       await load(id)
@@ -1338,52 +1291,53 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
   const close = () => (current && !i ? onSaved(current) : onClose())
 
   return (
-    <Dialog title={i ? `Change ${i.name}` : 'Connect Telegram'} onClose={close} wide>
+    <Dialog title={i ? t.integrationForms.shared.change(i.name) : t.integrationForms.telegram.title} onClose={close} wide>
       <form className="form" onSubmit={submit}>
-        <p className="muted small">{t.description}</p>
+        <p className="muted small">{kind.description}</p>
         <ol className="connect-flow">
-          <Step title="A bot of Swarble’s own" done={tokenSaved}>
+          <Step title={t.integrationForms.telegram.botStep} done={tokenSaved}>
             {!tokenSaved && (
               <ol className="how-to">
                 <li>
-                  In Telegram, open <Out href="https://t.me/BotFather">@BotFather</Out> and send <code>/newbot</code>. Name the bot as people should
-                  see it, like <em>Acme office</em>, and give it a username that ends in <em>bot</em>.
+                  {t.integrationForms.telegram.newBot(
+                    (words) => <Out href="https://t.me/BotFather">{words}</Out>,
+                    <code>/newbot</code>, // i18n-ignore: a command of @BotFather's
+                  )}
                 </li>
-                <li>Copy the token it gives you, and paste it here.</li>
+                <li>{t.integrationForms.telegram.copyToken}</li>
                 <li>
-                  For agents to read every message of a group, not only replies to the bot: send <code>/setprivacy</code> to @BotFather, pick the
-                  bot, and choose <strong>Disable</strong>. Or make the bot an admin of the group.
+                  {t.integrationForms.telegram.privacy(<code>/setprivacy</code>) /* i18n-ignore: a command of @BotFather's */}
                 </li>
               </ol>
             )}
             <label className="field">
-              <span>Bot token</span>
+              <span>{t.integrationForms.telegram.token}</span>
               <input
                 type="password"
                 className="mono"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={tokenSaved ? `Saved${bot ? ` (${bot})` : ''}. Paste a new one to replace it` : '123456789:AAH…'}
+                placeholder={tokenSaved ? t.integrationForms.telegram.tokenSaved(bot) : '123456789:AAH…' /* i18n-ignore: how a token looks */}
                 autoComplete="new-password"
                 spellCheck={false}
                 data-autofocus={current ? undefined : true}
               />
-              <span className="field-help">Telegram lets one program at a time hear a bot: give Swarble a bot of its own.</span>
+              <span className="field-help">{t.integrationForms.telegram.tokenHelp}</span>
             </label>
-            <ConnectButton busy={busy} ready={ready} result={result} notReady="Paste the bot’s token first." />
+            <ConnectButton busy={busy} ready={ready} result={result} notReady={t.integrationForms.telegram.notReady} />
             <TestResultLine result={result} />
           </Step>
-          <Step title="Add it to your groups" done={!!chats?.length}>
+          <Step title={t.integrationForms.telegram.groupsStep} done={!!chats?.length}>
             {!current || !tokenSaved ? (
-              <p className="muted small">Save the integration first: then add the bot to the groups agents send to, with a link from here.</p>
+              <p className="muted small">{t.integrationForms.telegram.saveFirst}</p>
             ) : (
               <>
                 {chatsError ? (
-                  <p className="banner err">Swarble can’t reach the bot to list its chats: {chatsError}</p>
+                  <p className="banner err">{t.integrationForms.telegram.cantReach(chatsError)}</p>
                 ) : chats === null ? (
-                  <p className="muted small">Loading the chats…</p>
+                  <p className="muted small">{t.integrationForms.telegram.loading}</p>
                 ) : chats.length === 0 ? (
-                  <p className="muted small">No chat is linked yet. Agents send only to the chats linked here.</p>
+                  <p className="muted small">{t.integrationForms.telegram.noChats}</p>
                 ) : (
                   <div className="rows">
                     {chats.map((c) => (
@@ -1391,12 +1345,17 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
                         <div className="row-text">
                           <strong className="clamp-1">{c.name || c.id}</strong>
                           <p>
-                            {c.type === 'private' ? 'Private chat' : c.type === 'channel' ? 'Channel' : 'Group'} · {c.id}
+                            {c.type === 'private'
+                              ? t.integrationForms.telegram.privateChat
+                              : c.type === 'channel'
+                                ? t.integrationForms.telegram.channel
+                                : t.integrationForms.telegram.group}{' '}
+                            · {c.id}
                           </p>
                         </div>
                         <div className="row-actions">
                           <button type="button" className="ghost small-btn" onClick={() => unlink(c)} disabled={busy}>
-                            Unlink
+                            {t.integrationForms.telegram.unlink}
                           </button>
                         </div>
                       </div>
@@ -1407,37 +1366,39 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
                   <div className="chat-setup">
                     <ol className="how-to">
                       <li>
-                        <a className="primary small-btn" href={link.group_link} target="_blank" rel="noreferrer">
-                          <TelegramMark /> Open Telegram
-                        </a>{' '}
-                        and pick the group: Telegram adds <strong>{link.bot}</strong> to it, and Swarble links it.
+                        {t.integrationForms.telegram.openTelegram(
+                          (words) => (
+                            <a className="primary small-btn" href={link.group_link} target="_blank" rel="noreferrer">
+                              <TelegramMark /> {words}
+                            </a>
+                          ),
+                          <strong>{link.bot}</strong>,
+                        )}
                       </li>
-                      <li>It shows here once it is linked. If it doesn’t, add {link.bot} to the group yourself and send this there:</li>
+                      <li>{t.integrationForms.telegram.addYourself(link.bot)}</li>
                     </ol>
-                    <CopyField value={link.command} label="The command that links a group" />
-                    {!link.reads_groups && (
-                      <p className="muted small">The bot gets only commands, replies to it and mentions of it in groups, until its privacy mode is off.</p>
-                    )}
+                    <CopyField value={link.command} label={t.integrationForms.telegram.command} />
+                    {!link.reads_groups && <p className="muted small">{t.integrationForms.telegram.privacyOn}</p>}
                     <p className="small muted">
                       <span className="typing" aria-hidden="true">
                         <i />
                         <i />
                         <i />
                       </span>{' '}
-                      Waiting for the bot to be added. The link works once, for an hour. For a private chat with the bot instead,{' '}
-                      <a href={link.chat_link} target="_blank" rel="noreferrer">
-                        open this one
-                      </a>
-                      .{' '}
+                      {t.integrationForms.telegram.waiting((words) => (
+                        <a href={link.chat_link} target="_blank" rel="noreferrer">
+                          {words}
+                        </a>
+                      ))}{' '}
                       <button type="button" className="link-btn" onClick={() => setLink(null)}>
-                        Cancel
+                        {t.common.cancel}
                       </button>
                     </p>
                   </div>
                 ) : (
                   <div className="connect-row">
                     <button type="button" className={chats?.length ? 'ghost' : 'primary'} onClick={() => void newLink()} disabled={busy}>
-                      <TelegramMark /> {chats?.length ? 'Add it to another group' : `Add ${bot || 'the bot'} to a group`}
+                      <TelegramMark /> {chats?.length ? t.integrationForms.telegram.addAnother : t.integrationForms.telegram.addBot(bot)}
                     </button>
                   </div>
                 )}
@@ -1446,13 +1407,13 @@ export function TelegramConnect({ type: t, integration: i, onClose, onSaved }: C
             )}
           </Step>
         </ol>
-        <NameField name={name} onChange={setName} adding={!current} placeholder="Telegram" />
+        <NameField name={name} onChange={setName} adding={!current} placeholder={t.integrationForms.telegram.namePlaceholder} />
         <div className="form-actions">
           <button type="button" className="ghost" onClick={close} disabled={busy}>
-            {current ? 'Close' : 'Cancel'}
+            {current ? t.common.close : t.common.cancel}
           </button>
           <button className="primary" disabled={busy || !ready || (!!current && !name.trim())}>
-            {current ? 'Save' : 'Add Telegram'}
+            {current ? t.common.save : t.integrationForms.telegram.add}
           </button>
         </div>
       </form>

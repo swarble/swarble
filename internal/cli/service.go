@@ -205,7 +205,7 @@ func install(b Build, c Config, askSetup, open bool) error {
 		fmt.Print("\nSwarble isn't set up yet. Set it up here, in the terminal? [Y/n] ")
 		if answer := strings.ToLower(newPrompter().line()); answer == "" || answer == "y" || answer == "yes" {
 			fmt.Println()
-			if err := setup(b, c, "", "", ""); err != nil {
+			if err := setup(b, c, "", "", "", ""); err != nil {
 				return err
 			}
 		} else {

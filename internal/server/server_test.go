@@ -46,7 +46,7 @@ func newOffice(t *testing.T, ui fs.FS) *office {
 // newEmptyOffice returns an office that nobody has set up yet.
 func newEmptyOffice(t *testing.T, ui fs.FS) *office {
 	t.Helper()
-	st, err := store.Open(t.TempDir(), "", os.DirFS("../../templates"))
+	st, err := store.Open(t.TempDir(), "", os.DirFS("../store/testdata/templates"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,18 +98,23 @@ func cookie(w *httptest.ResponseRecorder) string {
 func TestSetupAndSignIn(t *testing.T) {
 	o := newEmptyOffice(t, testUI)
 	var state struct {
-		SetupNeeded bool         `json:"setup_needed"`
-		Company     string       `json:"company"`
-		User        *models.User `json:"user"`
+		SetupNeeded bool              `json:"setup_needed"`
+		Company     string            `json:"company"`
+		Language    string            `json:"language"`
+		Languages   []models.Language `json:"languages"`
+		User        *models.User      `json:"user"`
 	}
 	o.do("", "GET", "/api/state", "", &state)
-	if !state.SetupNeeded || state.User != nil {
+	if !state.SetupNeeded || state.User != nil || state.Language != "en" || len(state.Languages) == 0 || state.Languages[0].Native != "English" {
 		t.Fatalf("state of a new Swarble: %+v", state)
 	}
 
-	admin := `{"company":"Acme","name":"Alex Morgan","email":"alex@example.com","password":"` + password + `"}`
+	admin := `{"company":"Acme","language":"en","name":"Alex Morgan","email":"alex@example.com","password":"` + password + `"}`
 	if w := o.do("", "POST", "/api/setup", `{"company":"Acme","name":"Alex","email":"alex@example.com","password":"short"}`, nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("setup with a short password: status %d", w.Code)
+	}
+	if w := o.do("", "POST", "/api/setup", `{"company":"Acme","language":"xx","name":"Alex","email":"alex@example.com","password":"`+password+`"}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("setup in a language Swarble doesn't have: status %d", w.Code)
 	}
 	var setup struct {
 		User models.User `json:"user"`
@@ -123,7 +128,7 @@ func TestSetupAndSignIn(t *testing.T) {
 		t.Fatalf("session cookie %+v", c)
 	}
 	o.do(token, "GET", "/api/state", "", &state)
-	if state.SetupNeeded || state.Company != "Acme" || state.User == nil || state.User.Role != models.RoleOwner {
+	if state.SetupNeeded || state.Company != "Acme" || state.Language != "en" || state.User == nil || state.User.Role != models.RoleOwner {
 		t.Fatalf("state after setup: %+v", state)
 	}
 	if w := o.do("", "POST", "/api/setup", admin, nil); w.Code != http.StatusConflict {
@@ -213,6 +218,25 @@ func TestSettings(t *testing.T) {
 	}
 	if company, _ := o.st.Company(context.Background()); company != "Beta" {
 		t.Fatalf("company %q", company)
+	}
+	// The language, alone, or with the name; one Swarble has.
+	var company struct {
+		Company  string `json:"company"`
+		Language string `json:"language"`
+	}
+	if w := o.do(o.admin, "PUT", "/api/company", `{"language":"en"}`, &company); w.Code != http.StatusOK || company.Company != "Beta" || company.Language != "en" {
+		t.Fatalf("the company's language: status %d: %s", w.Code, w.Body)
+	}
+	for _, body := range []string{`{"language":"xx"}`, `{"language":""}`, `{"name":"Gamma","language":"xx"}`, `{}`} {
+		if w := o.do(o.admin, "PUT", "/api/company", body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("PUT /api/company %s: status %d", body, w.Code)
+		}
+	}
+	if company, _ := o.st.Company(context.Background()); company != "Beta" {
+		t.Fatalf("a refused change renamed the company: %q", company)
+	}
+	if w := o.do(o.member, "PUT", "/api/company", `{"language":"en"}`, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("a member changes the language: status %d", w.Code)
 	}
 
 	// Sam renames themselves, and changes their password.
@@ -335,14 +359,14 @@ func TestInfoAndTemplates(t *testing.T) {
 		Providers []providerJSON `json:"providers"`
 		Tools     []models.Tool  `json:"tools"`
 	}
-	if w := o.do(o.member, "GET", "/api/info", "", &info); w.Code != http.StatusOK || len(info.Runners) != 2 || len(info.Tools) != 5 {
+	if w := o.do(o.member, "GET", "/api/info", "", &info); w.Code != http.StatusOK || len(info.Runners) != len(models.Runners) || len(info.Tools) != 5 {
 		t.Fatalf("info: status %d: %s", w.Code, w.Body)
 	}
 	if strings.Contains(o.do(o.member, "GET", "/api/info", "", nil).Body.String(), "key_hint") {
 		t.Fatal("info shows members the hints of the keys")
 	}
 	var templates []models.Template
-	if o.do(o.member, "GET", "/api/templates", "", &templates); len(templates) < 3 {
+	if o.do(o.member, "GET", "/api/templates", "", &templates); len(templates) != 2 || len(templates[0].Skills) != 2 {
 		t.Fatalf("templates %+v", templates)
 	}
 }

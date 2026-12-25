@@ -152,8 +152,9 @@ func TestMCP(t *testing.T) {
 }
 
 func TestManifest(t *testing.T) {
-	m := Manifest("Acme office")
-	for _, want := range []string{"  name: Acme office\n", "    display_name: Acme office\n", "      - chat:write.customize\n", "      - groups:history\n"} {
+	m := Manifest("en", "Acme office")
+	for _, want := range []string{"  name: Acme office\n", "    display_name: Acme office\n", "      - chat:write.customize\n", "      - groups:history\n",
+		"  description: The agents of our Swarble office, in Slack.\n"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("manifest lacks %q:\n%s", want, m)
 		}
@@ -164,5 +165,10 @@ func TestManifest(t *testing.T) {
 	}
 	if u, err := url.Parse(NewAppURL(m)); err != nil || u.Query().Get("manifest_yaml") != m {
 		t.Errorf("new app URL = %v, %v", u, err)
+	}
+	// A description YAML can't read as it is, as a translation might be,
+	// is quoted.
+	if got := yamlText("Les agents de notre bureau : dans Slack."); got != `"Les agents de notre bureau : dans Slack."` {
+		t.Errorf("yamlText = %s", got)
 	}
 }

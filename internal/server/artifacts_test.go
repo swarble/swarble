@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/swarble/swarble/internal/models"
+	"github.com/swarble/swarble/internal/runner"
 )
 
 // thePage is an artifact's page for the tests: a script of its own, inline,
@@ -26,6 +27,15 @@ const thePageScript = `swarble.onData((data) => { document.body.append(data.note
 
 func TestArtifacts(t *testing.T) {
 	o := newOffice(t, testUI)
+	// Off, as Swarble runs unless SWARBLE_ARTIFACTS=1: no API, and the web UI is told so.
+	var info struct{ Artifacts *bool }
+	if w := o.do(o.admin, "GET", "/api/artifacts", "", nil); w.Code != http.StatusNotFound {
+		t.Errorf("artifacts off: GET /api/artifacts: %d", w.Code)
+	}
+	if o.do(o.admin, "GET", "/api/info", "", &info); info.Artifacts == nil || *info.Artifacts {
+		t.Errorf("artifacts off: info says %v", info.Artifacts)
+	}
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Artifacts: true})
 	ctx := context.Background()
 	o.st.SaveFile(ctx, "", "notes.txt", strings.NewReader("Remember the milk."))
 	dir := t.TempDir()

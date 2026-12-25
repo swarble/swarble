@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -23,7 +23,7 @@ import (
 // through their runner.
 
 // errKeyRefused means the provider refused the key.
-var errKeyRefused = errors.New("the provider refused the key")
+var errKeyRefused = i18n.Errorf("the provider refused the key")
 
 // askProvider is providerModels; the tests put a stand-in in its place.
 var askProvider = providerModels
@@ -34,8 +34,8 @@ var providerClient = &http.Client{Timeout: 10 * time.Second}
 
 // providerModels returns the models of provider p that agents can work with,
 // asking it with key, or for a local provider, at address. Its error says
-// what went wrong, for the people of the office; it wraps errKeyRefused if
-// the key is the trouble.
+// what went wrong, for the people of the office, in their language with
+// i18n.Text; it wraps errKeyRefused if the key is the trouble.
 func providerModels(ctx context.Context, p models.Provider, key, address string) ([]string, error) {
 	switch p.ID {
 	case models.ProviderAnthropic:
@@ -82,7 +82,7 @@ func providerModels(ctx context.Context, p models.Provider, key, address string)
 	case models.ProviderOllama:
 		return ollamaModels(ctx, address)
 	}
-	return nil, fmt.Errorf("Swarble doesn't know %s", p.Name)
+	return nil, i18n.Errorf("Swarble doesn't know %s", p.Name)
 }
 
 // openAIModel is a model in OpenAI's list.
@@ -104,7 +104,7 @@ func ollamaModels(ctx context.Context, address string) ([]string, error) {
 		names = append(names, m.Name)
 	}
 	if err != nil {
-		return names, fmt.Errorf("nothing answers at %s (%w)", address, err)
+		return names, i18n.Errorf("nothing answers at %s (%w)", address, err)
 	}
 	return names, nil
 }
@@ -149,9 +149,9 @@ func getJSON(ctx context.Context, address string, headers map[string]string, v a
 		msg := providerMessage(body)
 		if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden ||
 			(res.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(msg), "key")) {
-			return fmt.Errorf("%w: %s", errKeyRefused, msg)
+			return i18n.Errorf("%w: %s", errKeyRefused, msg)
 		}
-		return fmt.Errorf("it answered %s: %s", res.Status, msg)
+		return i18n.Errorf("it answered %s: %s", res.Status, msg)
 	}
 	return json.Unmarshal(body, v)
 }

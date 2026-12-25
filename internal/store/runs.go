@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -331,10 +332,11 @@ func (s *Store) LastSessionRun(ctx context.Context, rootID int64, agentID string
 }
 
 // FailUnfinishedRuns marks the runs left running as failed: Swarble stopped
-// while they ran, so nothing is working on them now. Call it at start.
+// while they ran, so nothing is working on them now. Their error says so in
+// the company's language, that of ctx (see i18n.Language). Call it at start.
 func (s *Store) FailUnfinishedRuns(ctx context.Context) (int64, error) {
 	res, err := s.db.ExecContext(ctx, "UPDATE runs SET status = ?, error = ?, finished_at = ? WHERE status = ?",
-		models.StatusFailed, "Swarble stopped before the run ended.", now(), models.StatusRunning)
+		models.StatusFailed, i18n.Sprintf(i18n.Language(ctx), "Swarble stopped before the run ended."), now(), models.StatusRunning)
 	if err != nil {
 		return 0, err
 	}

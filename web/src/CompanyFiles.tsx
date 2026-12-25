@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, fileURL, type CompanyFile } from './api'
 import { ConfirmDelete, FilePreview, Files } from './Files'
 import { ago, isImage, size } from './format'
+import { locale, t } from './i18n'
 import { FileIcon, TrashIcon } from './icons'
 import { PageHead, useStored } from './ui'
 import { useMe } from './peopleContext'
@@ -19,24 +20,23 @@ export function CompanyFiles({ folder }: { folder?: string }) {
   return (
     <section className="settings-section">
       <PageHead
-        title="Files"
+        title={t.companyFiles.title}
         actions={
-          <div className="segmented" role="group" aria-label="View">
+          <div className="segmented" role="group" aria-label={t.companyFiles.view}>
             <button type="button" aria-pressed={view === 'folders'} onClick={() => setView('folders')}>
-              Folders
+              {t.companyFiles.folders}
             </button>
             <button type="button" aria-pressed={view === 'recent'} onClick={() => setView('recent')}>
-              Recent
+              {t.companyFiles.recent}
             </button>
           </div>
         }
       >
-        The company’s files, in one folder that everyone in the office shares, people and agents: what you upload or attach to
-        a task, and what agents make. Every agent reads and writes them.
+        {t.companyFiles.about}
         {folder && (
           <>
             {' '}
-            On the server they are in <code>{folder}</code>.
+            {t.companyFiles.onServer(<code>{folder}</code>)}
           </>
         )}
       </PageHead>
@@ -69,11 +69,11 @@ function RecentFiles() {
   return (
     <>
       <div className="files-filters">
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a file by name" aria-label="Find a file by name" />
-        <div className="segmented" role="group" aria-label="Kind">
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.companyFiles.find} aria-label={t.companyFiles.find} />
+        <div className="segmented" role="group" aria-label={t.companyFiles.kind}>
           {(['all', 'images', 'other'] as const).map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-              {k === 'all' ? 'All' : k === 'images' ? 'Images' : 'Other files'}
+              {t.companyFiles.kinds[k]}
             </button>
           ))}
         </div>
@@ -83,7 +83,7 @@ function RecentFiles() {
         <div className="rows">
           {files && shown.length === 0 && (
             <p className="empty-note" style={{ border: 0 }}>
-              {files.length ? 'No file is like that.' : 'No files yet. What agents make, and what you give them, shows here.'}
+              {files.length ? t.companyFiles.noMatch : t.companyFiles.empty}
             </p>
           )}
           {shown.map((f) => (
@@ -99,18 +99,18 @@ function RecentFiles() {
                 {size(f.size)} · {ago(f.modified_at)}
               </span>
               {editor && (
-                <button className="icon-btn" aria-label={`Delete ${f.name}`} title="Delete" onClick={() => setDeleting(f)}>
+                <button className="icon-btn" aria-label={t.companyFiles.delete(f.name)} title={t.common.delete} onClick={() => setDeleting(f)}>
                   <TrashIcon />
                 </button>
               )}
             </div>
           ))}
-          {files && files.length >= maxRecent && <p className="muted small">The 2,000 newest files show.</p>}
+          {files && files.length >= maxRecent && <p className="muted small">{t.companyFiles.newest(maxRecent.toLocaleString(locale()))}</p>}
         </div>
         {picked && (
           <FilePreview
             name={picked.name}
-            facts={`${picked.path} · ${size(picked.size)} · changed ${ago(picked.modified_at)}`}
+            facts={t.companyFiles.facts(picked.path, size(picked.size), ago(picked.modified_at))}
             size={picked.size}
             url={fileURL(picked.path)}
             download={fileURL(picked.path, true)}
@@ -120,7 +120,7 @@ function RecentFiles() {
       {deleting && (
         <ConfirmDelete
           name={deleting.name}
-          what="It goes for everyone in the office, people and agents."
+          what={t.companyFiles.deleteWhat}
           onClose={() => setDeleting(null)}
           onDelete={async () => {
             await api.deleteFile(deleting.path)

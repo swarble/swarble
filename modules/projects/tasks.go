@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/module"
 )
 
 // What people, through the API, and agents, through their tools, do to
-// tasks: the same checks, and the same notes of what changed.
+// tasks: the same checks, and the same notes of what changed, which Swarble
+// writes in the company's language, that of the context (see i18n).
 
 // taskInput is a new task.
 type taskInput struct {
@@ -44,7 +46,7 @@ func (p *projects) newTask(ctx context.Context, projectID int64, in taskInput, b
 	}
 	t := Task{ProjectID: projectID, Status: in.Status}
 	var err error
-	if t.Title, err = checkName(in.Title, "title"); err != nil {
+	if t.Title, err = checkName(in.Title, taskTitle); err != nil {
 		return Task{}, err
 	}
 	if t.Description, err = checkDescription(in.Description); err != nil {
@@ -57,7 +59,7 @@ func (p *projects) newTask(ctx context.Context, projectID int64, in taskInput, b
 		return Task{}, err
 	}
 	if in.AgentID = strings.TrimSpace(in.AgentID); in.AgentID != "" && in.UserID != 0 {
-		return Task{}, said("Give the task to an agent or to a person, not both.")
+		return Task{}, sayf("Give the task to an agent or to a person, not both.")
 	}
 	if in.AgentID != "" {
 		a, err := p.agent(ctx, in.AgentID)
@@ -68,7 +70,7 @@ func (p *projects) newTask(ctx context.Context, projectID int64, in taskInput, b
 	}
 	if in.UserID != 0 {
 		if _, ok := p.names(ctx)[in.UserID]; !ok {
-			return Task{}, said("There is no such person in the company.")
+			return Task{}, sayf("There is no such person in the company.")
 		}
 		t.UserID = in.UserID
 	}
@@ -76,7 +78,7 @@ func (p *projects) newTask(ctx context.Context, projectID int64, in taskInput, b
 	if err != nil {
 		return Task{}, err
 	}
-	return t, p.addNote(ctx, t.ID, "Added it.", by)
+	return t, p.addNote(ctx, t.ID, i18n.Sprintf(i18n.Language(ctx), "Added it."), by)
 }
 
 // changeTask changes task id as c says, which by does, and notes what
@@ -86,15 +88,16 @@ func (p *projects) changeTask(ctx context.Context, id int64, c taskChange, by wh
 	if err != nil {
 		return Task{}, err
 	}
+	lang := i18n.Language(ctx)
 	var changed []string
 	if c.Title != nil {
-		title, err := checkName(*c.Title, "title")
+		title, err := checkName(*c.Title, taskTitle)
 		if err != nil {
 			return Task{}, err
 		}
 		if title != t.Title {
 			t.Title = title
-			changed = append(changed, "Renamed it “"+title+"”.")
+			changed = append(changed, i18n.Sprintf(lang, "Renamed it “%s”.", title))
 		}
 	}
 	if c.Description != nil {
@@ -104,18 +107,18 @@ func (p *projects) changeTask(ctx context.Context, id int64, c taskChange, by wh
 		}
 		if d != t.Description {
 			t.Description = d
-			changed = append(changed, "Changed its description.")
+			changed = append(changed, i18n.Sprintf(lang, "Changed its description."))
 		}
 	}
 	if c.Status != nil && *c.Status != t.Status {
 		if err := checkStatus(*c.Status); err != nil {
 			return Task{}, err
 		}
-		changed = append(changed, "Moved it from "+statusNames[t.Status]+" to "+statusNames[*c.Status]+".")
+		changed = append(changed, i18n.Sprintf(lang, "Moved it from %s to %s.", i18n.Say(lang, statusNames[t.Status]), i18n.Say(lang, statusNames[*c.Status])))
 		t.Status = *c.Status
 	}
 	if c.AgentID != nil && c.UserID != nil && *c.AgentID != "" && *c.UserID != 0 {
-		return Task{}, said("Give the task to an agent or to a person, not both.")
+		return Task{}, sayf("Give the task to an agent or to a person, not both.")
 	}
 	before := p.holder(ctx, t)
 	if c.AgentID != nil && strings.TrimSpace(*c.AgentID) != t.AgentID {
@@ -132,7 +135,7 @@ func (p *projects) changeTask(ctx context.Context, id int64, c taskChange, by wh
 	if c.UserID != nil && *c.UserID != t.UserID {
 		if *c.UserID != 0 {
 			if _, ok := p.names(ctx)[*c.UserID]; !ok {
-				return Task{}, said("There is no such person in the company.")
+				return Task{}, sayf("There is no such person in the company.")
 			}
 			t.AgentID = ""
 		}
@@ -140,14 +143,14 @@ func (p *projects) changeTask(ctx context.Context, id int64, c taskChange, by wh
 	}
 	if after := p.holder(ctx, t); after != before {
 		if after == "" {
-			changed = append(changed, "Took it back from "+before+".")
+			changed = append(changed, i18n.Sprintf(lang, "Took it back from %s.", before))
 		} else {
-			changed = append(changed, "Gave it to "+after+".")
+			changed = append(changed, i18n.Sprintf(lang, "Gave it to %s.", after))
 		}
 	}
 	note := strings.TrimSpace(c.Note)
 	if len(note) > MaxNote {
-		return Task{}, said("The note is too long: at most 8 KB.")
+		return Task{}, sayf("The note is too long: at most 8 KB.")
 	}
 	if len(changed) == 0 && note == "" {
 		return t, nil
@@ -167,7 +170,8 @@ func (p *projects) changeTask(ctx context.Context, id int64, c taskChange, by wh
 	return p.task(ctx, id)
 }
 
-// holder names who has task t: its agent or its person; "" for nobody.
+// holder names who has task t: its agent or its person; "" for nobody. A
+// person who left is named in the company's language.
 func (p *projects) holder(ctx context.Context, t Task) string {
 	switch {
 	case t.AgentID != "":
@@ -179,7 +183,7 @@ func (p *projects) holder(ctx context.Context, t Task) string {
 		if name := p.names(ctx)[t.UserID]; name != "" {
 			return name
 		}
-		return "someone who left"
+		return i18n.Sprintf(i18n.Language(ctx), "someone who left")
 	}
 	return ""
 }
@@ -208,7 +212,7 @@ func (p *projects) start(ctx context.Context, id, userID int64, more string) (Ta
 		return Task{}, models.Run{}, err
 	}
 	if t.AgentID == "" {
-		return Task{}, models.Run{}, said("Give the task to an agent first.")
+		return Task{}, models.Run{}, sayf("Give the task to an agent first.")
 	}
 	a, err := p.agent(ctx, t.AgentID)
 	if err != nil {
@@ -216,7 +220,7 @@ func (p *projects) start(ctx context.Context, id, userID int64, more string) (Ta
 	}
 	run, err := p.office.StartRun(ctx, models.Run{AgentID: a.ID, UserID: userID, Prompt: taskPrompt(t, more)})
 	if err != nil {
-		return Task{}, models.Run{}, said(err.Error()) // StartRun's errors are written for people
+		return Task{}, models.Run{}, said{err} // StartRun's errors are written for people
 	}
 	if err := p.linkWork(ctx, t.ID, run.ID); err != nil {
 		return Task{}, models.Run{}, err
@@ -227,7 +231,7 @@ func (p *projects) start(ctx context.Context, id, userID int64, more string) (Ta
 			return Task{}, models.Run{}, err
 		}
 	}
-	if err := p.addNote(ctx, t.ID, "Asked "+a.Name+" to work on it.", who{userID: userID, runID: run.ID}); err != nil {
+	if err := p.addNote(ctx, t.ID, i18n.Sprintf(i18n.Language(ctx), "Asked %s to work on it.", a.Name), who{userID: userID, runID: run.ID}); err != nil {
 		return Task{}, models.Run{}, err
 	}
 	t, err = p.task(ctx, t.ID)

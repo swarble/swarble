@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // An agent uses a browser through Playwright's MCP server, which npx (from
@@ -51,14 +53,14 @@ func hasChrome() bool {
 	return false
 }
 
-// BrowserProblem says why agents can't use a browser on this computer; ""
-// if they can.
-func BrowserProblem() string {
+// BrowserProblem says why agents can't use a browser on this computer, in
+// language lang (a code of models.Languages); "" if they can.
+func BrowserProblem(lang string) string {
 	switch {
 	case findNpx() == "":
-		return "Node.js isn't installed on this computer (npx wasn't found): install it from nodejs.org, then restart Swarble."
+		return i18n.Sprintf(lang, "Node.js isn't installed on this computer (npx wasn't found): install it from nodejs.org, then restart Swarble.")
 	case !hasChrome():
-		return "Google Chrome isn't installed on this computer: the browser is Chrome."
+		return i18n.Sprintf(lang, "Google Chrome isn't installed on this computer: the browser is Chrome.")
 	}
 	return ""
 }

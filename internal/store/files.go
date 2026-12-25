@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -373,5 +374,5 @@ func saveUpload(root *os.Root, dir, name string, r io.Reader, perm os.FileMode) 
 		}
 		return try, nil
 	}
-	return "", fmt.Errorf("too many files are named like %s", name)
+	return "", i18n.Errorf("too many files are named like %s", name)
 }

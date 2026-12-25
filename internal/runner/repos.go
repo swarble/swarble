@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -65,11 +66,12 @@ func tokenEnv(repos []Repo) []string {
 var gitEnv = []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
 
 // git runs git with args in dir, as account, with env added, and returns
-// what it wrote. Its error says what git said.
+// what it wrote. Its error says what git said, or that there is no git (a
+// message of i18n's).
 func git(ctx context.Context, account *Account, dir string, env []string, args ...string) (string, error) {
 	exe, err := exec.LookPath("git")
 	if err != nil {
-		return "", errors.New("git isn't installed on this computer")
+		return "", i18n.Errorf("git isn't installed on this computer")
 	}
 	name := exe
 	if account != nil {
@@ -91,8 +93,8 @@ func git(ctx context.Context, account *Account, dir string, env []string, args .
 }
 
 // syncRepos brings the job's copies of repos up to date (see the top of
-// this file), and returns how each is. step says what it does, as a run's
-// step does.
+// this file), and returns how each is, for the agent. step says what it
+// does, as a run's step does, in the language of ctx (see i18n.Language).
 func syncRepos(ctx context.Context, job Job, repos []Repo, step func(text string)) []repoState {
 	if len(repos) == 0 {
 		return nil
@@ -119,7 +121,7 @@ func syncRepo(ctx context.Context, account *Account, code string, r Repo, env []
 		if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 			return "this folder isn't a clone of it: left as it is"
 		}
-		step("Clone " + r.URL + " into " + models.CodeFolder + "/" + r.Name)
+		step(i18n.Sprintf(i18n.Language(ctx), "Clone %s into %s/%s", r.URL, models.CodeFolder, r.Name))
 		args := []string{"clone", "--quiet"}
 		if r.Branch != "" {
 			args = append(args, "--branch", r.Branch)
@@ -132,7 +134,7 @@ func syncRepo(ctx context.Context, account *Account, code string, r Repo, env []
 		return "cloned now, on " + branch
 	}
 
-	step("Fetch " + models.CodeFolder + "/" + r.Name)
+	step(i18n.Sprintf(i18n.Language(ctx), "Fetch %s/%s", models.CodeFolder, r.Name))
 	fetchErr := ""
 	if _, err := git(ctx, account, dir, env, "fetch", "--quiet", "--prune", "origin"); err != nil {
 		fetchErr = "; it couldn't be fetched: " + err.Error()
@@ -174,18 +176,19 @@ func syncRepo(ctx context.Context, account *Account, code string, r Repo, env []
 
 // CheckRepository checks that agents can clone repository r with its
 // token, as account, and returns the URL to keep: for a folder of this
-// computer, the top folder of its git repository.
+// computer, the top folder of its git repository. Its errors are written
+// for people (see i18n.Errorf).
 func CheckRepository(ctx context.Context, account *Account, r Repo) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if r.Local() {
 		info, err := os.Stat(r.URL)
 		if err != nil || !info.IsDir() {
-			return "", errors.New("There is no folder " + r.URL + " on this computer.")
+			return "", i18n.Errorf("There is no folder %s on this computer.", r.URL)
 		}
 		top, err := git(ctx, account, r.URL, nil, "rev-parse", "--show-toplevel")
 		if err != nil {
-			return "", errors.New("The folder isn't in a git repository, or the user that runs agents can't read it: " + err.Error())
+			return "", i18n.Errorf("The folder isn't in a git repository, or the user that runs agents can't read it: %w", err)
 		}
 		r.URL = top
 	}
@@ -197,9 +200,9 @@ func CheckRepository(ctx context.Context, account *Account, r Repo) (string, err
 	}
 	if _, err := git(ctx, account, os.TempDir(), tokenEnv([]Repo{r}), args...); err != nil {
 		if r.Branch != "" && strings.Contains(err.Error(), "exit status 2") {
-			return "", errors.New("The repository has no branch " + r.Branch + ".")
+			return "", i18n.Errorf("The repository has no branch %s.", r.Branch)
 		}
-		return "", errors.New("Swarble couldn't reach the repository: " + err.Error())
+		return "", i18n.Errorf("Swarble couldn't reach the repository: %w", err)
 	}
 	return r.URL, nil
 }

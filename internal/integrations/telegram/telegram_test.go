@@ -82,7 +82,7 @@ func TestCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(res.Message, "Connected to Telegram as @acme_office_bot. It is in 1 linked chats: Acme team. In groups") ||
+	if !strings.HasPrefix(res.Message, "Connected to Telegram as @acme_office_bot. It is in 1 linked chat: Acme team. In groups") ||
 		res.Fill[FieldBot] != "@acme_office_bot" {
 		t.Errorf("result = %+v", res)
 	}

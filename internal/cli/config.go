@@ -24,6 +24,7 @@ type Config struct {
 	Files     string `json:"files,omitempty"`      // the company's files folder; files in the data folder
 	Claude    string `json:"claude,omitempty"`     // Claude Code's executable; claude on PATH
 	OpenCode  string `json:"opencode,omitempty"`   // opencode's; opencode on PATH
+	Codex     string `json:"codex,omitempty"`      // Codex's; codex on PATH
 	AgentUser string `json:"agent-user,omitempty"` // the user of this computer that runs agents; Swarble's own
 }
 
@@ -44,6 +45,7 @@ var settings = []setting{
 	{"files", "the folder of the company's files, which every person and agent shares: what people upload and agents make", "files in the data folder", func(c *Config) *string { return &c.Files }},
 	{"claude", "Claude Code's executable", "claude on PATH", func(c *Config) *string { return &c.Claude }},
 	{"opencode", "opencode's executable", "opencode on PATH", func(c *Config) *string { return &c.OpenCode }},
+	{"codex", "Codex's executable", "codex on PATH", func(c *Config) *string { return &c.Codex }},
 	{"agent-user", "the user of this computer that runs agents (Linux only; install.sh sets swarble-agent)", "Swarble's own", func(c *Config) *string { return &c.AgentUser }},
 }
 
@@ -170,7 +172,7 @@ func check(key, value string) error {
 		if !filepath.IsAbs(expand(value)) {
 			return errors.New("give the files folder's full path, like ~/Company Files")
 		}
-	case "claude", "opencode":
+	case "claude", "opencode", "codex":
 		if _, err := exec.LookPath(expand(value)); err != nil {
 			return fmt.Errorf("there is no program %s", value)
 		}

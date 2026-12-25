@@ -2,11 +2,12 @@ package models
 
 import (
 	"encoding/json"
-	"errors"
 	"html"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // The statuses of a question: it waits for its answer as QuestionOpen, and
@@ -208,13 +209,13 @@ type FieldAnswer struct {
 func (q Question) AnswerText(answers []FieldAnswer, note, by string) (string, error) {
 	note = strings.TrimSpace(note)
 	if len(q.Fields) == 0 {
-		return "", errors.New("This question is answered in words: write the answer as a reply.")
+		return "", i18n.Errorf("This question is answered in words: write the answer as a reply.")
 	}
 	if len(answers) != len(q.Fields) {
-		return "", errors.New("Answer each part of the question.")
+		return "", i18n.Errorf("Answer each part of the question.")
 	}
 	if len(note) > MaxQuestionNote {
-		return "", errors.New("The note is too long.")
+		return "", i18n.Errorf("The note is too long.")
 	}
 	var lines []string
 	for i, f := range q.Fields {
@@ -222,7 +223,7 @@ func (q Question) AnswerText(answers []FieldAnswer, note, by string) (string, er
 		var got []string
 		for _, c := range a.Choices {
 			if !slices.ContainsFunc(f.Options, func(o QuestionOption) bool { return o.Label == c }) {
-				return "", errors.New("“" + c + "” isn't one of the choices.")
+				return "", i18n.Errorf("“%s” isn't one of the choices.", c)
 			}
 			if !slices.Contains(got, c) {
 				got = append(got, c)
@@ -236,11 +237,11 @@ func (q Question) AnswerText(answers []FieldAnswer, note, by string) (string, er
 		}
 		switch {
 		case len(got) == 0 && !f.Optional:
-			return "", errors.New("Answer “" + fieldName(q, i) + "” first.")
+			return "", i18n.Errorf("Answer “%s” first.", fieldName(q, i))
 		case f.Kind == FieldSingle && len(got) > 1:
-			return "", errors.New("Pick one answer to “" + fieldName(q, i) + "”.")
+			return "", i18n.Errorf("Pick one answer to “%s”.", fieldName(q, i))
 		case len(strings.Join(got, "")) > MaxAnswerText:
-			return "", errors.New("The answer is too long.")
+			return "", i18n.Errorf("The answer is too long.")
 		}
 		answer := strings.Join(got, "; ")
 		if answer == "" {

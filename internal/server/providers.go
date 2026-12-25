@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -58,10 +59,10 @@ func (s *server) updateProvider(c *gin.Context) {
 	switch {
 	case errors.Is(checked, errKeyRefused):
 		said := strings.TrimPrefix(checked.Error(), errKeyRefused.Error()+": ")
-		writeError(c, http.StatusBadRequest, p.Name+" refused the key ("+said+"). Check that you copied all of it.")
+		writeError(c, http.StatusBadRequest, "%s refused the key (%s). Check that you copied all of it.", p.Name, said)
 		return
 	case checked != nil && !in.Force:
-		writeError(c, http.StatusBadGateway, "Swarble couldn't check it with "+p.Name+": "+checked.Error())
+		writeError(c, http.StatusBadGateway, "Swarble couldn't check it with %s: %s", p.Name, i18n.Text(i18n.Language(ctx), checked))
 		return
 	}
 	var err error
@@ -99,9 +100,10 @@ func (s *server) deleteProvider(c *gin.Context) {
 // listModels answers GET /api/models?provider=id: the models of an AI
 // provider that agents can work with, as it lists them, with the company's
 // key: {models, error}. error says why there are none, if the provider
-// couldn't be asked. fresh=1 asks it again, rather than going by what it
-// said lately.
+// couldn't be asked, in the company's language. fresh=1 asks it again,
+// rather than going by what it said lately.
 func (s *server) listModels(c *gin.Context) {
+	lang := i18n.Language(c.Request.Context())
 	p, err := s.store.Provider(c.Request.Context(), c.Query("provider"))
 	if err != nil {
 		fail(c, err)
@@ -118,13 +120,13 @@ func (s *server) listModels(c *gin.Context) {
 			return
 		}
 		if key == "" {
-			c.JSON(http.StatusOK, gin.H{"models": []string{}, "error": "There is no " + p.Name + " API key yet."})
+			c.JSON(http.StatusOK, gin.H{"models": []string{}, "error": i18n.Sprintf(lang, "There is no %s API key yet.", p.Name)})
 			return
 		}
 	}
 	found, err := askProvider(c.Request.Context(), p, key, p.Address)
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"models": []string{}, "error": err.Error()})
+		c.JSON(http.StatusOK, gin.H{"models": []string{}, "error": i18n.Text(lang, err)})
 		return
 	}
 	s.models.put(p.ID, found)

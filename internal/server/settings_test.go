@@ -168,8 +168,14 @@ func TestDataAndBackup(t *testing.T) {
 			Bytes int64
 		}
 	}
-	if o.do(o.admin, "GET", "/api/data", "", &data); data.Folder == "" || len(data.Parts) != 8 || data.Parts[0].Bytes == 0 ||
-		data.Parts[4].Name != "files" || data.Parts[4].Bytes != 3 {
+	// The artifacts' folder isn't listed: artifacts are off unless SWARBLE_ARTIFACTS=1.
+	if o.do(o.admin, "GET", "/api/data", "", &data); data.Folder == "" || len(data.Parts) != 7 || data.Parts[0].Bytes == 0 ||
+		data.Parts[4].Name != "files" || data.Parts[4].Bytes != 3 || slices.ContainsFunc(data.Parts, func(p struct {
+		Name  string
+		Bytes int64
+	}) bool {
+		return p.Name == "artifacts"
+	}) {
 		t.Fatalf("data %+v", data)
 	}
 	w := o.do(o.admin, "GET", "/api/backup", "", nil)

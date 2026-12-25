@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -96,7 +97,7 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 		return nil, err
 	}
 	if !access.Web {
-		return nil, errors.New("agents may not read the web on this computer, so pages may not either: an admin allows it in Settings → Computer access")
+		return nil, i18n.Errorf("agents may not read the web on this computer, so pages may not either: an admin allows it in Settings → Computer access")
 	}
 	fill, err := f.secrets(ctx)
 	if err != nil {
@@ -108,14 +109,14 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 	}
 	u, err := url.Parse(address)
 	if err != nil {
-		return nil, fmt.Errorf("%s isn't an address", src.URL)
+		return nil, i18n.Errorf("%s isn't an address", src.URL)
 	}
 	if err := allowed(u, access.Sites); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, fmt.Errorf("%s isn't an address", src.URL)
+		return nil, i18n.Errorf("%s isn't an address", src.URL)
 	}
 	req.Header.Set("User-Agent", "Swarble")
 	req.Header.Set("Accept", "application/json, application/rss+xml, application/atom+xml, text/*;q=0.9, */*;q=0.8")
@@ -130,7 +131,7 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 		Timeout:   webTime,
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
-				return errors.New("it sent Swarble on too many times")
+				return i18n.Errorf("it sent Swarble on too many times")
 			}
 			return allowed(r.URL, access.Sites)
 		},
@@ -142,23 +143,22 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, fmt.Errorf("%s couldn't be fetched: %v", src.URL, err)
+		return nil, i18n.Errorf("%s couldn't be fetched: %v", src.URL, err)
 	}
 	defer res.Body.Close()
 	b, err := readAll(res.Body)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", src.URL, err)
+		return nil, i18n.Errorf("%s: %w", src.URL, err)
 	}
 	if res.StatusCode >= 400 {
-		msg := fmt.Sprintf("%s answered %s", u.Host, res.Status)
 		if text := strings.TrimSpace(string(b)); text != "" && utf8.ValidString(text) {
-			msg += ": " + cut(text, 300)
+			return nil, i18n.Errorf("%s answered %s: %s", u.Host, res.Status, cut(text, 300))
 		}
-		return nil, errors.New(msg)
+		return nil, i18n.Errorf("%s answered %s", u.Host, res.Status)
 	}
 	data, err := decode(b, res.Header.Get("Content-Type"), u.Path)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", src.URL, err)
+		return nil, i18n.Errorf("%s: %w", src.URL, err)
 	}
 	return data, nil
 }
@@ -179,7 +179,7 @@ func (f *Fetcher) secrets(ctx context.Context) (func(text string, escape func(st
 					continue
 				}
 				if sec.Missing && missing == nil {
-					missing = fmt.Errorf("the secret %s has no value yet: an admin enters it in Settings → Secrets", name)
+					missing = i18n.Errorf("the secret %s has no value yet: an admin enters it in Settings → Secrets", name)
 				}
 				if escape != nil {
 					return escape(sec.Value)
@@ -187,7 +187,7 @@ func (f *Fetcher) secrets(ctx context.Context) (func(text string, escape func(st
 				return sec.Value
 			}
 			if missing == nil {
-				missing = fmt.Errorf("there is no secret %s: an admin adds secrets in Settings → Secrets", name)
+				missing = i18n.Errorf("there is no secret %s: an admin adds secrets in Settings → Secrets", name)
 			}
 			return ""
 		})
@@ -200,7 +200,7 @@ func (f *Fetcher) secrets(ctx context.Context) (func(text string, escape func(st
 // under example.com.
 func allowed(u *url.URL, sites []string) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("only addresses from http:// or https:// can be fetched, not %s:", u.Scheme)
+		return i18n.Errorf("only addresses from http:// or https:// can be fetched, not %s:", u.Scheme)
 	}
 	if len(sites) == 0 {
 		return nil
@@ -211,7 +211,7 @@ func allowed(u *url.URL, sites []string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("agents may read only these sites here: %s, and %s isn't one: an admin can add it in Settings → Computer access", strings.Join(sites, ", "), host)
+	return i18n.Errorf("agents may read only these sites here: %s, and %s isn't one: an admin can add it in Settings → Computer access", strings.Join(sites, ", "), host)
 }
 
 // cut returns s, cut to n characters at most.

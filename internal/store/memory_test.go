@@ -227,7 +227,7 @@ func TestCopyMemory(t *testing.T) {
 func TestReset(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	s.Setup(ctx, "Acme", models.User{Name: "Alex", Email: "alex@example.com"}, password)
+	s.Setup(ctx, "Acme", "", models.User{Name: "Alex", Email: "alex@example.com"}, password)
 	if _, err := s.CreateAgent(ctx, writer, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestReset(t *testing.T) {
 		t.Fatalf("key after a reset %q, %v", key, err)
 	}
 	// The first person to set it up again is admin, number 1.
-	u, err := s.Setup(ctx, "Beta", models.User{Name: "Sam", Email: "sam@example.com"}, password)
+	u, err := s.Setup(ctx, "Beta", "", models.User{Name: "Sam", Email: "sam@example.com"}, password)
 	if err != nil || u.ID != 1 {
 		t.Fatalf("setup after a reset: %+v, %v", u, err)
 	}

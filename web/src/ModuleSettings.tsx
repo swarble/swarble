@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Agent, type Info, type ModuleInfo } from './api'
 import { AgentFace } from './avatars'
+import { t } from './i18n'
 import { PuzzleIcon } from './icons'
 import { moduleURL, webModules } from './modules'
 import { errorText, PageHead, Switch } from './ui'
@@ -12,12 +13,9 @@ import { errorText, PageHead, Switch } from './ui'
 export function Modules({ info, admin, agents, onChanged }: { info: Info; admin: boolean; agents: Agent[]; onChanged: () => void }) {
   return (
     <section className="settings-section">
-      <PageHead title="Modules">
-        Features to add to Swarble when your company needs them. A module that is off shows nowhere and costs agents nothing; turning
-        one off hides it and keeps its data. Give an agent a module’s tools on the agent’s page: Edit, under Modules.
-      </PageHead>
+      <PageHead title={t.moduleSettings.title}>{t.moduleSettings.about}</PageHead>
       {info.modules.length === 0 ? (
-        <p className="empty-note">This Swarble has no modules.</p>
+        <p className="empty-note">{t.moduleSettings.noModules}</p>
       ) : (
         <div className="rows">
           {info.modules.map((m) => (
@@ -59,29 +57,35 @@ function ModuleRow({ module: m, admin, users, onChanged }: { module: ModuleInfo;
             <>
               {' '}
               <a className="small" href={moduleURL(m.id)}>
-                Open
+                {t.common.open}
               </a>
             </>
           )}
         </strong>
         <p>{m.description}</p>
         <p className="clamp-1">
-          {users.length ? `${users.map((a) => a.name).join(', ')} ${users.length === 1 ? 'has' : 'have'} its tools` : 'No agent has its tools yet'}
+          {users.length ? t.moduleSettings.haveTools(users.map((a) => a.name)) : t.moduleSettings.noneHaveTools}
         </p>
         {error && <p className="form-error">{error}</p>}
       </div>
       <div className="faces">
         {users.slice(0, 4).map((a) => (
-          <a key={a.id} href={`#/agents/${a.id}/edit`} title={`${a.name}: edit`}>
+          <a key={a.id} href={`#/agents/${a.id}/edit`} title={t.moduleSettings.editAgent(a.name)}>
             <AgentFace agent={a} />
           </a>
         ))}
       </div>
       <div className="row-actions">
         {admin ? (
-          <Switch checked={m.on} onChange={turn} label={m.on ? `Turn ${m.name} off` : `Turn ${m.name} on`} hideLabel disabled={busy} />
+          <Switch
+            checked={m.on}
+            onChange={turn}
+            label={m.on ? t.moduleSettings.turnOff(m.name) : t.moduleSettings.turnOn(m.name)}
+            hideLabel
+            disabled={busy}
+          />
         ) : (
-          <span className={`badge${m.on ? ' done' : ''}`}>{m.on ? 'On' : 'Off'}</span>
+          <span className={`badge${m.on ? ' done' : ''}`}>{m.on ? t.common.on : t.common.off}</span>
         )}
       </div>
     </div>

@@ -1,9 +1,10 @@
 package models
 
 import (
-	"errors"
 	"math"
 	"time"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Budget is how much agents' runs may cost in a calendar month, in US
@@ -27,7 +28,7 @@ const MaxBudget = 1_000_000
 // written for the person who set it.
 func CheckBudget(budget float64) error {
 	if budget < 0 || budget > MaxBudget || math.IsNaN(budget) {
-		return errors.New("A budget is an amount of US dollars a month, from 0 (no limit) to 1,000,000.")
+		return i18n.Errorf("A budget is an amount of US dollars a month, from 0 (no limit) to 1,000,000.")
 	}
 	return nil
 }

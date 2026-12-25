@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/runner"
 )
@@ -38,10 +39,12 @@ type providerJSON struct {
 // info answers GET /api/info: what an agent can run on and do. The runners,
 // whether an admin turned each off, where each is installed and what it is
 // signed in to (?fresh=1 checks them again); the AI providers, and which are ready (Ollama is when it
-// answers); the tools an agent can be given; what agents may do on this
-// computer; how to run a runner's commands here: as the user that runs
-// agents (agent_user, "" for Swarble's own), or in Docker; where the
-// company's files are (files_folder); the modules, on or off; and the
+// answers); the tools an agent can be given, described in the company's
+// language; what agents may do on this computer; how to run a runner's
+// commands here: as the user that runs agents (agent_user, "" for
+// Swarble's own), or in Docker; where the
+// company's files are (files_folder); the modules, on or off; whether
+// artifacts are on (artifacts: see Host.Artifacts); and the
 // organization the request is for, and those of the person who asks
 // (organization, organizations: see organizations).
 func (s *server) info(c *gin.Context) {
@@ -103,7 +106,13 @@ func (s *server) info(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	lang := i18n.Language(ctx)
+	tools := make([]models.Tool, len(models.Tools))
+	for i, t := range models.Tools {
+		tools[i] = models.Tool{Name: t.Name, Description: i18n.Say(lang, t.Description)}
+	}
 	c.JSON(http.StatusOK, gin.H{
+		"version":         s.host.Version,
 		"organization":    org,
 		"organizations":   orgs,
 		"agent_user":      agentUser,
@@ -111,12 +120,13 @@ func (s *server) info(c *gin.Context) {
 		"can_restart":     s.host.Restart != nil,
 		"runners":         runners,
 		"providers":       providers,
-		"tools":           models.Tools,
+		"tools":           tools,
 		"default_tools":   models.DefaultTools,
 		"access":          access,
-		"browser_problem": runner.BrowserProblem(),
+		"browser_problem": runner.BrowserProblem(i18n.Language(ctx)),
 		"files_folder":    s.store.FilesFolder(),
 		"modules":         modules,
+		"artifacts":       s.host.Artifacts,
 	})
 }
 

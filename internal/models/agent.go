@@ -5,11 +5,11 @@
 package models
 
 import (
-	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Agent is an agent: who it is, what it runs on, what it may do, and how it
@@ -35,7 +35,7 @@ type Agent struct {
 	Title        string   `json:"title"`        // its role, e.g. "Content writer"
 	Avatar       string   `json:"avatar"`       // its face, as the web UI names them, e.g. "f07"; "" for the one its ID gives it
 	Color        string   `json:"color"`        // its color (see Colors); "" for the one its ID gives it
-	Runner       string   `json:"runner"`       // the agent tool that does its work: RunnerClaude or RunnerOpenCode
+	Runner       string   `json:"runner"`       // the agent tool that does its work: RunnerClaude, RunnerOpenCode or RunnerCodex
 	Provider     string   `json:"provider"`     // the AI provider of its model, e.g. "anthropic" (see Providers)
 	Model        string   `json:"model"`        // the model, as its provider names it; empty for the runner's default
 	Tools        []string `json:"tools"`        // what it may do (see Tools); DefaultTools if AGENT.md names none
@@ -84,54 +84,57 @@ var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:\[\]/-]*$`)
 func (a Agent) Validate() error {
 	switch {
 	case a.Name == "":
-		return errors.New("An agent needs a name.")
+		return i18n.Errorf("An agent needs a name.")
 	case len(a.Name) > MaxAgentName || len(a.Title) > MaxAgentTitle:
-		return errors.New("The name or title is too long.")
+		return i18n.Errorf("The name or title is too long.")
 	case a.Model != "" && !modelName.MatchString(a.Model):
-		return errors.New("The model should be a model's name as its provider writes it, like sonnet or gpt-5.2.")
+		return i18n.Errorf("The model should be a model's name as its provider writes it, like sonnet or gpt-5.2.")
 	case a.Avatar != "" && !ValidFolderName(a.Avatar):
-		return fmt.Errorf("%q isn't a face Swarble has.", a.Avatar)
+		return i18n.Errorf("%q isn't a face Swarble has.", a.Avatar)
 	case a.Color != "" && !slices.Contains(Colors, a.Color):
-		return fmt.Errorf("%q isn't a color Swarble has.", a.Color)
+		return i18n.Errorf("%q isn't a color Swarble has.", a.Color)
 	case a.ReportsTo != "" && !ValidFolderName(a.ReportsTo):
-		return fmt.Errorf("%q isn't an agent's ID.", a.ReportsTo)
+		return i18n.Errorf("%q isn't an agent's ID.", a.ReportsTo)
 	case a.ReportsTo != "" && a.ReportsTo == a.ID:
-		return errors.New("An agent can't report to itself.")
+		return i18n.Errorf("An agent can't report to itself.")
 	}
 	if err := CheckBudget(a.Budget); err != nil {
 		return err
 	}
 	if a.ContextWindow != 0 && (a.ContextWindow < MinContextWindow || a.ContextWindow > MaxContextWindow) {
-		return fmt.Errorf("The context window is a number of tokens, from %d to %d; leave it empty for what Swarble supposes.", MinContextWindow, MaxContextWindow)
+		return i18n.Errorf("The context window is a number of tokens, from %d to %d; leave it empty for what Swarble supposes.", MinContextWindow, MaxContextWindow)
 	}
 	runner, ok := RunnerByID(a.Runner)
 	if !ok {
-		return fmt.Errorf("%q isn't a runner Swarble knows: pick Claude Code or opencode.", a.Runner)
+		return i18n.Errorf("%q isn't a runner Swarble knows: pick Claude Code, opencode or Codex.", a.Runner)
 	}
 	if !slices.Contains(runner.Providers, a.Provider) {
-		return fmt.Errorf("%s can't run models from %q.", runner.Name, a.Provider)
+		return i18n.Errorf("%s can't run models from %q.", runner.Name, a.Provider)
 	}
 	if a.Runner == RunnerOpenCode && a.Model == "" {
-		return errors.New("opencode needs a model: write its name as the provider writes it.")
+		return i18n.Errorf("opencode needs a model: write its name as the provider writes it.")
+	}
+	if p, ok := ProviderByID(a.Provider); ok && p.Local && a.Model == "" {
+		return i18n.Errorf("%s needs a model for %s: write its name as %s writes it.", runner.Name, p.Name, p.Name)
 	}
 	for _, t := range a.Tools {
 		if !IsTool(t) {
-			return fmt.Errorf("%q isn't something Swarble can let an agent do.", t)
+			return i18n.Errorf("%q isn't something Swarble can let an agent do.", t)
 		}
 	}
 	for _, r := range a.Repositories {
 		if !ValidFolderName(r) {
-			return fmt.Errorf("%q isn't a code repository's name.", r)
+			return i18n.Errorf("%q isn't a code repository's name.", r)
 		}
 	}
 	for _, id := range a.Integrations {
 		if !ValidFolderName(id) {
-			return fmt.Errorf("%q isn't an integration's ID.", id)
+			return i18n.Errorf("%q isn't an integration's ID.", id)
 		}
 	}
 	for _, id := range a.Modules {
 		if !ValidFolderName(id) {
-			return fmt.Errorf("%q isn't a module's ID.", id)
+			return i18n.Errorf("%q isn't a module's ID.", id)
 		}
 	}
 	return nil

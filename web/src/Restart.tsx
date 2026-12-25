@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from './api'
+import { t } from './i18n'
 import { CheckIcon, RefreshIcon } from './icons'
 import { Dialog, errorText } from './ui'
 
@@ -12,12 +13,12 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 // RestartButton restarts Swarble, once confirmed in a dialog. onBack is
 // called once it is back.
-export function RestartButton({ onBack, label = 'Restart Swarble', className = 'ghost small-btn' }: { onBack: () => void; label?: string; className?: string }) {
+export function RestartButton({ onBack, label, className = 'ghost small-btn' }: { onBack: () => void; label?: string; className?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)}>
-        <RefreshIcon size={14} /> {label}
+        <RefreshIcon size={14} /> {label ?? t.restart.button}
       </button>
       {open && <RestartDialog onClose={() => setOpen(false)} onBack={onBack} />}
     </>
@@ -50,25 +51,25 @@ function RestartDialog({ onClose, onBack }: { onClose: () => void; onBack: () =>
         return
       }
     }
-    setError('Swarble hasn’t come back within a minute. Its log says why: swarble logs, or docker compose logs in Docker.')
+    setError(t.restart.notBack('swarble logs', 'docker compose logs')) // i18n-ignore: commands
   }
 
   return (
     <Dialog
-      title={phase === 'back' ? 'Swarble is back' : 'Restart Swarble?'}
+      title={phase === 'back' ? t.restart.back : t.restart.ask}
       onClose={onClose}
       footer={
         phase === 'back' ? (
           <button className="primary" onClick={onClose} data-autofocus>
-            Done
+            {t.common.done}
           </button>
         ) : (
           <>
             <button className="ghost" onClick={onClose}>
-              {phase === 'restarting' ? 'Close' : 'Cancel'}
+              {phase === 'restarting' ? t.common.close : t.common.cancel}
             </button>
             <button className="primary" onClick={restart} disabled={phase === 'restarting'}>
-              {phase === 'restarting' ? 'Restarting…' : 'Restart'}
+              {phase === 'restarting' ? t.restart.restarting : t.restart.restart}
             </button>
           </>
         )
@@ -77,13 +78,10 @@ function RestartDialog({ onClose, onBack }: { onClose: () => void; onBack: () =>
       {phase === 'back' ? (
         <p className="banner ok">
           <CheckIcon />
-          <span>It restarted, and found the runners again.</span>
+          <span>{t.restart.backAbout}</span>
         </p>
       ) : (
-        <p>
-          It stops and starts again in a few seconds, finding newly installed runners and reading its settings again. Runs going
-          now stop; queued ones start once it is back.
-        </p>
+        <p>{t.restart.about}</p>
       )}
       {error && <p className="form-error">{error}</p>}
     </Dialog>

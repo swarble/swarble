@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -35,7 +36,7 @@ func (s *Store) scanIntegration(row scanner) (models.Integration, error) {
 		}
 		if err != nil {
 			in.Secrets = map[string]string{}
-			in.Problem = "Its secrets can't be read with this server's secret.key: an admin enters them again."
+			in.Problem = i18n.Mark("Its secrets can't be read with this server's secret.key: an admin enters them again.")
 		}
 	}
 	return in, nil

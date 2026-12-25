@@ -3,6 +3,7 @@ import { cardAnchor } from '../AgentCard'
 import type { Agent, Handoff, Run, Unread } from '../api'
 import { FaceArt, faceOf, shade, toneOf, type Face, type Mood } from '../avatars'
 import { plain, postURL, queueText, waits, waitsFor, type Issue } from '../format'
+import { locale, t } from '../i18n'
 import { ClockIcon, FitIcon, MutedIcon, PlusIcon, SoundIcon, ZoomInIcon, ZoomOutIcon } from '../icons'
 import { Bookshelf, Box, CoffeeTable, ControlPanel, Counter, Mug, Plant, Printer, Rug, Sofa, WaterCooler, Whiteboard } from './furniture'
 import { usePanZoom, type PanZoom } from './panzoom'
@@ -71,7 +72,7 @@ function moodOf(pr: Presence): Mood | undefined {
 
 /** The status pill's text: nothing while idle. */
 function statusLabel(pr: Presence) {
-  return { working: 'Working', queued: 'Queued', failed: 'Last run failed', idle: '' }[pr.status]
+  return { working: t.office.status.working, queued: t.office.status.queued, failed: t.office.status.failed, idle: '' }[pr.status]
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
@@ -240,7 +241,7 @@ export function Office({
       <section
         ref={frame}
         className={`iso-office${zoom.moved ? ' is-moved' : ''}${zoom.active ? ' is-dragging' : ''}`}
-        aria-label="Office floor"
+        aria-label={t.office.floor}
         style={{ '--vbw': vbw, '--ratio': vbw / vbh } as CSSProperties}
       >
         <div className="iso-fit">
@@ -269,7 +270,7 @@ export function Office({
               ))}
               {walkers(things.length)}
             </svg>
-            <ul className="iso-overlays" aria-label="Desks">
+            <ul className="iso-overlays" aria-label={t.office.desks}>
               {places.map(({ a, d }, i) =>
                 // Desks further front stack over the ones behind them; the labels over all the heads, in bands (see .iso-overlays).
                 a ? (
@@ -324,8 +325,8 @@ export function Office({
                   onMouseLeave={() => setPanelHover(false)}
                   onFocus={() => setPanelHover(true)}
                   onBlur={() => setPanelHover(false)}
-                  aria-label="Settings"
-                  title="Settings: the company, its people, memory and files, and what agents run on"
+                  aria-label={t.office.settings}
+                  title={t.office.settingsAbout}
                 />
               </li>
             </ul>
@@ -348,8 +349,8 @@ function MuteButton() {
       className="iso-mute"
       onClick={() => setMuted(!muted)}
       aria-pressed={muted}
-      aria-label="Mute the office"
-      title={muted ? 'The office is muted. Turn its sounds on' : 'Mute the office'}
+      aria-label={t.office.mute}
+      title={muted ? t.office.muted : t.office.mute}
     >
       {muted ? <MutedIcon size={16} /> : <SoundIcon size={16} />}
     </button>
@@ -384,7 +385,7 @@ function FreeSeat({
     return (
       <li style={depth}>
         <span className="iso-plate iso-plate-free" style={at(iso(x + 2, y + 2.95))}>
-          A free desk for the first agent
+          {t.office.freeDesk}
         </span>
       </li>
     )
@@ -399,10 +400,10 @@ function FreeSeat({
         className="iso-hit"
         style={hitBox(iso, x, y, at, vbw, vbh)}
         onClick={onNew}
-        aria-label="A free desk. Start your first agent"
+        aria-label={t.office.freeDeskStart}
       />
       <button type="button" className="iso-plate iso-plate-hire" style={at(iso(x + 2, y + 2.95))} onClick={onNew} tabIndex={-1}>
-        Start your first agent
+        {t.office.startFirst}
       </button>
     </li>
   )
@@ -411,15 +412,15 @@ function FreeSeat({
 /** Zooms the floor in and out, and once it is moved, fits the whole office back in. */
 function ZoomControls({ zoom }: { zoom: PanZoom }) {
   return (
-    <div className="iso-controls" role="group" aria-label="Zoom">
-      <button type="button" onClick={zoom.zoomIn} disabled={!zoom.canZoomIn} aria-label="Zoom in" title="Zoom in (or pinch, or ⌘ and scroll)">
+    <div className="iso-controls" role="group" aria-label={t.office.zoom}>
+      <button type="button" onClick={zoom.zoomIn} disabled={!zoom.canZoomIn} aria-label={t.office.zoomIn} title={t.office.zoomInHelp}>
         <ZoomInIcon />
       </button>
-      <button type="button" onClick={zoom.zoomOut} disabled={!zoom.canZoomOut} aria-label="Zoom out" title="Zoom out">
+      <button type="button" onClick={zoom.zoomOut} disabled={!zoom.canZoomOut} aria-label={t.office.zoomOut} title={t.office.zoomOut}>
         <ZoomOutIcon />
       </button>
       {zoom.moved && (
-        <button type="button" onClick={zoom.fit} aria-label="Fit the office" title="Fit the whole office">
+        <button type="button" onClick={zoom.fit} aria-label={t.office.fit} title={t.office.fitHelp}>
           <FitIcon />
         </button>
       )}
@@ -453,7 +454,7 @@ function RoomArt({ room, name }: { room: Room; name: string }) {
   }
   const wallT = 0.3 // the walls' thickness, in tiles
   // The name runs along the middle of the left wall, over what stands against it.
-  const label = `${name || 'Swarble'} office`.toUpperCase()
+  const label = t.office.wallName(name || 'Swarble').toLocaleUpperCase(locale()) // i18n-ignore: the brand, when the company has no name
   const fontSize = Math.min(20, ((D - 0.8) * 35) / Math.max(label.length * 0.72, 1))
   const [lx, ly] = iso(0, D / 2, WALL * 0.76)
 
@@ -885,6 +886,7 @@ function Seat({
   const issue = pr.issues.find((i) => i.level === 'blocked') ?? (pr.status === 'working' || pr.asleep || question || waitsOn ? undefined : pr.issues[0])
   const queue = queueText(pr)
   const said = pr.unread && !away ? pr.unread : null
+  // i18n-ignore: class names
   const cls = `iso-seat tone-${toneOf(a)} is-${pr.status}${pr.blocked ? ' alert-blocked' : ''}${pr.asleep ? ' is-asleep' : ''}${asks ? ' is-asking' : ''}${lifted || selected ? ' is-lifted' : ''}${selected ? ' is-selected' : ''}${away ? ' is-away' : ''}`
   return (
     <li className={cls} style={{ ...depth, ...idleRhythm(a.id) }} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
@@ -894,7 +896,7 @@ function Seat({
           {a.title && <span className="iso-name-role"> · {a.title}</span>}
         </span>
         {pr.todos >= SHOWN_QUEUE && (
-          <span className="iso-name-count" title={`${pr.todos} tasks: the one it works on, and those that wait their turn`}>
+          <span className="iso-name-count" title={t.office.tasks(pr.todos)}>
             {pr.todos > 99 ? '99+' : pr.todos}
           </span>
         )}
@@ -911,8 +913,8 @@ function Seat({
           className="iso-say"
           style={at(iso(x + 2, y + 1.0, HEAD + HEAD_R + 1))}
           onClick={(e) => onOpen(anchor(e.currentTarget))}
-          aria-label={`${said.count} unread from ${a.name}: ${plain(said.text)}`}
-          title={said.count > 1 ? `${said.count} unread, the oldest first` : 'Unread'}
+          aria-label={t.office.unreadFrom(said.count, a.name, plain(said.text))}
+          title={t.office.unread(said.count)}
           {...cardAnchor}
         >
           <span className="iso-say-text">{clip(plain(said.text), 110)}</span>
@@ -926,6 +928,7 @@ function Seat({
       ) : pr.asleep ? (
         // Its runner is off: it dozes until an admin turns it on.
         <span className="iso-bubble bubble-sleep" style={at(head)} aria-hidden="true" title={pr.asleep}>
+          {/* i18n-ignore: a snore, drawn */}
           z<small>z</small>
         </span>
       ) : asks ? (
@@ -957,7 +960,16 @@ function Seat({
         aria-haspopup="dialog"
         aria-expanded={selected}
         {...cardAnchor}
-        aria-label={`${a.name}${a.title ? `, ${a.title}` : ''}${label ? `: ${label}` : ''}${pr.asleep ? ': dozing, its runner is off' : ''}${asks ? `: ${waits(pr.asking.length).toLowerCase()}` : ''}${waitsOn ? `: ${waitsFor(pr.waiting, agents).toLowerCase()}` : ''}${pr.todos >= SHOWN_QUEUE ? `, ${pr.todos} tasks` : ''}${away ? ', out for a stroll' : ''}. Show what it is doing`}
+        aria-label={t.office.seatLabel({
+          name: a.name,
+          title: a.title,
+          status: label,
+          asleep: !!pr.asleep,
+          waits: asks ? waits(pr.asking.length) : '',
+          waitsFor: waitsOn ? waitsFor(pr.waiting, agents) : '',
+          tasks: pr.todos >= SHOWN_QUEUE ? pr.todos : 0,
+          away,
+        })}
         title={[`${a.name}${a.title ? ` · ${a.title}` : ''}`, pr.asleep, pr.line].filter(Boolean).join('\n')}
       />
       {issue ? (
@@ -975,7 +987,7 @@ function Seat({
           className="iso-plate status-pill status-asking iso-plate-ask"
           style={plate}
           href={`${postURL(pr.asking[0])}/reply`}
-          title="Open the question, to answer it"
+          title={t.office.openQuestion}
         >
           <i aria-hidden="true" />
           {waits(pr.asking.length)} →
@@ -985,7 +997,7 @@ function Seat({
           className="iso-plate status-pill status-waiting iso-plate-ask iso-plate-wait"
           style={plate}
           href={postOf(pr.waiting)}
-          title="Open the post it waits on"
+          title={t.office.openWaitedPost}
         >
           <i aria-hidden="true" />
           {waitsFor(pr.waiting, agents)} →
@@ -995,7 +1007,7 @@ function Seat({
           <i aria-hidden="true" />
           {pr.status === 'working' && pr.line ? clip(pr.line, 44) : label}
           {pr.status === 'working' && queue.short && <span className={`iso-queue${queue.stuck ? ' is-stuck' : ''}`}> · {queue.short}</span>}
-          {pr.status === 'queued' && <span className="iso-queue"> · starts in a moment</span>}
+          {pr.status === 'queued' && <span className="iso-queue"> · {t.office.startsInAMoment}</span>}
         </span>
       ) : null}
     </li>

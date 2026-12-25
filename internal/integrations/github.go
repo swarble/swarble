@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/github"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
@@ -17,22 +18,23 @@ import (
 var githubKind = Kind{
 	Type: "github",
 	Name: "GitHub",
-	Description: "Lets agents read and search repositories, issues and pull requests, open, change, label, assign and close issues, open pull " +
+	Description: i18n.Mark("Lets agents read and search repositories, issues and pull requests, open, change, label, assign and close issues, open pull " +
 		"requests and comment on issues and pull requests on GitHub, as the token's account. They can't merge or close pull requests, or delete " +
-		"anything. To push code, give them a code repository too.",
+		"anything. To push code, give them a code repository too."),
 	Fields: []Field{
-		{Key: github.FieldToken, Label: "Access token", Secret: true, Required: true,
-			Help: "A fine-grained personal access token with Contents, Issues and Pull requests set to Read and write, for the repositories " +
-				"agents may work on.",
+		{Key: github.FieldToken, Label: i18n.Mark("Access token"), Secret: true, Required: true,
+			Help: i18n.Mark("A fine-grained personal access token with Contents, Issues and Pull requests set to Read and write, for the repositories " +
+				"agents may work on."),
 			HelpURL: "https://github.com/settings/personal-access-tokens/new", normalize: normalizeToken},
-		{Key: github.FieldAccount, Label: "Account", Placeholder: "octocat",
-			Help: "The GitHub account the token belongs to. Filled in when you connect.", normalize: github.NormalizeLogin},
-		{Key: github.FieldRepos, Label: "Repositories to work on", Placeholder: "acme/web, acme/api", List: true,
-			Help: "Owner/name, separated by commas. Agents' GitHub tools reach only these; empty means every repository the token reaches.",
+		{Key: github.FieldAccount, Label: i18n.Mark("Account"), Placeholder: "octocat",
+			Help: i18n.Mark("The GitHub account the token belongs to. Filled in when you connect."), normalize: github.NormalizeLogin},
+		{Key: github.FieldRepos, Label: i18n.Mark("Repositories to work on"), Placeholder: "acme/web, acme/api", List: true,
+			Help: i18n.Mark("Owner/name, separated by commas. Agents' GitHub tools reach only these; empty means every repository the " +
+				"token reaches."),
 			normalize: github.ParseRepos},
 	},
 	// "@octocat · acme/web, acme/api"
-	summary: func(v map[string]string) string {
+	summary: func(lang string, v map[string]string) string {
 		account, repos := v[github.FieldAccount], v[github.FieldRepos]
 		switch {
 		case account != "" && repos != "":
@@ -59,13 +61,14 @@ var githubKind = Kind{
 		c := github.NewClient(v[github.FieldToken])
 		a, err := c.User(ctx)
 		if err != nil {
-			return TestResult{}, err
+			return TestResult{}, github.Translatable(err)
 		}
 		who := a.Login
 		if a.Name != "" {
 			who += " (" + a.Name + ")"
 		}
-		res := TestResult{Message: fmt.Sprintf("Connected to GitHub as %s.", who), Account: &a, Fill: map[string]string{github.FieldAccount: a.Login}}
+		res := TestResult{Message: i18n.Sprintf(i18n.Language(ctx), "Connected to GitHub as %s.", who), Account: &a,
+			Fill: map[string]string{github.FieldAccount: a.Login}}
 		// The repositories are for picking; the connection works without them.
 		if repos, err := c.Repos(ctx); err == nil {
 			res.Repositories = repos

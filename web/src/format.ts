@@ -1,13 +1,24 @@
 // How the UI writes times, sizes, statuses and the like.
 import type { Agent, Handoff, HandoffKind, Info, Run, RunStatus } from './api'
+import { locale, t } from './i18n'
 import type { Presence } from './office/Office'
 
 export const statusLabel: Record<RunStatus, string> = {
-  queued: 'Queued',
-  running: 'Working',
-  done: 'Done',
-  failed: 'Failed',
-  stopped: 'Stopped',
+  get queued() {
+    return t.format.status.queued
+  },
+  get running() {
+    return t.format.status.running
+  },
+  get done() {
+    return t.format.status.done
+  },
+  get failed() {
+    return t.format.status.failed
+  },
+  get stopped() {
+    return t.format.status.stopped
+  },
 }
 
 export const isActive = (r: Run) => r.status === 'queued' || r.status === 'running'
@@ -59,22 +70,21 @@ export function postState(root: Run): PostState {
 
 // names joins the names of agents ids, as a sentence says them.
 export function names(ids: string[], agents: Agent[] | null | undefined) {
-  const list = ids.map((id) => agents?.find((a) => a.id === id)?.name ?? id)
-  return list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
+  return t.common.and(ids.map((id) => agents?.find((a) => a.id === id)?.name ?? id))
 }
 
 // money writes an amount of US dollars: "$3.20", "$25", "$1,250".
 export const money = (usd: number) =>
-  `$${usd.toLocaleString('en-US', usd >= 1000 || Number.isInteger(usd) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  `$${usd.toLocaleString(locale(), usd >= 1000 || Number.isInteger(usd) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 // passedAs says what an agent passed colleague to, as kind ("" or
 // undefined for a part of the task), the way a comment's foot says it.
 export const passedAs = (kind: HandoffKind | undefined, to: string) =>
-  kind === 'hand_over' ? `Handed ${to} the task` : kind === 'question' ? `Asked ${to} a question` : `Gave ${to} a part of the task`
+  kind === 'hand_over' ? t.format.handedTask(to) : kind === 'question' ? t.format.askedQuestion(to) : t.format.gavePart(to)
 
 // passedWord is the word beside "Writer → Analyst" for what was passed:
 // none for a part of the task.
-export const passedWord = (kind: HandoffKind | undefined) => (kind === 'hand_over' ? 'hands over' : kind === 'question' ? 'asks' : '')
+export const passedWord = (kind: HandoffKind | undefined) => (kind === 'hand_over' ? t.format.handsOver : kind === 'question' ? t.format.asks : '')
 
 // clip cuts text to at most n characters, with an ellipsis if it cut.
 export const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text)
@@ -118,27 +128,27 @@ export function agentIdFor(name: string, taken: string[]) {
 
 // ago says how long ago ms was: "just now", "5 min ago", "yesterday".
 export function ago(ms: number) {
-  if (!ms) return 'never'
+  if (!ms) return t.format.never
   const s = Math.round((Date.now() - ms) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  if (s < 2 * 86400) return 'yesterday'
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)} days ago`
-  return new Date(ms).toLocaleDateString()
+  if (s < 60) return t.format.justNow
+  if (s < 3600) return t.format.minAgo(Math.floor(s / 60))
+  if (s < 86400) return t.format.hoursAgo(Math.floor(s / 3600))
+  if (s < 2 * 86400) return t.format.yesterday
+  if (s < 7 * 86400) return t.format.daysAgo(Math.floor(s / 86400))
+  return new Date(ms).toLocaleDateString(locale())
 }
 
 // size writes a number of bytes as people read it: "4 KB".
 export function size(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024) return t.format.bytes(`${bytes}`)
+  if (bytes < 1024 * 1024) return t.format.kilobytes(`${Math.round(bytes / 1024)}`)
+  return t.format.megabytes((bytes / 1024 / 1024).toFixed(1))
 }
 
 // runFacts says who gave a run, when, how long it took and what it cost.
 export function runFacts(run: Run) {
-  const facts = [run.user_name || (run.user_id ? 'someone who left' : 'before sign-in'), ago(run.created_at)]
-  if (run.started_at && run.finished_at) facts.push(`took ${Math.round((run.finished_at - run.started_at) / 1000)} s`)
+  const facts = [run.user_name || (run.user_id ? t.format.someoneWhoLeft : t.format.beforeSignIn), ago(run.created_at)]
+  if (run.started_at && run.finished_at) facts.push(t.format.took(Math.round((run.finished_at - run.started_at) / 1000)))
   if (run.cost_usd > 0) facts.push(`$${run.cost_usd.toFixed(2)}`)
   return facts.join(' · ')
 }
@@ -147,7 +157,7 @@ export function runFacts(run: Run) {
 export function agentFacts(a: Agent, info: Info | null) {
   const runner = info?.runners.find((r) => r.id === a.runner)?.name ?? a.runner
   const provider = info?.providers.find((p) => p.id === a.provider)?.name ?? a.provider
-  return [runner, provider, a.model || 'default model'].join(' · ')
+  return [runner, provider, a.model || t.format.defaultModel].join(' · ')
 }
 
 // teamOf says where agent a stands in a team, among agents: "Manages Emma
@@ -156,9 +166,9 @@ export function teamOf(a: Agent, agents: Agent[]) {
   const parts: string[] = []
   if (a.manager) {
     const team = agents.filter((o) => o.reports_to === a.id).map((o) => o.id)
-    parts.push(team.length > 0 ? `Manages ${names(team, agents)}` : 'Manager')
+    parts.push(team.length > 0 ? t.format.manages(names(team, agents)) : t.format.manager)
   }
-  if (a.reports_to) parts.push(`Reports to ${names([a.reports_to], agents)}`)
+  if (a.reports_to) parts.push(t.format.reportsTo(names([a.reports_to], agents)))
   return parts.join(' · ')
 }
 
@@ -166,8 +176,8 @@ export function teamOf(a: Agent, agents: Agent[]) {
 // has one: "$3.20 of $25 this month"; '' if it has none and spent nothing.
 export function spentText(a: Agent) {
   const spent = a.spent ?? 0
-  if (a.budget) return `${money(spent)} of ${money(a.budget)} this month`
-  return spent > 0 ? `${money(spent)} this month` : ''
+  if (a.budget) return t.format.spentOf(money(spent), money(a.budget))
+  return spent > 0 ? t.format.spent(money(spent)) : ''
 }
 
 // overBudget says whether agent a's runs cost its whole budget this month,
@@ -186,7 +196,7 @@ export function blockedBy(a: Agent, info: Info | null) {
 // off, so it waits on purpose, and nothing is broken; '' if it doesn't.
 export function asleepWhy(a: Agent, info: Info | null) {
   const runner = info?.runners.find((r) => r.id === a.runner)
-  return runner && runner.path && !runner.enabled ? `${runner.name} is turned off on this computer.` : ''
+  return runner && runner.path && !runner.enabled ? t.format.runnerOff(runner.name) : ''
 }
 
 // Issue is something that keeps an agent from working: from working at all
@@ -208,37 +218,27 @@ export function issuesOf(a: Agent, info: Info | null): Issue[] {
   const issues: Issue[] = []
   const blocked = (label: string, text: string, fix: string, fixLabel: string) => issues.push({ level: 'blocked', label, text, fix, fixLabel })
   const partial = (label: string, text: string) =>
-    issues.push({ level: 'partial', label, text, fix: '#/settings/access', fixLabel: 'Turn it on in Computer access' })
+    issues.push({ level: 'partial', label, text, fix: '#/settings/access', fixLabel: t.format.turnOnAccess })
   const runner = info.runners.find((r) => r.id === a.runner)
   const provider = info.providers.find((p) => p.id === a.provider)
   if (runner && !runner.path) {
-    blocked('Needs setup', `${runner.name} isn't installed on this computer.`, '#/settings/ai', 'Set it up in Settings → AI')
+    blocked(t.format.needsSetup, t.format.notInstalled(runner.name), '#/settings/ai', t.format.setUpAI)
   } else if (runner && provider && !runner.ready[provider.id]) {
     blocked(
-      'Needs setup',
-      provider.local
-        ? `${provider.name} doesn't answer at its address.`
-        : `${runner.name} has nothing to think with: no ${provider.name} API key, and it isn't signed in to ${provider.name} on this computer.`,
+      t.format.needsSetup,
+      provider.local ? t.format.noAnswer(provider.name) : t.format.nothingToThinkWith(runner.name, provider.name),
       '#/settings/ai',
-      'Set it up in Settings → AI',
+      t.format.setUpAI,
     )
   }
   if (overBudget(a)) {
-    blocked(
-      'Budget used up',
-      'It has used its budget for this month: it starts no run until next month.',
-      `#/agents/${a.id}/edit`,
-      'Raise its budget',
-    )
+    blocked(t.format.budgetUsedUp, t.format.budgetUsedUpText, `#/agents/${a.id}/edit`, t.format.raiseBudget)
   }
   const access = info.access
-  if (a.tools.includes('run') && !access.commands)
-    partial('Commands are off', 'It may run commands, but Computer access turns them off for every agent.')
-  if (a.tools.includes('web') && !access.web) partial('The web is off', 'It may use the web, but Computer access turns it off for every agent.')
-  if (a.tools.includes('browser') && !access.browser)
-    partial('Its browser is off', 'It may use a browser, but Computer access turns browsers off for every agent.')
-  else if (a.tools.includes('browser') && info.browser_problem)
-    partial('No browser here', `It may use a browser, but none can run here: ${info.browser_problem}`)
+  if (a.tools.includes('run') && !access.commands) partial(t.format.commandsOff, t.format.commandsOffText)
+  if (a.tools.includes('web') && !access.web) partial(t.format.webOff, t.format.webOffText)
+  if (a.tools.includes('browser') && !access.browser) partial(t.format.browserOff, t.format.browserOffText)
+  else if (a.tools.includes('browser') && info.browser_problem) partial(t.format.noBrowser, t.format.noBrowserText(info.browser_problem))
   return issues
 }
 
@@ -295,16 +295,15 @@ export function queueText(pr: Presence) {
   const min = Math.max(1, Math.round(waited / 60000))
   const n = pr.queued
   return {
-    short: `${n} next`,
-    long: `${n === 1 ? 'A task waits its' : `${n} tasks wait their`} turn, after what it works on now; ${n === 1 ? 'it has' : 'the oldest has'} waited ${min} min.`,
+    short: t.format.queueShort(n),
+    long: t.format.queueLong(n, min),
     stuck: pr.queuedSince > 0 && waited > stuckAfter,
   }
 }
 
 // waitsFor says in words whom an agent waits for, of the work it gave
 // colleagues: "Waits for Analyst".
-export const waitsFor = (work: Handoff[], agents: Agent[] | null | undefined) =>
-  `Waits for ${names([...new Set(work.map((h) => h.to_agent))], agents)}`
+export const waitsFor = (work: Handoff[], agents: Agent[] | null | undefined) => t.format.waitsFor(names([...new Set(work.map((h) => h.to_agent))], agents))
 
 // waits says in words how many answers an agent waits for: "Waits for an answer".
-export const waits = (n: number) => (n === 1 ? 'Waits for an answer' : `Waits for ${n} answers`)
+export const waits = (n: number) => t.format.waits(n)

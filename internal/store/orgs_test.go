@@ -67,7 +67,7 @@ func TestPeopleOfBeforeOrganizations(t *testing.T) {
 func TestOtherOrganization(t *testing.T) {
 	ctx := context.Background()
 	home := open(t)
-	alex, err := home.Setup(ctx, "Acme", models.User{Name: "Alex Morgan", Email: "alex@example.com"}, password)
+	alex, err := home.Setup(ctx, "Acme", "", models.User{Name: "Alex Morgan", Email: "alex@example.com"}, password)
 	if err != nil {
 		t.Fatal(err)
 	}

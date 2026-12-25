@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -134,7 +135,8 @@ func (s *Store) suggestionCurrent(ctx context.Context, g models.Suggestion) stri
 var ErrDecided = errors.New("decided already")
 
 // DecideSuggestion accepts or declines open suggestion id, for user userID,
-// named name. Accepted, it changes the memory as it says.
+// named name. Accepted, it changes the memory as it says, saved by the
+// librarian and name, in the company's language (that of ctx).
 func (s *Store) DecideSuggestion(ctx context.Context, id int64, accept bool, userID int64, name string) (models.Suggestion, error) {
 	g, err := s.Suggestion(ctx, id)
 	if err != nil {
@@ -146,7 +148,7 @@ func (s *Store) DecideSuggestion(ctx context.Context, id int64, accept bool, use
 	status := models.SuggestionDeclined
 	if accept {
 		status = models.SuggestionAccepted
-		by := "librarian, accepted by " + name
+		by := i18n.Sprintf(i18n.Language(ctx), "librarian, accepted by %s", name)
 		switch g.Kind {
 		case models.SuggestNote:
 			change := NoteChange{Content: &g.Content}

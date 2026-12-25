@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +14,8 @@ import (
 
 	"golang.org/x/oauth2"
 	googleauth "golang.org/x/oauth2/google"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Google's addresses. Swarble only ever talks to these, never to one from
@@ -28,20 +29,17 @@ var (
 // scope lets the service account read Google Analytics, and nothing more.
 const scope = "https://www.googleapis.com/auth/analytics.readonly"
 
-// access says how a service account is given access to a property.
-const access = "Add it to the property in Google Analytics, under Admin → Property access management, as a Viewer."
-
 // api is one of Google Analytics' two APIs, for what its errors say: its
-// name as people know it, and where to turn it on in the service
-// account's project.
+// name as people know it, a brand that messages say as it is ("the %s"),
+// and where to turn it on in the service account's project.
 type api struct {
 	name      string
 	enableURL string
 }
 
 var (
-	dataAPI  = api{"the Google Analytics Data API", "https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com"}
-	adminAPI = api{"the Google Analytics Admin API", "https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com"}
+	dataAPI  = api{"Google Analytics Data API", "https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com"}
+	adminAPI = api{"Google Analytics Admin API", "https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com"}
 )
 
 // Client reads Google Analytics as a service account.
@@ -59,7 +57,7 @@ func NewClient(key string, hc *http.Client) (*Client, error) {
 	}
 	cfg, err := googleauth.JWTConfigFromJSON([]byte(key), scope)
 	if err != nil {
-		return nil, errors.New("the service account key can't be read: choose its JSON key file, or paste all of it, in Swarble's Settings → Integrations")
+		return nil, i18n.Errorf("the service account key can't be read: choose its JSON key file, or paste all of it, in Swarble's Settings → Integrations")
 	}
 	cfg.TokenURL = tokenURL
 	// The token source keeps its context for the tokens it fetches later.
@@ -72,7 +70,8 @@ func NewClient(key string, hc *http.Client) (*Client, error) {
 // Account is the service account's email.
 func (c *Client) Account() string { return c.account }
 
-// apiError is an answer of Google Analytics that isn't a success.
+// apiError is an answer of Google Analytics that isn't a success, as
+// answerError reads it.
 type apiError struct {
 	api     api
 	status  int
@@ -81,38 +80,34 @@ type apiError struct {
 	account string
 }
 
-func (e *apiError) Error() string {
-	name := upper(e.api.name)
+// said is e as people read it, in their language (see i18n.Errorf), and
+// as agents read it, in English.
+func (e *apiError) said() error {
+	name := e.api.name
 	msg := strings.TrimSuffix(cmp.Or(e.message, http.StatusText(e.status)), ".")
 	switch {
 	case e.reason == "SERVICE_DISABLED" || e.reason == "accessNotConfigured" || strings.Contains(e.message, "has not been used in project") ||
 		strings.Contains(e.message, "it is disabled"):
-		return fmt.Sprintf("%s isn't turned on in the service account's Google Cloud project: turn it on at %s, wait a minute and try again.", name, e.api.enableURL)
+		return i18n.Errorf("The %s isn't turned on in the service account's Google Cloud project: turn it on at %s, wait a minute and try "+
+			"again.", name, e.api.enableURL)
 	case e.status == http.StatusUnauthorized:
-		return "Google rejected the service account key. It may have been deleted: make a new key and choose it in Swarble's Settings → Integrations."
+		return i18n.Errorf("Google rejected the service account key. It may have been deleted: make a new key and choose it in Swarble's Settings → Integrations.")
 	case e.status == http.StatusTooManyRequests || e.reason == "RESOURCE_EXHAUSTED" || e.reason == "rateLimitExceeded":
-		return fmt.Sprintf("%s's rate limit or the property's quota was reached (%s). Try again later.", name, msg)
+		return i18n.Errorf("The %s's rate limit or the property's quota was reached (%s). Try again later.", name, msg)
 	case e.status == http.StatusForbidden:
-		return fmt.Sprintf("%s refused the service account %s: %s. %s", name, e.account, msg, access)
+		return i18n.Errorf("The %s refused the service account %s: %s. Add it to the property in Google Analytics, under Admin → Property access "+
+			"management, as a Viewer.", name, e.account, msg)
 	case e.status == http.StatusNotFound:
-		return fmt.Sprintf("%s found no such thing: %s.", name, msg)
+		return i18n.Errorf("The %s found no such thing: %s.", name, msg)
 	case e.status == http.StatusBadRequest:
-		return fmt.Sprintf("%s refused the request: %s.", name, msg)
+		return i18n.Errorf("The %s refused the request: %s.", name, msg)
 	}
-	return fmt.Sprintf("%s answered %d: %s.", name, e.status, msg)
-}
-
-// upper is s from a capital letter.
-func upper(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return i18n.Errorf("The %s answered %d: %s.", name, e.status, msg)
 }
 
 // do sends a request to u, of API a, with body as JSON (none if nil), and
 // decodes the answer into out (unless nil). An answer that isn't a success
-// is an *apiError.
+// is an error as apiError says it.
 func (c *Client) do(ctx context.Context, a api, method, u string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -137,7 +132,7 @@ func (c *Client) do(ctx context.Context, a api, method, u string, body, out any)
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {
-		return fmt.Errorf("could not read the answer of %s: %w", a.name, err)
+		return i18n.Errorf("could not read the answer of the %s: %w", a.name, err)
 	}
 	if res.StatusCode >= 300 {
 		return c.answerError(a, res.StatusCode, raw)
@@ -146,7 +141,7 @@ func (c *Client) do(ctx context.Context, a api, method, u string, body, out any)
 		return nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("the answer of %s can't be read: %v", a.name, err)
+		return i18n.Errorf("the answer of the %s can't be read: %v", a.name, err)
 	}
 	return nil
 }
@@ -163,18 +158,19 @@ func transportError(a api, err error) error {
 		}
 		json.Unmarshal(re.Body, &answer)
 		why := cmp.Or(re.ErrorDescription, answer.Description, re.ErrorCode, answer.Error, "no reason given")
-		return fmt.Errorf("Google rejected the service account key (%s). It may have been deleted or its service account disabled: "+
+		return i18n.Errorf("Google rejected the service account key (%s). It may have been deleted or its service account disabled: "+
 			"make a new key and choose it in Swarble's Settings → Integrations.", strings.TrimSuffix(why, "."))
 	}
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return fmt.Errorf("could not reach %s: %w", a.name, err)
+	return i18n.Errorf("could not reach the %s: %w", a.name, err)
 }
 
 // answerError reads Google's error answer: {"error": {"code", "message",
-// "status", "errors": [{"reason"}], "details": [{"reason"}]}}.
+// "status", "errors": [{"reason"}], "details": [{"reason"}]}}, and says it
+// (see apiError.said).
 func (c *Client) answerError(a api, status int, raw []byte) error {
 	var b struct {
 		Error struct {
@@ -208,5 +204,5 @@ func (c *Client) answerError(a api, status int, raw []byte) error {
 			e.message = http.StatusText(status)
 		}
 	}
-	return e
+	return e.said()
 }

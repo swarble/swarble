@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Agent, type AgentInput, type Info } from './api'
 import { AccessFields, BudgetField, IdentityFields, InstructionsField, IntegrationsField, ModulesField, TeamFields, ThinksWith } from './AgentFields'
 import { faceOf } from './avatars'
+import { t } from './i18n'
 import { TrashIcon } from './icons'
 import { errorText, PageHead } from './ui'
 
@@ -64,46 +65,46 @@ export function AgentForm({
 
   return (
     <>
-      <PageHead title={`Edit ${agent.name}`}>Its skills are on their own tab, and its memory on its own.</PageHead>
+      <PageHead title={t.agentForm.title(agent.name)}>{t.agentForm.about}</PageHead>
       <form className="form agent-edit" onSubmit={submit}>
-        <Part title="Who it is">
+        <Part title={t.agentForm.parts.identity}>
           <IdentityFields form={form} onChange={setForm} id={agent.id} taken={others.filter((a) => a.id !== agent.id).map((a) => faceOf(a).id)} />
         </Part>
-        <Part title="How it works">
+        <Part title={t.agentForm.parts.instructions}>
           <InstructionsField form={form} onChange={setForm} />
         </Part>
-        <Part title="Thinks with">
+        <Part title={t.agentForm.parts.thinksWith}>
           <ThinksWith info={info} form={form} onChange={setForm} />
         </Part>
-        <Part title="What it may do">
+        <Part title={t.agentForm.parts.access}>
           <AccessFields info={info} form={form} onChange={setForm} />
         </Part>
-        <Part title="Integrations">
+        <Part title={t.agentForm.parts.integrations}>
           <IntegrationsField form={form} onChange={setForm} />
         </Part>
         {info.modules.length > 0 && (info.modules.some((m) => m.on) || !!agent.modules?.length) && (
-          <Part title="Modules">
+          <Part title={t.agentForm.parts.modules}>
             <ModulesField info={info} form={form} onChange={setForm} />
           </Part>
         )}
-        <Part title="Team">
+        <Part title={t.agentForm.parts.team}>
           <TeamFields form={form} onChange={setForm} id={agent.id} others={others} />
         </Part>
-        <Part title="Budget">
+        <Part title={t.agentForm.parts.budget}>
           <BudgetField form={form} onChange={setForm} isAdmin={isAdmin} spent={agent.spent ?? 0} />
         </Part>
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           {onDelete && (
             <button type="button" className="ghost danger-ghost push-left" onClick={onDelete}>
-              <TrashIcon size={15} /> Delete {agent.name}
+              <TrashIcon size={15} /> {t.agentForm.delete(agent.name)}
             </button>
           )}
           <button type="button" className="ghost" onClick={onCancel}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button className="primary" disabled={saving}>
-            Save
+            {t.common.save}
           </button>
         </div>
       </form>

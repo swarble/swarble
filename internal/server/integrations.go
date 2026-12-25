@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations"
 	"github.com/swarble/swarble/internal/integrations/slack"
 	"github.com/swarble/swarble/internal/integrations/telegram"
@@ -23,17 +24,19 @@ import (
 // listIntegrations answers GET /api/integrations: the integrations, by
 // name, without their secrets, the kinds there are, and the manifest of
 // the Slack app to make for Swarble ({integrations, types,
-// slack_manifest}), for everyone who picks them for agents.
+// slack_manifest}), for everyone who picks them for agents, in the
+// company's language.
 func (s *server) listIntegrations(c *gin.Context) {
 	list, err := s.store.Integrations(c.Request.Context())
 	if err != nil {
 		fail(c, err)
 		return
 	}
+	lang := i18n.Language(c.Request.Context())
 	for i := range list {
-		list[i] = integrations.View(list[i])
+		list[i] = integrations.View(lang, list[i])
 	}
-	c.JSON(http.StatusOK, gin.H{"integrations": list, "types": integrations.Kinds, "slack_manifest": slack.Manifest("Swarble")})
+	c.JSON(http.StatusOK, gin.H{"integrations": list, "types": integrations.KindsIn(lang), "slack_manifest": slack.Manifest(lang, "Swarble")})
 }
 
 // integrationInput is an integration as an admin adds or changes it, or
@@ -57,11 +60,11 @@ func checkIntegration(c *gin.Context, in models.Integration, list []models.Integ
 			continue
 		}
 		if strings.EqualFold(o.Name, in.Name) {
-			writeError(c, http.StatusConflict, "There is an integration called "+o.Name+" already: give this one another name.")
+			writeError(c, http.StatusConflict, "There is an integration called %s already: give this one another name.", o.Name)
 			return false
 		}
 		if in.Type == "telegram" && o.Type == "telegram" && in.Secrets[telegram.FieldToken] != "" && o.Secrets[telegram.FieldToken] == in.Secrets[telegram.FieldToken] {
-			writeError(c, http.StatusConflict, sentence(integrations.ErrSameBot.Error()))
+			writeError(c, http.StatusConflict, "Another Telegram integration has this bot: Telegram lets one program at a time hear a bot, so make another with @BotFather")
 			return false
 		}
 	}
@@ -94,9 +97,9 @@ func (s *server) addIntegration(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "Swarble keeps at most 50 integrations: remove one first.")
 		return
 	}
-	values, secrets, err := integrations.Merge(k, models.Integration{}, body.Values)
+	values, secrets, err := integrations.Merge(i18n.Language(c.Request.Context()), k, models.Integration{}, body.Values)
 	if err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	in := models.Integration{Type: k.Type, Values: values, Secrets: secrets}
@@ -116,7 +119,7 @@ func (s *server) addIntegration(c *gin.Context) {
 	}
 	slog.Info("integration added", "integration", in.ID, "type", in.Type)
 	s.wakeBots()
-	c.JSON(http.StatusCreated, integrations.View(in))
+	c.JSON(http.StatusCreated, integrations.View(i18n.Language(c.Request.Context()), in))
 }
 
 // uniqueName is name, or "name 2", "name 3"… if an integration of list has
@@ -145,13 +148,13 @@ func (s *server) updateIntegration(c *gin.Context) {
 	}
 	k := integrations.KindOf(in.Type)
 	if k == nil {
-		writeError(c, http.StatusConflict, "This Swarble doesn't know integrations of the kind "+in.Type+": remove it.")
+		writeError(c, http.StatusConflict, "This Swarble doesn't know integrations of the kind %s: remove it.", in.Type)
 		return
 	}
 	if body.Values != nil {
-		values, secrets, err := integrations.Merge(k, in, body.Values)
+		values, secrets, err := integrations.Merge(i18n.Language(c.Request.Context()), k, in, body.Values)
 		if err != nil {
-			writeError(c, http.StatusBadRequest, err.Error())
+			writeErr(c, http.StatusBadRequest, err)
 			return
 		}
 		in.Values, in.Secrets = values, secrets
@@ -174,7 +177,7 @@ func (s *server) updateIntegration(c *gin.Context) {
 	}
 	slog.Info("integration changed", "integration", in.ID)
 	s.wakeBots()
-	c.JSON(http.StatusOK, integrations.View(in))
+	c.JSON(http.StatusOK, integrations.View(i18n.Language(c.Request.Context()), in))
 }
 
 // deleteIntegration answers DELETE /api/integrations/:id. The agents that
@@ -237,9 +240,9 @@ func (s *server) testIntegration(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "Swarble has no integration of that kind.")
 		return
 	}
-	values, secrets, err := integrations.Merge(k, stored, body.Values)
+	values, secrets, err := integrations.Merge(i18n.Language(c.Request.Context()), k, stored, body.Values)
 	if err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	res := integrations.Test(c.Request.Context(), k, models.Integration{Values: values, Secrets: secrets}.Settings())
@@ -279,7 +282,7 @@ func (s *server) telegramLink(c *gin.Context) {
 	}
 	link, err := s.host.Bots.Link(c.Request.Context(), in)
 	if err != nil {
-		writeError(c, http.StatusBadGateway, sentence(err.Error()))
+		writeErr(c, http.StatusBadGateway, errors.New(sentence(i18n.Text(i18n.Language(c.Request.Context()), err)))) // what Telegram said
 		return
 	}
 	c.JSON(http.StatusOK, link)
@@ -294,7 +297,7 @@ func (s *server) telegramChats(c *gin.Context) {
 	}
 	bot, chats, err := s.host.Bots.Chats(c.Request.Context(), in)
 	if err != nil {
-		writeError(c, http.StatusBadGateway, sentence(err.Error()))
+		writeErr(c, http.StatusBadGateway, errors.New(sentence(i18n.Text(i18n.Language(c.Request.Context()), err)))) // what Telegram said
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"bot": bot, "chats": chats})

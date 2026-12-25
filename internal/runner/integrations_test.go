@@ -97,13 +97,14 @@ for a in "$@"; do case "$a" in --mcp-config=*) cp "${a#--mcp-config=}" mcp-copy.
 	}
 	json.Unmarshal([]byte(readFile(t, a.Workspace, "mcp-copy.json")), &config)
 	url := config.MCPServers[mail.ID]["url"]
-	// Its integration's, and Swarble's own, for artifacts.
+	// Its integration's, and Swarble's own.
 	if config.MCPServers[mail.ID]["type"] != "http" || !strings.HasPrefix(url, "http://127.0.0.1:") || len(config.MCPServers) != 2 ||
 		config.MCPServers["swarble"]["type"] != "http" {
 		t.Fatalf("the run's MCP servers: %+v", config)
 	}
 	args := readFile(t, a.Workspace, "args.txt")
-	if !strings.Contains(args, "# Integrations") || !strings.Contains(args, "# Artifacts") || !strings.Contains(args, "publish_artifact") || !strings.Contains(args, "Email (Support inbox): you work in the mailbox ada@acme.com") ||
+	// Artifacts are off, as Swarble runs unless SWARBLE_ARTIFACTS=1: it isn't told of them.
+	if !strings.Contains(args, "# Integrations") || strings.Contains(args, "# Artifacts") || strings.Contains(args, "publish_artifact") || !strings.Contains(args, "Email (Support inbox): you work in the mailbox ada@acme.com") ||
 		!strings.Contains(args, "--allowedTools=") || !strings.Contains(args, "mcp__"+mail.ID) {
 		t.Errorf("args:\n%s", args)
 	}

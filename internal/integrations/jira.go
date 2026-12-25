@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/jira"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/models"
@@ -15,20 +16,20 @@ import (
 var jiraKind = Kind{
 	Type: "jira",
 	Name: "Jira",
-	Description: "Lets agents search and read issues, epics and projects on a Jira Cloud site, create and update issues, move them to another status " +
-		"and comment on them, as the API token's account and as far as its Jira permissions allow. They can't delete anything.",
+	Description: i18n.Mark("Lets agents search and read issues, epics and projects on a Jira Cloud site, create and update issues, move them to another status " +
+		"and comment on them, as the API token's account and as far as its Jira permissions allow. They can't delete anything."),
 	Fields: []Field{
-		{Key: jira.FieldSite, Label: "Jira site", Placeholder: "your-company.atlassian.net", Required: true,
-			Help: "The address you open Jira at. Pasting any Jira link works too.", normalize: jira.NormalizeSite},
-		{Key: jira.FieldEmail, Label: "Account email", Placeholder: "you@company.com", Required: true,
-			Help: "The Atlassian account the API token belongs to. Agents see what this account sees.", normalize: normalizeEmail},
-		{Key: jira.FieldAPIToken, Label: "API token", Secret: true, Required: true,
-			Help: "Create one under Atlassian account → Security → API tokens.", HelpURL: "https://id.atlassian.com/manage-profile/security/api-tokens",
+		{Key: jira.FieldSite, Label: i18n.Mark("Jira site"), Placeholder: "your-company.atlassian.net", Required: true,
+			Help: i18n.Mark("The address you open Jira at. Pasting any Jira link works too."), normalize: jira.NormalizeSite},
+		{Key: jira.FieldEmail, Label: i18n.Mark("Account email"), Placeholder: "you@company.com", Required: true,
+			Help: i18n.Mark("The Atlassian account the API token belongs to. Agents see what this account sees."), normalize: normalizeEmail},
+		{Key: jira.FieldAPIToken, Label: i18n.Mark("API token"), Secret: true, Required: true,
+			Help: i18n.Mark("Create one under Atlassian account → Security → API tokens."), HelpURL: "https://id.atlassian.com/manage-profile/security/api-tokens",
 			normalize: normalizeToken},
-		{Key: jira.FieldProjects, Label: "Projects to work on", Placeholder: "PROJ, OPS", List: true,
-			Help: "Project keys. Agents reach only these; empty means every project the account sees.", normalize: jira.ParseProjects},
+		{Key: jira.FieldProjects, Label: i18n.Mark("Projects to work on"), Placeholder: "PROJ, OPS", List: true,
+			Help: i18n.Mark("Project keys. Agents reach only these; empty means every project the account sees."), normalize: jira.ParseProjects},
 	},
-	summary: func(v map[string]string) string { return v[jira.FieldSite] },
+	summary: func(lang string, v map[string]string) string { return v[jira.FieldSite] },
 	// acme.atlassian.net → "Acme Jira"
 	defaultName: func(v map[string]string) string {
 		label, _, _ := strings.Cut(v[jira.FieldSite], ".")
@@ -41,13 +42,13 @@ var jiraKind = Kind{
 		c := jira.NewClient(v[jira.FieldSite], v[jira.FieldEmail], v[jira.FieldAPIToken])
 		u, err := c.Myself(ctx)
 		if err != nil {
-			return TestResult{}, err
+			return TestResult{}, jira.Translatable(err)
 		}
 		who := u.DisplayName
 		if u.EmailAddress != "" {
 			who += " (" + u.EmailAddress + ")"
 		}
-		res := TestResult{Message: fmt.Sprintf("Connected to %s as %s.", v[jira.FieldSite], who)}
+		res := TestResult{Message: i18n.Sprintf(i18n.Language(ctx), "Connected to %s as %s.", v[jira.FieldSite], who)}
 		// The projects are for picking; the connection works without them.
 		if projects, err := c.Projects(ctx, ""); err == nil {
 			res.Projects = projects

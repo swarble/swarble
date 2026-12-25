@@ -4,9 +4,12 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/swarble/swarble/internal/store"
 )
 
 // getData answers GET /api/data: where Swarble keeps everything, and the
@@ -19,6 +22,10 @@ func (s *server) getData(c *gin.Context) {
 	if err != nil {
 		fail(c, err)
 		return
+	}
+	if !s.host.Artifacts {
+		// Their folder stays, and is backed up, but isn't shown.
+		parts = slices.DeleteFunc(parts, func(p store.DataPart) bool { return p.Name == "artifacts" })
 	}
 	count, bytes := s.store.FilesSize(ctx)
 	c.JSON(http.StatusOK, gin.H{

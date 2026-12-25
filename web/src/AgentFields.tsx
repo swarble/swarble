@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, windowOf, type Agent, type AgentInput, type Info, type Integrations, type Repository, type Template } from './api'
 import { FaceButton, FacePicker, useFacePicker } from './FacePicker'
 import { money, names } from './format'
+import { locale, t } from './i18n'
 import { AlertIcon, CheckIcon } from './icons'
 import { IntegrationBadge, IntegrationLogo } from './IntegrationMarks'
 import { Switch } from './ui'
@@ -31,6 +32,14 @@ export const blankAgent = (info: Info): AgentInput => ({
   integrations: [],
   instructions: '',
 })
+
+// toolLabel says what tool lets an agent do, as its checkbox says it, in
+// the UI's language; toolInSentence, as a list in a sentence says it. A
+// tool the UI has no words for is said as the server describes it.
+type ToolInfo = { name: string; description: string }
+export const toolLabel = (tool: ToolInfo) => (t.agentFields.tools as Record<string, string>)[tool.name] ?? tool.description
+export const toolInSentence = (tool: ToolInfo) =>
+  (t.agentFields.toolsInSentence as Record<string, string>)[tool.name] ?? tool.description.toLocaleLowerCase(locale())
 
 // fromTemplate is a new agent as template t has it, with every one of its
 // skills, and the tools this computer allows of its.
@@ -70,14 +79,14 @@ export function IdentityFields({
         <FaceButton looks={looks} open={picker.open} onToggle={picker.toggle} />
         <div className="field-row">
           <label className="field">
-            <span>Name</span>
-            <input value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} placeholder="Writer" required autoFocus={autoFocus} maxLength={100} />
-            <span className="field-help">What people call it, in the office and on Home.</span>
+            <span>{t.common.name}</span>
+            <input value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} placeholder={t.agentFields.namePlaceholder} required autoFocus={autoFocus} maxLength={100} />
+            <span className="field-help">{t.agentFields.nameHelp}</span>
           </label>
           <label className="field field-wide">
-            <span>Title</span>
-            <input value={form.title} onChange={(e) => onChange({ ...form, title: e.target.value })} placeholder="Writes blog posts" maxLength={100} />
-            <span className="field-help">What it does, in a few words, under its name.</span>
+            <span>{t.agentFields.title}</span>
+            <input value={form.title} onChange={(e) => onChange({ ...form, title: e.target.value })} placeholder={t.agentFields.titlePlaceholder} maxLength={100} />
+            <span className="field-help">{t.agentFields.titleHelp}</span>
           </label>
         </div>
       </div>
@@ -90,29 +99,35 @@ export function IdentityFields({
 export function InstructionsField({ form, onChange, autoFocus = false }: Fields & { autoFocus?: boolean }) {
   return (
     <label className="field">
-      <span>Instructions</span>
+      <span>{t.agentFields.instructions}</span>
       <textarea
         value={form.instructions}
         onChange={(e) => onChange({ ...form, instructions: e.target.value })}
         rows={12}
         autoFocus={autoFocus}
-        placeholder="You write the way the company talks: short sentences, plain words, no hype. Check every fact before anything goes out."
+        placeholder={t.agentFields.instructionsPlaceholder}
       />
-      <span className="field-help">
-        Who it is and how it works, in Markdown. It reads these before every task, after the company’s rules, and with the
-        company memory.
-      </span>
+      <span className="field-help">{t.agentFields.instructionsHelp}</span>
     </label>
   )
 }
 
 /** The model aliases Claude Code knows, with what each is good at; '' leaves it to Claude Code. */
-const claudeModels = [
-  { value: '', label: 'Default' },
-  { value: 'sonnet', label: 'Sonnet · balanced' },
-  { value: 'opus', label: 'Opus · strongest' },
-  { value: 'haiku', label: 'Haiku · fastest' },
+const claudeModels = () => [
+  { value: '', label: t.agentFields.claudeModels.default },
+  { value: 'sonnet', label: t.agentFields.claudeModels.sonnet },
+  { value: 'opus', label: t.agentFields.claudeModels.opus },
+  { value: 'haiku', label: t.agentFields.claudeModels.haiku },
 ]
+
+/**
+ * modelNeeded reports whether the agent's runner needs a model named for its
+ * provider: opencode always, and any runner of a local provider. Claude Code
+ * and Codex pick their provider's default themselves.
+ */
+export function modelNeeded(info: Info, form: { runner: string; provider: string }) {
+  return form.runner === 'opencode' || !!info.providers.find((p) => p.id === form.provider)?.local
+}
 
 /** The value of the model list's last choice, which asks for a model by its name. */
 const ANOTHER = '\u0000another'
@@ -144,7 +159,10 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
     }
   }, [form.provider, provider?.ready])
 
-  const known = form.runner === 'claude' ? claudeModels : []
+  // Claude Code knows its models by their aliases; Codex picks OpenAI's
+  // default itself.
+  const needsModel = modelNeeded(info, form)
+  const known = form.runner === 'claude' ? claudeModels() : needsModel ? [] : [{ value: '', label: t.agentFields.runnersDefault }]
   const more = listed.models.filter((m) => !known.some((k) => k.value === m))
   const unlisted = form.model !== '' && !known.some((k) => k.value === form.model) && !more.includes(form.model)
 
@@ -174,18 +192,17 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
     <>
       <div className="field-row thinks-with">
         <label className="field">
-          <span>Runner</span>
+          <span>{t.agentFields.runner}</span>
           <select value={form.runner} onChange={(e) => setRunner(e.target.value)}>
             {info.runners.filter((r) => (r.path && r.enabled) || r.id === form.runner).map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
-                {!r.path ? ' (not installed)' : !r.enabled ? ' (turned off)' : ''}
+                {!r.path ? t.agentFields.runnerNotInstalled(r.name) : !r.enabled ? t.agentFields.runnerOff(r.name) : r.name}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span>AI provider</span>
+          <span>{t.agentFields.provider}</span>
           <select value={form.provider} onChange={(e) => setProvider(e.target.value)}>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
@@ -195,11 +212,11 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
           </select>
         </label>
         <label className="field">
-          <span>Model</span>
-          <select value={naming ? ANOTHER : form.model} onChange={(e) => setModel(e.target.value)} required={form.runner !== 'claude'}>
-            {form.runner !== 'claude' && form.model === '' && !naming && (
+          <span>{t.agentFields.model}</span>
+          <select value={naming ? ANOTHER : form.model} onChange={(e) => setModel(e.target.value)} required={needsModel}>
+            {needsModel && form.model === '' && !naming && (
               <option value="" disabled>
-                {more.length ? 'Pick a model' : 'No models listed'}
+                {more.length ? t.agentFields.pickModel : t.agentFields.noModels}
               </option>
             )}
             {known.map((m) => (
@@ -209,7 +226,7 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
             ))}
             {more.length > 0 &&
               (known.length > 0 ? (
-                <optgroup label={`${provider?.name ?? 'The provider'} lists`}>
+                <optgroup label={provider ? t.agentFields.providerLists(provider.name) : t.agentFields.theProviderLists}>
                   {more.map((m) => (
                     <option key={m} value={m}>
                       {m}
@@ -224,24 +241,21 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
                 ))
               ))}
             {unlisted && !naming && <option value={form.model}>{form.model}</option>}
-            <option value={ANOTHER}>Another model…</option>
+            <option value={ANOTHER}>{t.agentFields.anotherModel}</option>
           </select>
         </label>
       </div>
       {naming && (
         <label className="field">
-          <span>The model’s name</span>
-          <input value={form.model} onChange={(e) => onChange({ ...form, model: e.target.value.trim() })} placeholder="as the provider names it" autoFocus required />
-          <span className="field-help">As {provider?.name ?? 'the provider'} names it{form.runner === 'opencode' ? ', from opencode’s catalog' : ''}.</span>
+          <span>{t.agentFields.modelName}</span>
+          <input value={form.model} onChange={(e) => onChange({ ...form, model: e.target.value.trim() })} placeholder={t.agentFields.modelNamePlaceholder} autoFocus required />
+          <span className="field-help">{t.agentFields.modelNameHelp(provider?.name ?? t.agentFields.theProvider, form.runner === 'opencode')}</span>
         </label>
       )}
       <ReadyLine info={info} form={form} error={listed.error} />
-      <p className="field-help">
-        The runner is the agent tool that does the work. Claude Code runs Anthropic’s models; opencode runs models from OpenAI,
-        Google, Ollama and Anthropic.
-      </p>
+      <p className="field-help">{t.agentFields.runnerAbout}</p>
       <label className="field">
-        <span>Context window</span>
+        <span>{t.agentFields.contextWindow}</span>
         <input
           type="number"
           min={2000}
@@ -249,12 +263,9 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
           step={1000}
           value={form.context_window || ''}
           onChange={(e) => onChange({ ...form, context_window: e.target.value === '' ? 0 : Math.max(0, Math.round(Number(e.target.value))) })}
-          placeholder={`${windowOf({ ...form, context_window: 0 }).toLocaleString()}, as Swarble supposes`}
+          placeholder={t.agentFields.contextWindowPlaceholder(windowOf({ ...form, context_window: 0 }).toLocaleString(locale()))}
         />
-        <span className="field-help">
-          How many tokens the model takes at once. Swarble tells the agent less of the memory on a model with a small window, such as a
-          local one: write its window if you know it.
-        </span>
+        <span className="field-help">{t.agentFields.contextWindowHelp}</span>
       </label>
     </>
   )
@@ -270,26 +281,26 @@ function ReadyLine({ info, form, error }: { info: Info; form: AgentInput; error:
   let text: string
   if (!runner.path) {
     ok = false
-    text = `${runner.name} isn’t installed on this computer, so the agent can’t work until it is.`
+    text = t.agentFields.notInstalled(runner.name)
   } else if (!runner.enabled) {
     ok = false
-    text = `${runner.name} is turned off on this computer, so the agent can’t work until an admin turns it on in Settings → AI.`
+    text = t.agentFields.turnedOff(runner.name)
   } else if (readyBy === 'key') {
-    text = `${runner.name} thinks with the company’s ${provider.name} key.`
+    text = t.agentFields.readyByKey(runner.name, provider.name)
   } else if (readyBy === 'sign-in') {
-    text = `${runner.name} thinks with its own sign-in on this computer${runner.account ? `: ${runner.account}` : ''}.`
+    text = t.agentFields.readyBySignIn(runner.name, runner.account)
   } else if (readyBy === 'local') {
-    text = `${provider.name} answers on this computer.`
+    text = t.agentFields.readyLocal(provider.name)
   } else {
     ok = false
-    text = `${runner.name} has nothing to think with for ${provider.name} yet: an admin adds a key, or signs ${runner.name} in, in Settings → AI.`
+    text = t.agentFields.notReady(runner.name, provider.name)
   }
   return (
     <p className={`ready-line${ok ? ' is-ok' : ' is-warn'}`}>
       {ok ? <CheckIcon size={15} /> : <AlertIcon size={15} />}
       <span>
         {text}
-        {error && ` Swarble couldn’t list ${provider.name}’s models: ${error}`}
+        {error && ` ${t.agentFields.cantListModels(provider.name, error)}`}
       </span>
     </p>
   )
@@ -316,32 +327,35 @@ export function AccessFields({ info, form, onChange }: Fields & { info: Info }) 
   return (
     <>
       <fieldset className="field">
-        <legend>What it may do</legend>
+        <legend>{t.agentFields.mayDo}</legend>
         <div className="checks">
-          {info.tools.map((t) => {
-            const ok = allowed(info, t.name)
+          {info.tools.map((tool) => {
+            const ok = allowed(info, tool.name)
             return (
-              <label key={t.name} className={`check${ok ? '' : ' check-off'}`} title={ok ? undefined : 'Not allowed on this computer'}>
-                <input type="checkbox" checked={ok && form.tools.includes(t.name)} disabled={!ok} onChange={() => toggle(t.name)} />
-                {t.description}
+              <label key={tool.name} className={`check${ok ? '' : ' check-off'}`} title={ok ? undefined : t.agentFields.notAllowed}>
+                <input type="checkbox" checked={ok && form.tools.includes(tool.name)} disabled={!ok} onChange={() => toggle(tool.name)} />
+                {toolLabel(tool)}
               </label>
             )
           })}
         </div>
         <span className="field-help">
-          It does these without asking anyone, since nobody is there to answer while it works, within what agents may do on
-          this computer: {info.access.files === 'anywhere' ? 'files anywhere on it' : 'files in its own workspace and the company’s files'}
-          {info.access.commands ? (info.access.only.length ? `, commands of ${info.access.only.join(', ')} only` : ', commands') : ''}
-          {info.access.web ? (info.access.sites.length ? `, the web on ${info.access.sites.join(', ')} only` : ', the web') : ''}
-          {info.access.browser ? ', a browser' : ''}. An admin changes that in Settings → Computer access. The tools of the MCP
-          servers in its folder’s <code>mcp.json</code> come on top.
+          {t.agentFields.mayDoHelp(
+            [
+              info.access.files === 'anywhere' ? t.agentFields.filesAnywhere : t.agentFields.filesOwn,
+              ...(info.access.commands ? [info.access.only.length ? t.agentFields.commandsOnly(info.access.only) : t.agentFields.commands] : []),
+              ...(info.access.web ? [info.access.sites.length ? t.agentFields.webOnly(info.access.sites) : t.agentFields.web] : []),
+              ...(info.access.browser ? [t.agentFields.browser] : []),
+            ],
+            <code>mcp.json</code>, // i18n-ignore
+          )}
         </span>
       </fieldset>
 
       <fieldset className="field">
-        <legend>Code repositories it works on</legend>
+        <legend>{t.agentFields.repositories}</legend>
         {repos?.length === 0 ? (
-          <span className="field-help">None yet. An admin adds the company’s repositories in Settings → Code repositories.</span>
+          <span className="field-help">{t.agentFields.noRepositories}</span>
         ) : (
           <>
             <div className="checks">
@@ -352,10 +366,7 @@ export function AccessFields({ info, form, onChange }: Fields & { info: Info }) 
                 </label>
               ))}
             </div>
-            <span className="field-help">
-              It gets a copy of each in its workspace, in <code>code/</code>, brought up to date before each task while it has no
-              work of its own in it.
-            </span>
+            <span className="field-help">{t.agentFields.repositoriesHelp(<code>code/</code>) /* i18n-ignore */}</span>
           </>
         )}
       </fieldset>
@@ -380,12 +391,11 @@ export function IntegrationsField({ form, onChange }: Fields) {
   const list = data?.integrations ?? []
   return (
     <fieldset className="field">
-      <legend>Integrations it uses</legend>
+      <legend>{t.agentFields.integrations}</legend>
       {error && <span className="form-error">{error}</span>}
       {data && list.length === 0 ? (
         <span className="field-help">
-          None yet. An admin connects the company’s services, like Jira, GitHub, a calendar, a mailbox, Slack or Telegram, in{' '}
-          <a href="#/settings/integrations">Settings → Integrations</a>.
+          {t.agentFields.noIntegrations(<a href="#/settings/integrations">{t.agentFields.integrationsLink}</a>)}
         </span>
       ) : (
         <>
@@ -411,8 +421,7 @@ export function IntegrationsField({ form, onChange }: Fields) {
             })}
           </div>
           <span className="field-help">
-            It gets tools for each, which sign in for it: it never sees their tokens or passwords. The company’s integrations are in{' '}
-            <a href="#/settings/integrations">Settings → Integrations</a>.
+            {t.agentFields.integrationsHelp(<a href="#/settings/integrations">{t.agentFields.integrationsLink}</a>)}
           </span>
         </>
       )}
@@ -424,8 +433,8 @@ export function IntegrationsField({ form, onChange }: Fields) {
 export function thinksWithText(info: Info, form: AgentInput) {
   const runner = info.runners.find((r) => r.id === form.runner)?.name ?? form.runner
   const provider = info.providers.find((p) => p.id === form.provider)?.name ?? form.provider
-  const model = claudeModels.find((m) => form.runner === 'claude' && m.value === form.model)?.label.split(' · ')[0] ?? form.model
-  return [runner, provider, model || 'default model'].join(' · ')
+  const model = claudeModels().find((m) => form.runner === 'claude' && m.value === form.model)?.label.split(' · ')[0] ?? form.model
+  return [runner, provider, model || t.agentFields.defaultModel].join(' · ')
 }
 
 /**
@@ -443,21 +452,21 @@ export function TeamFields({ form, onChange, id, others }: Fields & { id: string
   const managers = others.filter((a) => a.id !== id && a.manager && !under(a))
   const team = others.filter((a) => a.id !== id && a.reports_to === id)
   const own = form.reports_to ? byId.get(form.reports_to) : undefined
+  const teamNames = names(team.map((a) => a.id), others)
   return (
     <>
       <div className="field">
-        <Switch checked={!!form.manager} onChange={(on) => onChange({ ...form, manager: on })} label="It is a manager" />
+        <Switch checked={!!form.manager} onChange={(on) => onChange({ ...form, manager: on })} label={t.agentFields.isManager} />
         <span className="field-help">
-          A manager runs the work of its team, those who report to it: it gives each step to whoever on the team does it, and decides what
-          comes next when the work comes back. Say in its instructions how work goes through the team.
-          {form.manager && (team.length > 0 ? ` Its team: ${names(team.map((a) => a.id), others)}.` : ' Nobody reports to it yet: pick it on their pages.')}
-          {!form.manager && team.length > 0 && ` ${names(team.map((a) => a.id), others)} will report to ${own ? own.name : 'nobody'} instead.`}
+          {t.agentFields.managerHelp}
+          {form.manager && ` ${team.length > 0 ? t.agentFields.itsTeam(teamNames) : t.agentFields.nobodyReports}`}
+          {!form.manager && team.length > 0 && ` ${own ? t.agentFields.willReportTo(teamNames, own.name) : t.agentFields.willReportToNobody(teamNames)}`}
         </span>
       </div>
       <label className="field">
-        <span>Reports to</span>
+        <span>{t.agentFields.reportsTo}</span>
         <select value={form.reports_to ?? ''} onChange={(e) => onChange({ ...form, reports_to: e.target.value })}>
-          <option value="">Nobody</option>
+          <option value="">{t.agentFields.nobody}</option>
           {managers.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -465,11 +474,7 @@ export function TeamFields({ form, onChange, id, others }: Fields & { id: string
             </option>
           ))}
         </select>
-        <span className="field-help">
-          {managers.length === 0
-            ? 'No other agent is a manager yet.'
-            : 'Its manager: what the manager gives it goes back to the manager once it is done. Any agent can still give it work, or ask it something.'}
-        </span>
+        <span className="field-help">{managers.length === 0 ? t.agentFields.noManagers : t.agentFields.managerAbout}</span>
       </label>
     </>
   )
@@ -483,22 +488,21 @@ export function BudgetField({ form, onChange, isAdmin, spent }: Fields & { isAdm
   const budget = form.budget ?? 0
   return (
     <label className="field">
-      <span>Monthly budget, in US dollars</span>
+      <span>{t.agentFields.budget}</span>
       <input
         type="number"
         min="0"
         step="any"
         inputMode="decimal"
-        placeholder="No limit"
+        placeholder={t.agentFields.noLimit}
         value={budget || ''}
         disabled={!isAdmin}
         onChange={(e) => onChange({ ...form, budget: Math.max(0, Number(e.target.value) || 0) })}
       />
       <span className="field-help">
-        Spent this month: {money(spent)}
-        {budget > 0 && ` of ${money(budget)}`}. Once its runs cost this much in a calendar month, it starts no run until the next month or until
-        the budget is raised, and a Claude Code run stops when it gets there. The company’s budget for all agents is in Settings → Company.
-        {!isAdmin && ' Only an admin can change it.'}
+        {budget > 0 ? t.agentFields.spentOf(money(spent), money(budget)) : t.agentFields.spent(money(spent))} {t.agentFields.budgetHelp}
+        {form.runner === 'codex' && ` ${t.agentFields.budgetCodex}`}
+        {!isAdmin && ` ${t.agentFields.onlyAdmin}`}
       </span>
     </label>
   )
@@ -515,11 +519,9 @@ export function ModulesField({ info, form, onChange }: Fields & { info: Info }) 
   }
   return (
     <fieldset className="field">
-      <legend>Modules whose tools it gets</legend>
+      <legend>{t.agentFields.modules}</legend>
       {on.length === 0 ? (
-        <span className="field-help">
-          None is on. An admin turns modules on, like Projects, in <a href="#/settings/modules">Settings → Modules</a>.
-        </span>
+        <span className="field-help">{t.agentFields.noModules(<a href="#/settings/modules">{t.agentFields.modulesLink}</a>)}</span>
       ) : (
         <>
           <div className="checks">
@@ -533,10 +535,7 @@ export function ModulesField({ info, form, onChange }: Fields & { info: Info }) 
               </label>
             ))}
           </div>
-          <span className="field-help">
-            It gets the module’s tools, and is told of them before each task. Agents without them keep a smaller context; a module may
-            still give them its tools for its own work, such as a task someone asked them to do.
-          </span>
+          <span className="field-help">{t.agentFields.modulesHelp}</span>
         </>
       )}
     </fieldset>

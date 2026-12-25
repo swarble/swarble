@@ -4,6 +4,7 @@ import { ago } from '../../format'
 import { PageHead, errorText } from '../../ui'
 import { moduleURL, type AgentTabProps, type ModulePageProps } from '../contract'
 import { projectsApi, statusName, statuses, type Task } from './api'
+import { t } from './i18n'
 import { taskURL, working } from './parts'
 
 // How often a list of tasks asks again, while it shows.
@@ -16,17 +17,11 @@ const DONE_SHOWN = 5
 export function MyTasks({ agents, user }: ModulePageProps) {
   return (
     <div className="page page-narrow">
-      <PageHead title="My tasks">
-        The tasks given to you, in every project, by column. The tasks given to an agent are on its page, under Tasks.
-      </PageHead>
+      <PageHead title={t.myTasks.title}>{t.myTasks.about}</PageHead>
       <TaskList
         query={{ user: user.id }}
         agents={agents}
-        empty={
-          <>
-            Nothing is given to you yet. Tasks are given on a project’s board: <a href={moduleURL('projects')}>All projects</a>.
-          </>
-        }
+        empty={t.myTasks.empty(<a href={moduleURL('projects')}>{t.myTasks.allProjects}</a>)}
       />
     </div>
   )
@@ -38,12 +33,7 @@ export function AgentTasks({ agent, agents }: AgentTabProps) {
     <TaskList
       query={{ agent: agent.id }}
       agents={agents}
-      empty={
-        <>
-          Nothing is given to {agent.name} yet. Give it a task on a project’s board, then ask it to work on it there:{' '}
-          <a href={moduleURL('projects')}>All projects</a>.
-        </>
-      }
+      empty={t.agentTasks.empty(agent.name, <a href={moduleURL('projects')}>{t.agentTasks.allProjects}</a>)}
     />
   )
 }
@@ -56,8 +46,8 @@ function TaskList({ query, agents, empty }: { query: { agent?: string; user?: nu
   const load = useCallback(
     () =>
       projectsApi.tasks({ agent, user }).then(
-        (t) => {
-          setTasks(t)
+        (list) => {
+          setTasks(list)
           setError('')
         },
         (e) => setError(errorText(e)),
@@ -76,7 +66,7 @@ function TaskList({ query, agents, empty }: { query: { agent?: string; user?: nu
   return (
     <div className="projects-lists">
       {statuses.map((s) => {
-        const all = tasks.filter((t) => t.status === s)
+        const all = tasks.filter((task) => task.status === s)
         if (all.length === 0) return null
         const shown = s === 'done' ? all.slice(0, DONE_SHOWN) : all
         return (
@@ -85,19 +75,19 @@ function TaskList({ query, agents, empty }: { query: { agent?: string; user?: nu
               {statusName[s]} <span className="chip-count">{all.length}</span>
             </h2>
             <div className="rows">
-              {shown.map((t) => (
-                <a key={t.id} className="row projects-row" href={taskURL(t.id)}>
+              {shown.map((task) => (
+                <a key={task.id} className="row projects-row" href={taskURL(task.id)}>
                   <div className="row-text">
-                    <strong className="clamp-1">{t.title}</strong>
+                    <strong className="clamp-1">{task.title}</strong>
                     <p className="clamp-1">
-                      {t.project} · #{t.id} · changed {ago(t.updated_at)}
+                      {task.project} · #{task.id} · {t.taskList.changed(ago(task.updated_at))}
                     </p>
                   </div>
-                  {working(t, agents) && <span className="badge running">Working</span>}
+                  {working(task, agents) && <span className="badge running">{t.taskList.working}</span>}
                 </a>
               ))}
             </div>
-            {shown.length < all.length && <p className="muted small">And {all.length - shown.length} more done before.</p>}
+            {shown.length < all.length && <p className="muted small">{t.taskList.more(all.length - shown.length)}</p>}
           </section>
         )
       })}

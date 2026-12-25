@@ -1,6 +1,7 @@
 import type { Agent, Handoff, Run } from './api'
 import { AgentFace, PersonFace } from './avatars'
 import { clip, names } from './format'
+import { t } from './i18n'
 import { agentIn } from './PostCard'
 
 // WorkPath is the way the work of a post went, once agents passed it
@@ -51,14 +52,14 @@ export function WorkPath({ root, agents, onShow }: { root: Run; agents: Agent[];
             : endedState(h, runs, given, agents)
         return (
           <li key={h.id}>
-            <button type="button" className="work-row" onClick={() => onShow(h.to_run)} title={`Show what ${to.name} did`}>
+            <button type="button" className="work-row" onClick={() => onShow(h.to_run)} title={t.workPath.showWhat(to.name)}>
               <span className="work-arrow" aria-hidden="true">
                 ↳
               </span>
               <AgentFace agent={to} size={22} />
               <strong>{to.name}</strong>
-              {h.kind !== 'part' && <span className="work-kind">{h.kind === 'question' ? 'was asked' : 'took over'}</span>}
-              <span className="work-task muted clamp-1">“{clip(h.task, 120)}”</span>
+              {h.kind !== 'part' && <span className="work-kind">{h.kind === 'question' ? t.workPath.wasAsked : t.workPath.tookOver}</span>}
+              <span className="work-task muted clamp-1">{t.workPath.quoted(clip(h.task, 120))}</span>
               <span className={`work-state tone-${st.tone}`}>{st.label}</span>
             </button>
             {under.length > 0 && draw(under)}
@@ -69,11 +70,11 @@ export function WorkPath({ root, agents, onShow }: { root: Run; agents: Agent[];
   )
 
   return (
-    <section className="work-path" aria-label="How the work went">
-      <h3 className="work-title">How the work went</h3>
+    <section className="work-path" aria-label={t.workPath.title}>
+      <h3 className="work-title">{t.workPath.title}</h3>
       <div className="work-row work-first">
         <PersonFace name={root.user_name || '?'} id={root.user_id} size={22} />
-        <span>{root.user_name || 'Someone'}</span>
+        <span>{root.user_name || t.common.someone}</span>
         <span className="work-arrow" aria-hidden="true">
           →
         </span>
@@ -93,22 +94,22 @@ export function WorkPath({ root, agents, onShow }: { root: Run; agents: Agent[];
  */
 function stateOf(runs: Run[], given: Handoff[], agent: string, id: number, agents: Agent[]): State {
   const last = runs.at(-1)
-  if (runs.some((r) => r.status === 'running')) return { tone: 'working', label: 'Working' }
-  if (runs.some((r) => r.status === 'queued')) return { tone: 'queued', label: 'Waiting to start' }
-  if (last?.asking) return { tone: 'asking', label: 'Asks the people' }
+  if (runs.some((r) => r.status === 'running')) return { tone: 'working', label: t.workPath.working }
+  if (runs.some((r) => r.status === 'queued')) return { tone: 'queued', label: t.workPath.waitingToStart }
+  if (last?.asking) return { tone: 'asking', label: t.workPath.asksPeople }
   const mine = given.filter((o) => o.from_agent === agent && o.id > id)
   const waits = mine.filter((o) => o.status === 'open' || o.status === 'done')
   const to = (list: Handoff[]) => names([...new Set(list.map((o) => o.to_agent))], agents)
-  if (waits.some((o) => o.kind === 'hand_over')) return { tone: 'waiting', label: `Handed to ${to(waits)}` }
-  if (waits.length > 0) return { tone: 'waiting', label: `Waits for ${to(waits)}` }
+  if (waits.some((o) => o.kind === 'hand_over')) return { tone: 'waiting', label: t.workPath.handedTo(to(waits)) }
+  if (waits.length > 0) return { tone: 'waiting', label: t.workPath.waitsFor(to(waits)) }
   // It handed the task over in its last run: what came of it is the answer.
   const over = mine.filter((o) => o.kind === 'hand_over' && o.status === 'back' && o.from_run === last?.id)
-  if (over.length > 0) return { tone: 'done', label: `Handed to ${to(over)}` }
+  if (over.length > 0) return { tone: 'done', label: t.workPath.handedTo(to(over)) }
   // Someone stopped the work it gave, after its last run: it was stopped with it.
-  if (mine.some((o) => o.status === 'stopped' && o.finished_at >= (last?.finished_at ?? 0))) return { tone: 'stopped', label: 'Stopped' }
-  if (last?.status === 'failed') return { tone: 'failed', label: 'Couldn’t finish' }
-  if (last?.status === 'stopped') return { tone: 'stopped', label: 'Stopped' }
-  return { tone: 'done', label: 'Done' }
+  if (mine.some((o) => o.status === 'stopped' && o.finished_at >= (last?.finished_at ?? 0))) return { tone: 'stopped', label: t.workPath.stopped }
+  if (last?.status === 'failed') return { tone: 'failed', label: t.workPath.couldntFinish }
+  if (last?.status === 'stopped') return { tone: 'stopped', label: t.workPath.stopped }
+  return { tone: 'done', label: t.workPath.done }
 }
 
 /**
@@ -117,13 +118,13 @@ function stateOf(runs: Run[], given: Handoff[], agent: string, id: number, agent
  * turn ended with whoever took it.
  */
 function endedState(h: Handoff, runs: Run[], given: Handoff[], agents: Agent[]): State {
-  if (h.status === 'stopped') return { tone: 'stopped', label: 'Stopped' }
+  if (h.status === 'stopped') return { tone: 'stopped', label: t.workPath.stopped }
   const last = runs.filter((r) => r.agent_id === h.to_agent && r.id >= h.to_run).at(-1)
-  if (!last) return { tone: 'stopped', label: 'Gone' }
-  if (last.status === 'failed') return { tone: 'failed', label: 'Couldn’t finish' }
-  if (last.status === 'stopped') return { tone: 'stopped', label: 'Stopped' }
+  if (!last) return { tone: 'stopped', label: t.workPath.gone }
+  if (last.status === 'failed') return { tone: 'failed', label: t.workPath.couldntFinish }
+  if (last.status === 'stopped') return { tone: 'stopped', label: t.workPath.stopped }
   const over = given.find((o) => o.kind === 'hand_over' && o.from_agent === h.to_agent && o.from_run === last.id)
-  if (over) return { tone: 'done', label: `Handed to ${names([over.to_agent], agents)}` }
-  if (h.status !== 'back') return { tone: 'done', label: 'Done, waits for the rest' }
-  return { tone: 'done', label: h.kind === 'question' ? 'Answered' : 'Done' }
+  if (over) return { tone: 'done', label: t.workPath.handedTo(names([over.to_agent], agents)) }
+  if (h.status !== 'back') return { tone: 'done', label: t.workPath.doneWaitsForRest }
+  return { tone: 'done', label: h.kind === 'question' ? t.workPath.answered : t.workPath.done }
 }

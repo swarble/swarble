@@ -1,11 +1,12 @@
 package models
 
 import (
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/robfig/cron/v3"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Schedule is what an agent does on its own, again and again: one of its
@@ -42,7 +43,7 @@ func Location(timezone string) (*time.Location, error) {
 	}
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {
-		return nil, errors.New("There is no time zone " + timezone + ": write one like Europe/Istanbul.")
+		return nil, i18n.Errorf("There is no time zone %s: write one like Europe/Istanbul.", timezone)
 	}
 	return loc, nil
 }
@@ -56,18 +57,18 @@ func NextRun(expr, timezone string, after time.Time) (time.Time, error) {
 	}
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
-		return time.Time{}, errors.New("Say when it runs.")
+		return time.Time{}, i18n.Errorf("Say when it runs.")
 	}
 	sched, err := cronParser.Parse(expr)
 	if err != nil {
-		return time.Time{}, errors.New("That isn't a schedule Swarble reads: " + err.Error() + ". Write five fields, like 0 9 * * 1-5.")
+		return time.Time{}, i18n.Errorf("That isn't a schedule Swarble reads: %s. Write five fields, like 0 9 * * 1-5.", err)
 	}
 	if every, ok := sched.(cron.ConstantDelaySchedule); ok && every.Delay < time.Minute {
-		return time.Time{}, errors.New("A schedule runs once a minute at most.")
+		return time.Time{}, i18n.Errorf("A schedule runs once a minute at most.")
 	}
 	next := sched.Next(after.In(loc))
 	if next.IsZero() {
-		return time.Time{}, errors.New("That schedule never runs.")
+		return time.Time{}, i18n.Errorf("That schedule never runs.")
 	}
 	return next, nil
 }

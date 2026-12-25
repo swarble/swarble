@@ -5,6 +5,7 @@ import { AgentForm } from './AgentForm'
 import { AgentMemory } from './AgentMemory'
 import { AgentFace } from './avatars'
 import { agentFacts, blockedBy, overBudget, spentText, teamOf } from './format'
+import { t } from './i18n'
 import { AlertIcon } from './icons'
 import { webModules } from './modules'
 import { Runs } from './Runs'
@@ -71,10 +72,10 @@ export function AgentPage({
   // The tabs of the modules that are on and have one.
   const moduleTabs = webModules.filter((m) => m.agentTab && info.modules.some((x) => x.id === m.id && x.on))
   const moduleTab = moduleTabs.find((m) => tab === `m:${m.id}`)?.agentTab
-  const tabLink = (t: AgentTab, label: string, count?: number) => (
+  const tabLink = (to: AgentTab, label: string, count?: number) => (
     <a
-      href={t === 'activities' ? base : t.startsWith('m:') ? `${base}/m/${t.slice(2)}` : `${base}/${t}`}
-      aria-current={tab === t ? 'page' : undefined}
+      href={to === 'activities' ? base : to.startsWith('m:') ? `${base}/m/${to.slice(2)}` : `${base}/${to}`}
+      aria-current={tab === to ? 'page' : undefined}
     >
       {label}
       {count !== undefined && <span className="tab-count">{count}</span>}
@@ -97,7 +98,7 @@ export function AgentPage({
         <div className="page-head-actions">
           {can(user, 'editor') && (
             <a className="ghost" href={`${base}/edit`}>
-              Edit
+              {t.common.edit}
             </a>
           )}
         </div>
@@ -106,8 +107,8 @@ export function AgentPage({
         <p className="banner">
           <AlertIcon />
           <span>
-            {blocked} This agent can’t run until then.{' '}
-            {fixable ? <a href="#/settings/ai">Set it up in Settings → AI.</a> : 'Ask an admin to set it up.'}
+            {blocked} {t.agentPage.cantRun}{' '}
+            {fixable ? <a href="#/settings/ai">{t.agentPage.setUp}</a> : t.agentPage.askAdmin}
           </span>
         </p>
       )}
@@ -116,8 +117,9 @@ export function AgentPage({
         <p className="banner">
           <AlertIcon />
           <span>
-            {agent.name} has used its budget for this month. It starts no run until the next month, or until{' '}
-            {can(user, 'admin') ? <a href={`${base}/edit`}>its budget is raised</a> : 'an admin raises its budget'}.
+            {can(user, 'admin')
+              ? t.agentPage.overBudget(agent.name, <a href={`${base}/edit`}>{t.agentPage.budgetRaised}</a>)
+              : t.agentPage.overBudgetAskAdmin(agent.name)}
           </span>
         </p>
       )}
@@ -131,11 +133,11 @@ export function AgentPage({
         }}
       />
 
-      <nav className="segmented agent-tabs" aria-label="Agent sections">
-        {tabLink('activities', 'Activities')}
-        {tabLink('skills', 'Skills', agent.skills.length)}
-        {tabLink('schedules', 'Schedules', agent.schedules ?? 0)}
-        {tabLink('memory', 'Memory')}
+      <nav className="segmented agent-tabs" aria-label={t.agentPage.sections}>
+        {tabLink('activities', t.agentPage.tabs.activities)}
+        {tabLink('skills', t.agentPage.tabs.skills, agent.skills.length)}
+        {tabLink('schedules', t.agentPage.tabs.schedules, agent.schedules ?? 0)}
+        {tabLink('memory', t.agentPage.tabs.memory)}
         {moduleTabs.map((m) => (
           <Fragment key={m.id}>{tabLink(`m:${m.id}`, m.agentTab!.label)}</Fragment>
         ))}
@@ -149,7 +151,7 @@ export function AgentPage({
         (moduleTab ? (
           <moduleTab.Tab agent={agent} agents={agents} info={info} user={user} onChanged={onChanged} />
         ) : (
-          <p className="empty-note">This module is off, or Swarble has no such module.</p>
+          <p className="empty-note">{t.agentPage.noModule}</p>
         ))}
     </div>
   )
@@ -171,23 +173,20 @@ function DeleteAgent({ agent, onClose, onDeleted }: { agent: Agent; onClose: () 
   }
   return (
     <Dialog
-      title={`Delete ${agent.name}?`}
+      title={t.agentPage.deleteTitle(agent.name)}
       onClose={onClose}
       footer={
         <>
           <button className="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button className="danger-btn" onClick={remove} disabled={busy}>
-            Delete {agent.name}
+            {t.agentPage.delete(agent.name)}
           </button>
         </>
       }
     >
-      <p>
-        Its folder goes, with its instructions and skills; its workspace, with its memory and scratch files; and its runs. What it made for people
-        stays in the company’s files. This can’t be undone.
-      </p>
+      <p>{t.agentPage.deleteWhat}</p>
       {error && <p className="form-error">{error}</p>}
     </Dialog>
   )

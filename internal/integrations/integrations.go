@@ -23,7 +23,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net/mail"
 	"slices"
 	"strings"
@@ -31,6 +30,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/calendar"
 	"github.com/swarble/swarble/internal/integrations/connect"
 	"github.com/swarble/swarble/internal/integrations/github"
@@ -42,14 +42,19 @@ import (
 
 // Kind is a kind of integration: the settings it takes, how to test them,
 // and what it gives the agents that use it.
+//
+// What people read of a kind (its description, its settings' labels, help
+// and placeholders, its options' labels) is written in English, marked with
+// i18n.Mark, and said in the company's language by In.
 type Kind struct {
 	Type        string  `json:"type"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"` // what agents can do with it, for the people adding it
 	Fields      []Field `json:"fields"`
 
-	// summary says what a configured integration reaches, in a few words.
-	summary func(v map[string]string) string
+	// summary says what a configured integration reaches, in a few words,
+	// in language lang.
+	summary func(lang string, v map[string]string) string
 	// defaultName names an integration added without a name.
 	defaultName func(v map[string]string) string
 	// fill gives the settings that follow from the others, such as a
@@ -86,7 +91,9 @@ type Field struct {
 	// ByConnect marks a setting Swarble fills in by itself, as the chats a
 	// Telegram bot is added to: what is sent for it is ignored.
 	ByConnect bool `json:"by_connect,omitempty"`
-	// normalize cleans and checks a value that isn't empty.
+	// normalize cleans and checks a value that isn't empty. What is wrong
+	// is a message of i18n's (i18n.Errorf), which Merge says in the
+	// admin's language.
 	normalize func(string) (string, error)
 }
 
@@ -94,6 +101,36 @@ type Field struct {
 type Option struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
+}
+
+// In returns kind k as people read it in language lang (see Kind). Its
+// name is a product's, but for a kind named in words (Email).
+func (k *Kind) In(lang string) *Kind {
+	out := *k
+	out.Name, out.Description = i18n.Say(lang, k.Name), i18n.Say(lang, k.Description)
+	out.Fields = make([]Field, len(k.Fields))
+	for i, f := range k.Fields {
+		f.Label, f.Help, f.Placeholder = i18n.Say(lang, f.Label), i18n.Say(lang, f.Help), i18n.Say(lang, f.Placeholder)
+		options := make([]Option, len(f.Options))
+		for j, o := range f.Options {
+			options[j] = Option{Value: o.Value, Label: i18n.Say(lang, o.Label)}
+		}
+		if f.Options == nil {
+			options = nil
+		}
+		f.Options = options
+		out.Fields[i] = f
+	}
+	return &out
+}
+
+// KindsIn are the kinds, as people read them in language lang (see Kind).
+func KindsIn(lang string) []*Kind {
+	kinds := make([]*Kind, len(Kinds))
+	for i, k := range Kinds {
+		kinds[i] = k.In(lang)
+	}
+	return kinds
 }
 
 // Kinds are the kinds of integrations Swarble has, in the order the web UI
@@ -110,13 +147,16 @@ func KindOf(t string) *Kind {
 	return nil
 }
 
-// View fills in what the web UI shows of integration in: which secrets are
-// set, whether it has every setting it needs, and its summary.
-func View(in models.Integration) models.Integration {
+// View fills in what the web UI shows of integration in, in language
+// lang: which secrets are set, whether it has every setting it needs, its
+// summary, and its problem, if it has one (marked with i18n.Mark where it
+// is found, as the store does).
+func View(lang string, in models.Integration) models.Integration {
 	in.SecretsSet = map[string]bool{}
+	in.Problem = i18n.Say(lang, in.Problem)
 	k := KindOf(in.Type)
 	if k == nil {
-		in.Problem = cmp.Or(in.Problem, fmt.Sprintf("This Swarble doesn't know %q integrations.", in.Type))
+		in.Problem = cmp.Or(in.Problem, i18n.Sprintf(lang, "This Swarble doesn't know %q integrations.", in.Type))
 		return in
 	}
 	v := in.Settings()
@@ -130,7 +170,7 @@ func View(in models.Integration) models.Integration {
 		}
 	}
 	if in.Configured && k.summary != nil {
-		in.Summary = k.summary(v)
+		in.Summary = k.summary(lang, v)
 	}
 	return in
 }
@@ -140,12 +180,13 @@ func View(in models.Integration) models.Integration {
 // blank one for a new one): a secret setting left out or empty keeps its
 // value, and one Swarble fills in by itself (ByConnect) keeps its value
 // whatever is sent. It returns the integration's settings and secrets, and
-// what is wrong with them, written for the admin, if anything.
-func Merge(k *Kind, stored models.Integration, submitted map[string]string) (values, secrets map[string]string, err error) {
+// what is wrong with them, written for the admin in language lang, if
+// anything.
+func Merge(lang string, k *Kind, stored models.Integration, submitted map[string]string) (values, secrets map[string]string, err error) {
 	var problems []string
 	for key := range submitted {
 		if !slices.ContainsFunc(k.Fields, func(f Field) bool { return f.Key == key }) {
-			problems = append(problems, fmt.Sprintf("%s has no setting %q.", k.Name, key))
+			problems = append(problems, i18n.Sprintf(lang, "%s has no setting %q.", k.Name, key))
 		}
 	}
 	values, secrets = map[string]string{}, map[string]string{}
@@ -169,7 +210,7 @@ func Merge(k *Kind, stored models.Integration, submitted map[string]string) (val
 			if f.normalize != nil {
 				n, err := f.normalize(v)
 				if err != nil {
-					problems = append(problems, f.Label+": "+sentence(err.Error()))
+					problems = append(problems, i18n.Sprintf(lang, "%s: %s", i18n.Say(lang, f.Label), sentence(i18n.Text(lang, err))))
 					continue
 				}
 				v = n
@@ -181,7 +222,7 @@ func Merge(k *Kind, stored models.Integration, submitted map[string]string) (val
 			}
 		}
 		if f.Required && !f.ByConnect && values[f.Key] == "" && secrets[f.Key] == "" {
-			problems = append(problems, f.Label+" is needed.")
+			problems = append(problems, i18n.Sprintf(lang, "%s is needed.", i18n.Say(lang, f.Label)))
 		}
 	}
 	if k.fill != nil {
@@ -233,13 +274,14 @@ const testTimeout = 20 * time.Second
 
 // Test checks the settings v of an integration of kind k against the
 // service. A test that fails is a result too: OK is false, and Message
-// says why.
+// says why. What it says is in the language of ctx (see i18n.Language):
+// a kind's test writes its messages so.
 func Test(ctx context.Context, k *Kind, v map[string]string) TestResult {
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
 	res, err := k.test(ctx, v)
 	if err != nil {
-		return TestResult{Message: sentence(err.Error())}
+		return TestResult{Message: sentence(i18n.Text(i18n.Language(ctx), err))}
 	}
 	res.OK = true
 	return res
@@ -276,19 +318,21 @@ func sentence(s string) string {
 	return s
 }
 
-// normalizeEmail checks an email address.
+// normalizeEmail checks an email address. What is wrong is a message of
+// i18n's, said in the admin's language (see Merge).
 func normalizeEmail(s string) (string, error) {
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Address != s || len(s) > 254 {
-		return "", errors.New("enter a valid email address")
+		return "", i18n.Errorf("enter a valid email address")
 	}
 	return s, nil
 }
 
-// normalizeToken checks a token or a key, as pasted: no spaces in it.
+// normalizeToken checks a token or a key, as pasted: no spaces in it. What
+// is wrong is a message of i18n's, as normalizeEmail's.
 func normalizeToken(s string) (string, error) {
 	if len(s) > 4096 || strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
-		return "", errors.New("it looks wrong: paste it without spaces")
+		return "", i18n.Errorf("it looks wrong: paste it without spaces")
 	}
 	return s, nil
 }

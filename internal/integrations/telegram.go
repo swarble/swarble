@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/integrations/telegram"
 	"github.com/swarble/swarble/internal/models"
@@ -28,28 +28,27 @@ import (
 var telegramKind = Kind{
 	Type: "telegram",
 	Name: "Telegram",
-	Description: "Lets agents send messages and files as a Telegram bot you make for Swarble to the groups you add it to, and read what " +
-		"was said there in the last 24 hours. Nothing deletes or edits a message.",
+	Description: i18n.Mark("Lets agents send messages and files as a Telegram bot you make for Swarble to the groups you add it to, and read what " +
+		"was said there in the last 24 hours. Nothing deletes or edits a message."),
 	Fields: []Field{
-		{Key: telegram.FieldToken, Label: "Bot token", Secret: true, Required: true, Placeholder: "123456789:AAH…",
-			Help: "Make a bot with @BotFather in Telegram (/newbot), and paste the token it gives. Use a bot of Swarble's own: Telegram lets " +
-				"one program at a time hear a bot.", HelpURL: "https://t.me/BotFather", normalize: telegram.NormalizeToken},
-		{Key: telegram.FieldBot, Label: "Bot", Help: "The bot's @username. Filled in when you connect."},
-		{Key: telegram.FieldChats, Label: "Chats", List: true, ByConnect: true,
-			Help: "The chats people added the bot to with a link of this integration's, by ID. Agents send to them only."},
+		{Key: telegram.FieldToken, Label: i18n.Mark("Bot token"), Secret: true, Required: true, Placeholder: "123456789:AAH…",
+			Help: i18n.Mark("Make a bot with @BotFather in Telegram (/newbot), and paste the token it gives. Use a bot of Swarble's own: Telegram lets " +
+				"one program at a time hear a bot."), HelpURL: "https://t.me/BotFather", normalize: telegram.NormalizeToken},
+		{Key: telegram.FieldBot, Label: i18n.Mark("Bot"), Help: i18n.Mark("The bot's @username. Filled in when you connect.")},
+		{Key: telegram.FieldChats, Label: i18n.Mark("Chats"), List: true, ByConnect: true,
+			Help: i18n.Mark("The chats people added the bot to with a link of this integration's, by ID. Agents send to them only.")},
 	},
 	// "@acme_office_bot · 2 chats"
-	summary: func(v map[string]string) string {
-		s := cmp.Or(v[telegram.FieldBot], "Telegram")
+	summary: func(lang string, v map[string]string) string {
+		bot := cmp.Or(v[telegram.FieldBot], "Telegram")
 		switch n := len(telegram.ChatList(v[telegram.FieldChats])); n {
 		case 0:
-			s += " · no chat linked yet"
+			return i18n.Sprintf(lang, "%s · no chat linked yet", bot)
 		case 1:
-			s += " · 1 chat"
+			return i18n.Sprintf(lang, "%s · 1 chat", bot)
 		default:
-			s += " · " + strconv.Itoa(n) + " chats"
+			return i18n.Sprintf(lang, "%s · %d chats", bot, n)
 		}
-		return s
 	},
 	defaultName: func(v map[string]string) string { return "Telegram" },
 	test: func(ctx context.Context, v map[string]string) (TestResult, error) {
@@ -291,11 +290,12 @@ type Link struct {
 }
 
 // Link makes a link that adds the bot of Telegram integration in to a chat
-// and links the chat to it. It works once, for linkFor.
+// and links the chat to it. It works once, for linkFor. Its error is
+// written for people (see telegram.ForPeople).
 func (b *Bots) Link(ctx context.Context, in models.Integration) (Link, error) {
 	me, err := telegram.NewClient(in.Secrets[telegram.FieldToken], nil).Me(ctx)
 	if err != nil {
-		return Link{}, err
+		return Link{}, telegram.ForPeople(err)
 	}
 	raw := make([]byte, 12)
 	rand.Read(raw)
@@ -320,8 +320,9 @@ func (b *Bots) Link(ctx context.Context, in models.Integration) (Link, error) {
 
 // linkChat links the chat of m, where the bot of integration id was sent
 // code (/start <code>), to the integration, if code is one of its links;
-// and says so there.
+// and says so there, in the company's language (that of ctx).
 func (b *Bots) linkChat(ctx context.Context, id string, c *telegram.Client, m *telegram.Message, code string) error {
+	lang := i18n.Language(ctx)
 	chat := strconv.FormatInt(m.Chat.ID, 10)
 	say := func(text string) error {
 		_, err := c.SendMessage(ctx, telegram.Send{Chat: chat, Text: text, Plain: true, ReplyTo: m.ID})
@@ -336,8 +337,8 @@ func (b *Bots) linkChat(ctx context.Context, id string, c *telegram.Client, m *t
 	}
 	b.mu.Unlock()
 	if !ok {
-		return say("To link this chat to your Swarble office, an admin opens Swarble's Settings → Integrations → Telegram, and adds the " +
-			"bot with the link there. A link works once, for an hour.")
+		return say(i18n.Sprintf(lang, "To link this chat to your Swarble office, an admin opens Swarble's Settings → Integrations → Telegram, and adds the "+
+			"bot with the link there. A link works once, for an hour."))
 	}
 	in, err := b.store.Integration(ctx, id)
 	if err != nil {
@@ -351,9 +352,9 @@ func (b *Bots) linkChat(ctx context.Context, id string, c *telegram.Client, m *t
 		return err
 	}
 	slog.Info("Telegram chat linked", "integration", id, "chat", chat)
-	reply := "This chat is linked to your Swarble office: its agents can send messages here, and read what is said here."
+	reply := i18n.Sprintf(lang, "This chat is linked to your Swarble office: its agents can send messages here, and read what is said here.")
 	if me, err := c.Me(ctx); err == nil && m.Chat.Type != "private" && !me.ReadsGroups {
-		reply += " To let them read every message here, not only replies to the bot, make the bot an admin of the group."
+		reply += " " + i18n.Sprintf(lang, "To let them read every message here, not only replies to the bot, make the bot an admin of the group.")
 	}
 	return say(reply)
 }
@@ -394,14 +395,15 @@ func (b *Bots) unlink(ctx context.Context, id, chat string, strict bool) error {
 }
 
 // Chats are the chats linked to Telegram integration in, as Telegram says
-// they are, and its bot's @username.
+// they are, and its bot's @username. Its error is written for people, as
+// Link's.
 func (b *Bots) Chats(ctx context.Context, in models.Integration) (string, []telegram.LinkedChat, error) {
 	c := telegram.NewClient(in.Secrets[telegram.FieldToken], nil)
 	bot := in.Values[telegram.FieldBot]
 	if me, err := c.Me(ctx); err == nil {
 		bot = "@" + me.Username
 	} else if bot == "" {
-		return "", nil, err
+		return "", nil, telegram.ForPeople(err)
 	}
 	out := []telegram.LinkedChat{}
 	for _, chat := range telegram.ChatList(in.Values[telegram.FieldChats]) {
@@ -416,4 +418,4 @@ func (b *Bots) Chats(ctx context.Context, in models.Integration) (string, []tele
 
 // ErrSameBot is the error of a Telegram integration with the bot of
 // another: Telegram lets one program at a time hear a bot.
-var ErrSameBot = errors.New("another Telegram integration has this bot: Telegram lets one program at a time hear a bot, so make another with @BotFather")
+var ErrSameBot = i18n.Errorf("another Telegram integration has this bot: Telegram lets one program at a time hear a bot, so make another with @BotFather")

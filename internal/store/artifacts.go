@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 )
 
@@ -167,7 +168,11 @@ func (s *Store) PublishArtifact(ctx context.Context, a models.Artifact, v models
 
 // RestoreArtifact makes version of artifact id its current one again, as a
 // new version, for person userID: its files and its sources, as they were.
+// The new version's note says so, in the company's language (that of ctx).
 func (s *Store) RestoreArtifact(ctx context.Context, id int64, version int, userID int64) (models.Artifact, error) {
+	// Before the transaction, which holds the database's one connection:
+	// the company's language is looked up in it.
+	note := i18n.Sprintf(i18n.Language(ctx), "Back to version %d.", version)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return models.Artifact{}, err
@@ -184,7 +189,7 @@ func (s *Store) RestoreArtifact(ctx context.Context, id int64, version int, user
 	}
 	at := now()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO artifact_versions (artifact_id, version, user_id, note, sources, refresh_minutes, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, id, next, userID, fmt.Sprintf("Back to version %d.", version), sources, refresh, at); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, id, next, userID, note, sources, refresh, at); err != nil {
 		return models.Artifact{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE artifacts SET version = ?, updated_at = ? WHERE id = ?", next, at, id); err != nil {

@@ -4,20 +4,22 @@
 //
 // This file is what every runner shares: the Runner interface, what a run is
 // given and gives back, and how its program starts. queue.go takes queued
-// runs and starts them, one at a time per agent; claude.go runs Claude Code
-// and opencode.go opencode; account.go has the user of the computer that
-// runs agents.
+// runs and starts them, one at a time per agent; claude.go runs Claude Code,
+// opencode.go opencode and codex.go Codex; account.go has the user of the
+// computer that runs agents.
 package runner
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -28,9 +30,10 @@ import (
 
 // Runner runs agents with one agent tool.
 type Runner interface {
-	// ID is models.RunnerClaude or models.RunnerOpenCode.
+	// ID is models.RunnerClaude, models.RunnerOpenCode or models.RunnerCodex.
 	ID() string
-	// Path is the tool's executable, or "" if Swarble found none.
+	// Path is the tool's executable, or "" if Swarble found none (see
+	// locator).
 	Path() string
 	// Check says how the tool stands, run as account: its version, and the
 	// providers it is signed in to by itself (see Status).
@@ -64,6 +67,42 @@ type Job struct {
 	// Swarble serves for this run (see integrations.Host): their addresses,
 	// by name.
 	Integrations map[string]string
+	// Update is, for a reply, what the agent is told that changes from one
+	// run of a conversation to the next (see replyBriefing): for a runner
+	// whose session keeps the instructions it began with, as Codex's does.
+	Update string
+}
+
+// locator finds the executable of a runner: the one Swarble was given, or
+// one where the runner's installers put it. Until it finds one, it looks
+// again each time it is asked, so that a runner installed while Swarble
+// runs is found without a restart.
+type locator struct {
+	mu   sync.Mutex
+	path string                 // the executable; "" while there is none
+	want string                 // the executable Swarble was given; "" to look for one
+	find func() (string, error) // where the runner's installers put it; nil to look no more
+}
+
+// Path returns the runner's executable, or "" if there is none yet.
+func (l *locator) Path() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.path != "" || l.find == nil {
+		return l.path
+	}
+	if l.want == "" {
+		l.path, _ = l.find()
+	} else if _, err := exec.LookPath(l.want); err == nil {
+		l.path = l.want
+	}
+	return l.path
+}
+
+// look sets l up to find the executable at want, or, if want is "", the
+// one find finds.
+func (l *locator) look(want string, find func() (string, error)) {
+	l.want, l.find = want, find
 }
 
 // StateFolder is the folder of a workspace where Swarble keeps what the
@@ -122,6 +161,35 @@ func offLimits(job Job) (hidden, readOnly []aPath) {
 		readOnly = append(readOnly, aPath{path: filepath.Join(job.Files, ".claude"), folder: true})
 	}
 	return hidden, readOnly
+}
+
+// mcpServer is an MCP server of an agent's mcp.json, which is in Claude
+// Code's format: a program it starts (Command), or an address (URL).
+type mcpServer struct {
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
+// agentMCPServers are the MCP servers of agent a's mcp.json, by name; nil
+// if it has none.
+func agentMCPServers(a models.Agent) (map[string]mcpServer, error) {
+	if len(a.MCPServers) == 0 {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filepath.Join(a.Folder, models.MCPFile))
+	if err != nil {
+		return nil, err
+	}
+	var file struct {
+		MCPServers map[string]mcpServer `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, fmt.Errorf("%s: %w", models.MCPFile, err)
+	}
+	return file.MCPServers, nil
 }
 
 // browserServer is the name of the browser's MCP server, so that its tools
@@ -299,24 +367,37 @@ func filesFolder(folder string) string {
 	return folder
 }
 
+// replyBriefing is what changes in what an agent is told from one run of a
+// conversation to the next, which systemPrompt says last: who gave it the
+// task, its questions, and what Swarble found for this run. A runner whose
+// session keeps the instructions it began with is given it with a reply
+// (Job.Update).
+func replyBriefing(b briefing) string {
+	var w strings.Builder
+	writeTask(&w, b.askedBy, b.questions)
+	writeFound(&w, b.memory, b.memoryTools)
+	return strings.TrimSpace(w.String())
+}
+
 // briefing is what an agent is told before a run, besides who it is.
 type briefing struct {
-	company string
-	files   string          // the company's files folder
-	rules   string          // the company's rules, which every agent follows
-	memory  memoryBriefing  // what it is told of the memory (see planMemory)
-	secrets []models.Secret // the secrets it gets, without their values
-	repos   []repoState     // its copies of the code repositories, as they are now
-	access  models.Access   // what agents may do on this computer
-	tools   []string        // what it is told of each of its integrations
-	modules []moduleNote    // what it is told of the modules whose tools it has
+	company  string
+	language models.Language // the company's language, which it writes in: the default one if none
+	files    string          // the company's files folder
+	rules    string          // the company's rules, which every agent follows
+	memory   memoryBriefing  // what it is told of the memory (see planMemory)
+	secrets  []models.Secret // the secrets it gets, without their values
+	repos    []repoState     // its copies of the code repositories, as they are now
+	access   models.Access   // what agents may do on this computer
+	tools    []string        // what it is told of each of its integrations
+	modules  []moduleNote    // what it is told of the modules whose tools it has
 
 	colleagues  []models.Agent    // the other agents, whom it can pass work to; none if it can't now
 	people      []models.User     // the people of the office, by name
 	askedBy     string            // who gave the task, or made its schedule: their name, and their title
 	questions   []models.Question // the questions it asked in this conversation
-	artifacts   bool           // it has the tools to publish artifacts
-	memoryTools bool           // it has the tools to search the memory and remember (see memorytools.go)
+	artifacts   bool              // it has the tools to publish artifacts
+	memoryTools bool              // it has the tools to search the memory and remember (see memorytools.go)
 }
 
 // systemPrompt tells agent a who it is in a run, and what it knows (b).
@@ -340,6 +421,7 @@ func systemPrompt(a models.Agent, b briefing) string {
 		"put each file you make for people there, in a folder that fits it (reports/, say), and look there for the files a task names. " +
 		"Link such a file in your reply by its path in that folder, like [the report](reports/may.md) or ![the chart](charts/may.png): people open it from your reply. " +
 		"The current folder is your workspace, which only you see: keep your scratch files and scripts there, never what people should get.")
+	writeLanguage(&w, b.language)
 	if r := strings.TrimSpace(b.rules); r != "" {
 		w.WriteString("\n\n# Company rules\n\nThe rules of the company, which you follow in everything you do, " +
 			"before your own instructions:\n\n" + cut(r, models.MaxRules))
@@ -395,6 +477,19 @@ func systemPrompt(a models.Agent, b briefing) string {
 	writeTask(&w, b.askedBy, b.questions)
 	writeFound(&w, b.memory, b.memoryTools)
 	return strings.TrimRight(w.String(), "\n")
+}
+
+// writeLanguage tells an agent the company's language, l, which it writes
+// in whatever language what it reads is in: people read it in the same
+// language as Swarble's screens.
+func writeLanguage(w *strings.Builder, l models.Language) {
+	if l.Code == "" {
+		l = models.CompanyLanguage("")
+	}
+	w.WriteString("\n\n# Language\n\nThe company works in " + l.Name + ". Write in " + l.Name + " everything people and your colleagues read from you: " +
+		"your replies, your questions, the files you make for people, and what you remember. " +
+		"Do so even when a message, a file or a page is in another language, unless the task asks for another one (a translation, say). " +
+		"Code, commands and names stay as they are.")
 }
 
 // writeAsking tells an agent who the people of the office are, and how to
@@ -568,8 +663,16 @@ func writeColleagues(w *strings.Builder, a models.Agent, colleagues []models.Age
 // may not, so that it says so rather than trying.
 func writeAccess(w *strings.Builder, a models.Agent, access models.Access) {
 	has := func(t string) bool { return slices.Contains(a.Tools, t) }
+	// Codex changes files in its sandbox, with its commands' and its own
+	// edits alike, unless its commands may run without one (see
+	// codexSandbox).
+	codex := a.Runner == models.RunnerCodex
+	codexBoxed := codex && !(codexRuns(a, access) && !access.Sandbox)
 	var lines []string
 	switch {
+	case access.Files == models.FilesAnywhere && has("write") && codexBoxed:
+		lines = append(lines, "Files: you can read files in your workspace, in the company's files, and anywhere else on this computer by their full path; "+
+			"you can change them in your workspace and the company's files only.")
 	case access.Files == models.FilesAnywhere && has("write"):
 		lines = append(lines, "Files: you can read and change files in your workspace, in the company's files, and anywhere else on this computer by their full path.")
 	case access.Files == models.FilesAnywhere && has("read"):
@@ -580,6 +683,13 @@ func writeAccess(w *strings.Builder, a models.Agent, access models.Access) {
 		lines = append(lines, "Files: you can read files in your workspace and in the company's files only.")
 	}
 	switch {
+	case codex && !codexRuns(a, access):
+		// Codex reads files with commands.
+		where := "change no files"
+		if has("write") {
+			where = "change files only in your workspace and the company's files"
+		}
+		lines = append(lines, "Commands: only to read files and look things up (ls, cat, rg and the like), in a sandbox that keeps them off the network and lets them "+where+".")
 	case !has("run"):
 		lines = append(lines, "Commands: you can't run any.")
 	case len(access.Only) > 0:
@@ -587,7 +697,7 @@ func writeAccess(w *strings.Builder, a models.Agent, access models.Access) {
 	default:
 		lines = append(lines, "Commands: you can run them.")
 	}
-	if has("run") {
+	if has("run") && (!codex || codexRuns(a, access)) {
 		// Nobody is there to approve a command its runner holds back, such
 		// as a command of many lines: one is refused, and the agent may
 		// give up on commands.

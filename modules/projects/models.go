@@ -1,10 +1,12 @@
 package projects
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/swarble/swarble/internal/i18n"
+	"github.com/swarble/swarble/internal/module"
 )
 
 // The statuses of a task, in the order of the board's columns.
@@ -18,8 +20,14 @@ const (
 // Statuses are the statuses of a task, in order.
 var Statuses = []string{StatusTodo, StatusDoing, StatusReview, StatusDone}
 
-// statusNames are the statuses as people read them.
-var statusNames = map[string]string{StatusTodo: "To do", StatusDoing: "Doing", StatusReview: "Review", StatusDone: "Done"}
+// statusNames are the statuses as people read them, in English: Swarble
+// says them in the company's language with i18n.Say.
+var statusNames = map[string]string{
+	StatusTodo:   i18n.Mark("To do"),
+	StatusDoing:  i18n.Mark("Doing"),
+	StatusReview: i18n.Mark("Review"),
+	StatusDone:   i18n.Mark("Done"),
+}
 
 // The longest name, title, description and note Swarble takes, in bytes.
 const (
@@ -84,23 +92,33 @@ type who struct {
 }
 
 // said is an error written for people, which the API answers with 400 and
-// tools give the agent as it is (see answer).
-type said string
+// its words, in the company's language, and tools give the agent as it is,
+// in English (see answer).
+type said struct{ error }
 
-func (s said) Error() string { return string(s) }
+// sayf is an error written for people: format, with args as fmt.Sprintf
+// does. format is written out, as the catalogs of the languages have it.
+func sayf(format string, args ...any) error { return said{module.Errorf(format, args...)} }
 
-// sayf is an error written for people, as fmt.Sprintf formats it.
-func sayf(format string, args ...any) error { return said(fmt.Sprintf(format, args...)) }
+// What checkName checks.
+const (
+	projectName = "project's name"
+	taskTitle   = "title"
+)
 
-// checkName checks a project's name or a task's title, and returns it as
-// it is kept. what names it in the error, which is written for people.
+// checkName checks a project's name or a task's title (what), and returns
+// it as it is kept.
 func checkName(s, what string) (string, error) {
 	s = strings.Join(strings.Fields(s), " ")
+	empty, long := sayf("Write the title."), sayf("The title is too long: at most 200 characters.")
+	if what == projectName {
+		empty, long = sayf("Write the project's name."), sayf("The project's name is too long: at most 200 characters.")
+	}
 	switch {
 	case s == "":
-		return "", said("Write the " + what + ".")
+		return "", empty
 	case len(s) > MaxName:
-		return "", said("The " + what + " is too long: at most 200 characters.")
+		return "", long
 	}
 	return s, nil
 }
@@ -109,7 +127,7 @@ func checkName(s, what string) (string, error) {
 func checkDescription(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if len(s) > MaxDescription {
-		return "", said("The description is too long: at most 32 KB.")
+		return "", sayf("The description is too long: at most 32 KB.")
 	}
 	return s, nil
 }
@@ -117,7 +135,7 @@ func checkDescription(s string) (string, error) {
 // checkStatus checks a task's status.
 func checkStatus(s string) error {
 	if !slices.Contains(Statuses, s) {
-		return said("A task's status is todo, doing, review or done.")
+		return sayf("A task's status is todo, doing, review or done.")
 	}
 	return nil
 }

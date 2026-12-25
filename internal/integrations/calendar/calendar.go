@@ -5,13 +5,17 @@
 // their settings, and serves its MCP server (NewServer) to the agents that
 // use one, which find and read events, and add and change them. Nothing in
 // it deletes an event or invites anyone.
+//
+// The errors people read, those of the checks of the settings (NormalizeKey,
+// ParseCalendarIDs…), of New and of Backend.Available, which a connection
+// test runs, are messages of i18n's, said in their language (see i18n.Text);
+// what the tools tell agents is in English.
 package calendar
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/mail"
@@ -20,6 +24,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // The kinds of calendar integrations.
@@ -162,7 +168,8 @@ type Backend interface {
 	// Available lists the calendars to pick from when connecting: every
 	// calendar of a CalDAV account, a Google integration's own (a service
 	// account can't list the calendars shared with it). Missing are the
-	// integration's calendars it didn't find.
+	// integration's calendars it didn't find. Its errors are written for
+	// people (see toPeople).
 	Available(ctx context.Context) (cals []Calendar, missing []string, err error)
 	// Calendars are the calendars agents work on: the integration's, or
 	// every one when it names none.
@@ -200,11 +207,24 @@ func New(kind string, v map[string]string, hc *http.Client) (Backend, error) {
 			return nil, err
 		}
 		if v[FieldUsername] == "" || v[FieldPassword] == "" {
-			return nil, errors.New("a CalDAV calendar needs a user name and a password")
+			return nil, i18n.Errorf("a CalDAV calendar needs a user name and a password")
 		}
 		return newCalDAV(server, v[FieldUsername], v[FieldPassword], list(names), hc)
 	}
 	return nil, fmt.Errorf("%q is not a kind of calendar", kind)
+}
+
+// toPeople is err as people read it, in their language (see i18n.Text):
+// for an error answer of a calendar server, the message of i18n's that
+// says it.
+func toPeople(err error) error {
+	switch e := err.(type) {
+	case *statusError:
+		return e.said()
+	case *googleError:
+		return e.said()
+	}
+	return err
 }
 
 // list splits a comma-separated list.
@@ -231,13 +251,13 @@ func NormalizeKey(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	var k serviceAccountKey
 	if len(s) > 16<<10 || json.Unmarshal([]byte(s), &k) != nil {
-		return "", errors.New("paste the whole JSON key file of the service account, from { to }")
+		return "", i18n.Errorf("paste the whole JSON key file of the service account, from { to }")
 	}
 	switch {
 	case k.Type != "service_account":
-		return "", errors.New("this isn't a service account's key: make one under the service account's Keys, as JSON")
+		return "", i18n.Errorf("this isn't a service account's key: make one under the service account's Keys, as JSON")
 	case k.ClientEmail == "" || !strings.Contains(k.PrivateKey, "PRIVATE KEY"):
-		return "", errors.New("the key has no client_email or private_key: paste the whole file")
+		return "", i18n.Errorf("the key has no client_email or private_key: paste the whole file")
 	}
 	var b bytes.Buffer
 	if err := json.Compact(&b, []byte(s)); err != nil {
@@ -258,7 +278,7 @@ func KeyAccount(key string) string {
 func NormalizeAccount(s string) (string, error) {
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Address != s || len(s) > 254 {
-		return "", errors.New("enter the service account's email, like swarble@project.iam.gserviceaccount.com")
+		return "", i18n.Errorf("enter the service account's email, like swarble@project.iam.gserviceaccount.com")
 	}
 	return s, nil
 }
@@ -271,7 +291,7 @@ func ParseCalendarIDs(s string) (string, error) {
 	for _, id := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\t' }) {
 		local, domain, ok := strings.Cut(id, "@")
 		if !ok || local == "" || domain == "" || strings.ContainsAny(domain, "@/?#") || len(id) > 254 {
-			return "", fmt.Errorf("%q is not a calendar ID: it's your Gmail address for your main calendar, "+
+			return "", i18n.Errorf("%q is not a calendar ID: it's your Gmail address for your main calendar, "+
 				"or one like abc123@group.calendar.google.com from a calendar's settings", id)
 		}
 		if !slices.Contains(ids, id) {
@@ -292,11 +312,11 @@ func NormalizeServer(s string) (string, error) {
 	u, err := url.Parse(s)
 	switch {
 	case err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.Fragment != "" || u.RawQuery != "" || len(s) > 2048:
-		return "", errors.New("enter the server's address, like caldav.icloud.com or https://dav.example.com/caldav")
+		return "", i18n.Errorf("enter the server's address, like caldav.icloud.com or https://dav.example.com/caldav")
 	case u.User != nil:
-		return "", errors.New("put the user name and password in their own fields, not in the address")
+		return "", i18n.Errorf("put the user name and password in their own fields, not in the address")
 	case u.Scheme == "http" && !isLocalhost(u.Hostname()):
-		return "", errors.New("use https: only a server on the computer itself (localhost) may use http")
+		return "", i18n.Errorf("use https: only a server on the computer itself (localhost) may use http")
 	}
 	u.Host = strings.ToLower(u.Host)
 	if u.Path == "/" {
@@ -313,7 +333,7 @@ func isLocalhost(host string) bool {
 // Account's email.
 func NormalizeUsername(s string) (string, error) {
 	if len(s) > 254 || strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", errors.New("enter the user name on one line, at most 254 characters")
+		return "", i18n.Errorf("enter the user name on one line, at most 254 characters")
 	}
 	return s, nil
 }
@@ -322,7 +342,7 @@ func NormalizeUsername(s string) (string, error) {
 // password like abcd-efgh-ijkl-mnop.
 func NormalizePassword(s string) (string, error) {
 	if len(s) > 1024 || strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", errors.New("the password looks wrong: paste it on one line")
+		return "", i18n.Errorf("the password looks wrong: paste it on one line")
 	}
 	return s, nil
 }
@@ -337,7 +357,7 @@ func ParseNames(s string) (string, error) {
 			continue
 		}
 		if utf8.RuneCountInString(n) > 100 {
-			return "", fmt.Errorf("%.20q… is too long for a calendar name", n)
+			return "", i18n.Errorf("%.20q… is too long for a calendar name", n)
 		}
 		if !slices.ContainsFunc(names, func(o string) bool { return strings.EqualFold(o, n) }) {
 			names = append(names, n)

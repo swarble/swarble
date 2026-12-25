@@ -14,8 +14,8 @@ import (
 // MemoryBudget). The other files are ones people uploaded, like a price list
 // or a brand guide: agents read them when a task needs them.
 //
-// The memory's format is a contract that only grows (see the README's
-// "Memory format"): a note is Markdown, with front matter that may have
+// The memory's format is a contract that only grows (see
+// docs/memory-format.md): a note is Markdown, with front matter that may have
 // these fields, and any other field Swarble doesn't know stays as it is.
 //
 //	---
@@ -222,7 +222,7 @@ type NoteVersion struct {
 	Name      string `json:"name"`
 	Content   string `json:"content,omitempty"` // the whole file, when one version is asked for
 	Size      int    `json:"size"`
-	SavedBy   string `json:"saved_by"`   // who saved it: a person's name, or "librarian" (with whoever accepted its suggestion)
+	SavedBy   string `json:"saved_by"`   // who saved it: a person's name, or the librarian with whoever accepted its suggestion, in the company's language
 	CreatedAt int64  `json:"created_at"` // Unix milliseconds
 }
 

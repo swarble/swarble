@@ -1,6 +1,8 @@
 package models
 
-import "errors"
+import (
+	"github.com/swarble/swarble/internal/i18n"
+)
 
 // Skill is something an agent knows how to do, in the open Agent Skills
 // format: a folder in the agent's skills/, named after the skill, with a
@@ -29,15 +31,15 @@ const (
 func (s Skill) Validate() error {
 	switch {
 	case !ValidFolderName(s.Name):
-		return errors.New("A skill's name is lowercase letters, digits and hyphens, like blog-post, at most 64 of them.")
+		return i18n.Errorf("A skill's name is lowercase letters, digits and hyphens, like blog-post, at most 64 of them.")
 	case s.Description == "":
-		return errors.New("A skill needs a description: what it does, and when to use it. Claude picks skills by it.")
+		return i18n.Errorf("A skill needs a description: what it does, and when to use it. Claude picks skills by it.")
 	case len(s.Description) > MaxSkillDescription:
-		return errors.New("The description is too long: at most 1024 characters.")
+		return i18n.Errorf("The description is too long: at most 1024 characters.")
 	case len(s.Input) > MaxSkillInput:
-		return errors.New("What it needs is too long: at most 200 characters.")
+		return i18n.Errorf("What it needs is too long: at most 200 characters.")
 	case s.Instructions == "":
-		return errors.New("A skill needs instructions: how to do it.")
+		return i18n.Errorf("A skill needs instructions: how to do it.")
 	}
 	return nil
 }

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // caldav reaches the calendars of one account on a CalDAV server (RFC
@@ -73,6 +75,15 @@ func (c *caldav) trusted(u *url.URL) bool {
 	return strings.HasSuffix(host, "."+parent)
 }
 
+// What a connection test asks a calendar server (see Available): the
+// errors about its answers are written for people too, each in a sentence
+// of its own (see statusError and unreadable).
+const (
+	askAccount   = "find the account"
+	askHome      = "find the account's calendars"
+	askCalendars = "list the account's calendars"
+)
+
 // statusError is an answer of the server that isn't what was asked for.
 type statusError struct {
 	host   string
@@ -80,19 +91,62 @@ type statusError struct {
 	what   string // what was asked: "read the calendar Home"
 }
 
-func (e *statusError) Error() string {
-	switch e.status {
-	case http.StatusUnauthorized:
-		return fmt.Sprintf("The calendar server %s rejected the user name or password. For iCloud, the user name is the Apple Account's email and the password an "+
+// Error is the error in English, as agents read it.
+func (e *statusError) Error() string { return e.said().Error() }
+
+// said is the error as people read it (see toPeople): a message of
+// i18n's, said in their language, for a rejected password and for what a
+// connection test asks; in English for what only agents ask.
+func (e *statusError) said() error {
+	refused, missing := e.status == http.StatusForbidden, e.status == http.StatusNotFound || e.status == http.StatusGone
+	answered := http.StatusText(e.status)
+	switch {
+	case e.status == http.StatusUnauthorized:
+		return i18n.Errorf("The calendar server %s rejected the user name or password. For iCloud, the user name is the Apple Account's email and the password an "+
 			"app-specific password, not the Apple Account's own: check them in Swarble's Settings → Integrations.", e.host)
-	case http.StatusForbidden:
-		return fmt.Sprintf("The calendar server %s refused to %s: the account may not.", e.host, e.what)
-	case http.StatusNotFound, http.StatusGone:
-		return fmt.Sprintf("The calendar server %s couldn't %s: it isn't there.", e.host, e.what)
-	case http.StatusPreconditionFailed:
-		return "The event changed meanwhile: read it again with get_event, then change it."
+	case e.status == http.StatusPreconditionFailed:
+		return errors.New("The event changed meanwhile: read it again with get_event, then change it.")
+
+	case e.what == askAccount && refused:
+		return i18n.Errorf("The calendar server %s refused to find the account: the account may not.", e.host)
+	case e.what == askAccount && missing:
+		return i18n.Errorf("The calendar server %s couldn't find the account: it isn't there.", e.host)
+	case e.what == askAccount:
+		return i18n.Errorf("The calendar server %s answered %d %s when asked to find the account.", e.host, e.status, answered)
+	case e.what == askHome && refused:
+		return i18n.Errorf("The calendar server %s refused to find the account's calendars: the account may not.", e.host)
+	case e.what == askHome && missing:
+		return i18n.Errorf("The calendar server %s couldn't find the account's calendars: it isn't there.", e.host)
+	case e.what == askHome:
+		return i18n.Errorf("The calendar server %s answered %d %s when asked to find the account's calendars.", e.host, e.status, answered)
+	case e.what == askCalendars && refused:
+		return i18n.Errorf("The calendar server %s refused to list the account's calendars: the account may not.", e.host)
+	case e.what == askCalendars && missing:
+		return i18n.Errorf("The calendar server %s couldn't list the account's calendars: it isn't there.", e.host)
+	case e.what == askCalendars:
+		return i18n.Errorf("The calendar server %s answered %d %s when asked to list the account's calendars.", e.host, e.status, answered)
+
+	case refused:
+		return fmt.Errorf("The calendar server %s refused to %s: the account may not.", e.host, e.what)
+	case missing:
+		return fmt.Errorf("The calendar server %s couldn't %s: it isn't there.", e.host, e.what)
 	}
-	return fmt.Sprintf("The calendar server %s answered %d %s when asked to %s.", e.host, e.status, http.StatusText(e.status), e.what)
+	return fmt.Errorf("The calendar server %s answered %d %s when asked to %s.", e.host, e.status, answered, e.what)
+}
+
+// unreadable is the error of an answer of the server at host, when asked
+// what, that can't be read (err): a message of i18n's for what a
+// connection test asks, as statusError's.
+func unreadable(host, what string, err error) error {
+	switch what {
+	case askAccount:
+		return i18n.Errorf("the calendar server %s's answer, when asked to find the account, can't be read: %v", host, err)
+	case askHome:
+		return i18n.Errorf("the calendar server %s's answer, when asked to find the account's calendars, can't be read: %v", host, err)
+	case askCalendars:
+		return i18n.Errorf("the calendar server %s's answer, when asked to list the account's calendars, can't be read: %v", host, err)
+	}
+	return fmt.Errorf("the calendar server %s's answer, when asked to %s, can't be read: %v", host, what, err)
 }
 
 // do sends a request with the account's password, following redirects, and
@@ -100,7 +154,7 @@ func (e *statusError) Error() string {
 func (c *caldav) do(ctx context.Context, method string, u *url.URL, header map[string]string, body string) (*http.Response, []byte, error) {
 	for range 5 {
 		if !c.trusted(u) {
-			return nil, nil, fmt.Errorf("the calendar server %s sent swarble to %s, which isn't one of its own addresses, so swarble didn't follow", c.server.Host, u.Host)
+			return nil, nil, i18n.Errorf("the calendar server %s sent swarble to %s, which isn't one of its own addresses, so swarble didn't follow", c.server.Host, u.Host)
 		}
 		var rd io.Reader
 		if body != "" {
@@ -121,25 +175,25 @@ func (c *caldav) do(ctx context.Context, method string, u *url.URL, header map[s
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			return nil, nil, fmt.Errorf("could not reach the calendar server %s: %w", u.Host, err)
+			return nil, nil, i18n.Errorf("could not reach the calendar server %s: %w", u.Host, err)
 		}
 		raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
 		res.Body.Close()
 		if err != nil {
-			return nil, nil, fmt.Errorf("could not read the calendar server %s's answer: %w", u.Host, err)
+			return nil, nil, i18n.Errorf("could not read the calendar server %s's answer: %w", u.Host, err)
 		}
 		switch res.StatusCode {
 		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 			next, err := res.Location()
 			if err != nil {
-				return nil, nil, fmt.Errorf("the calendar server %s answered %d without saying where to", u.Host, res.StatusCode)
+				return nil, nil, i18n.Errorf("the calendar server %s answered %d without saying where to", u.Host, res.StatusCode)
 			}
 			u = next
 			continue
 		}
 		return res, raw, nil
 	}
-	return nil, nil, fmt.Errorf("the calendar server %s redirected too many times", c.server.Host)
+	return nil, nil, i18n.Errorf("the calendar server %s redirected too many times", c.server.Host)
 }
 
 const davHeader = `<?xml version="1.0" encoding="utf-8"?>`
@@ -219,7 +273,7 @@ func (c *caldav) query(ctx context.Context, method string, u *url.URL, depth, bo
 	}
 	var ms multistatus
 	if err := xml.Unmarshal(raw, &ms); err != nil {
-		return nil, nil, fmt.Errorf("the calendar server %s's answer, when asked to %s, can't be read: %v", res.Request.URL.Host, what, err)
+		return nil, nil, unreadable(res.Request.URL.Host, what, err)
 	}
 	return ms.Responses, res.Request.URL, nil
 }
@@ -246,7 +300,7 @@ func (c *caldav) home(ctx context.Context) (*url.URL, error) {
 	var problem error
 	for _, start := range []string{c.server.String(), c.server.ResolveReference(&url.URL{Path: "/.well-known/caldav"}).String()} {
 		u, _ := url.Parse(start)
-		rs, base, err := c.propfind(ctx, u, "0", `<d:current-user-principal/>`, "find the account")
+		rs, base, err := c.propfind(ctx, u, "0", `<d:current-user-principal/>`, askAccount)
 		if se := (*statusError)(nil); errors.As(err, &se) && se.status == http.StatusUnauthorized {
 			return nil, err
 		}
@@ -274,7 +328,7 @@ func (c *caldav) home(ctx context.Context) (*url.URL, error) {
 		// The address may be the calendars' home itself.
 		return c.server, nil
 	}
-	rs, base, err := c.propfind(ctx, principal, "0", `<c:calendar-home-set/>`, "find the account's calendars")
+	rs, base, err := c.propfind(ctx, principal, "0", `<c:calendar-home-set/>`, askHome)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +352,7 @@ func (c *caldav) discover(ctx context.Context) ([]Calendar, error) {
 		return nil, err
 	}
 	props := `<d:resourcetype/><d:displayname/><c:calendar-description/><c:calendar-timezone/><c:supported-calendar-component-set/><d:current-user-privilege-set/>`
-	rs, base, err := c.propfind(ctx, home, "1", props, "list the account's calendars")
+	rs, base, err := c.propfind(ctx, home, "1", props, askCalendars)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +409,7 @@ func zoneOf(data string) *time.Location {
 func (c *caldav) Available(ctx context.Context) ([]Calendar, []string, error) {
 	all, err := c.discover(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, toPeople(err)
 	}
 	var missing []string
 	for _, name := range c.only {

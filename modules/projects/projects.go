@@ -21,6 +21,7 @@ package projects
 import (
 	"database/sql"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/module"
 )
 
@@ -37,8 +38,8 @@ func New(office module.Office) *module.Module {
 	p := &projects{office: office}
 	return &module.Module{
 		ID:          ID,
-		Name:        "Projects",
-		Description: "Projects with tasks on a board, for people and agents: give a task to an agent, ask it to work on it, and it keeps the task up to date as it works.",
+		Name:        i18n.Mark("Projects"),
+		Description: i18n.Mark("Projects with tasks on a board, for people and agents: give a task to an agent, ask it to work on it, and it keeps the task up to date as it works."),
 		Migrations:  migrations,
 		Routes:      p.routes,
 		Tools:       p.tools,

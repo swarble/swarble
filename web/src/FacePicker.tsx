@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AgentFace, FaceArt, faceOf, faces, toneOf, tones, type Looks } from './avatars'
+import { locale, t } from './i18n'
 import { PenIcon } from './icons'
 
 /** An agent's face and color, as a form has them: '' for the ones its ID gives it. */
@@ -9,12 +10,12 @@ export type LooksInput = { avatar?: string; color?: string }
 // faces and colors (FacePicker) when clicked.
 export function FaceButton({ looks, open, onToggle }: { looks: Looks; open: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className="face-btn" onClick={onToggle} aria-expanded={open} aria-controls="face-picker" title="Change its face and color">
+    <button type="button" className="face-btn" onClick={onToggle} aria-expanded={open} aria-controls="face-picker" title={t.facePicker.change}>
       <AgentFace agent={looks} size={64} />
       <span className="face-btn-edit" aria-hidden="true">
         <PenIcon size={13} />
       </span>
-      <span className="visually-hidden">Change its face and color</span>
+      <span className="visually-hidden">{t.facePicker.change}</span>
     </button>
   )
 }
@@ -29,9 +30,9 @@ export function FacePicker({ looks, taken = [], onChange, onDone }: { looks: Loo
   const picked = !!(looks.avatar || looks.color)
   return (
     <fieldset className="face-picker-box" id="face-picker">
-      <legend className="visually-hidden">Its face and color</legend>
-      <span className="face-picker-label">Face</span>
-      <div className={`face-picker tone-${tone}`} role="radiogroup" aria-label="Face">
+      <legend className="visually-hidden">{t.facePicker.legend}</legend>
+      <span className="face-picker-label">{t.facePicker.face}</span>
+      <div className={`face-picker tone-${tone}`} role="radiogroup" aria-label={t.facePicker.face}>
         {faces.map((f) => {
           const other = taken.includes(f.id) && f.id !== face
           return (
@@ -40,9 +41,9 @@ export function FacePicker({ looks, taken = [], onChange, onDone }: { looks: Loo
               type="button"
               role="radio"
               aria-checked={f.id === face}
-              aria-label={`Face ${Number(f.id.slice(1))}`}
+              aria-label={t.facePicker.faceNumber(Number(f.id.slice(1)))}
               className={`face-option${other ? ' taken' : ''}`}
-              title={other ? 'Another agent has this face' : undefined}
+              title={other ? t.facePicker.taken : undefined}
               onClick={() => onChange({ avatar: f.id, color: looks.color })}
             >
               <span className="face">
@@ -52,29 +53,32 @@ export function FacePicker({ looks, taken = [], onChange, onDone }: { looks: Loo
           )
         })}
       </div>
-      <span className="face-picker-label">Color</span>
-      <div className="swatches" role="radiogroup" aria-label="Color">
-        {tones.map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={c === tone}
-            aria-label={c}
-            title={c[0].toUpperCase() + c.slice(1)}
-            className={`swatch tone-${c}`}
-            onClick={() => onChange({ avatar: looks.avatar, color: c })}
-          />
-        ))}
+      <span className="face-picker-label">{t.facePicker.color}</span>
+      <div className="swatches" role="radiogroup" aria-label={t.facePicker.color}>
+        {tones.map((c) => {
+          const name = t.facePicker.colors[c]
+          return (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={c === tone}
+              aria-label={name}
+              title={name[0].toLocaleUpperCase(locale()) + name.slice(1)}
+              className={`swatch tone-${c}`}
+              onClick={() => onChange({ avatar: looks.avatar, color: c })}
+            />
+          )
+        })}
       </div>
       <div className="face-picker-actions">
         {picked && (
           <button type="button" className="link-btn push-left" onClick={() => onChange({ avatar: '', color: '' })}>
-            Use the ones it came with
+            {t.facePicker.useOriginal}
           </button>
         )}
         <button type="button" className="ghost small-btn" onClick={onDone}>
-          Done
+          {t.common.done}
         </button>
       </div>
     </fieldset>

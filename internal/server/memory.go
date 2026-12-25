@@ -48,13 +48,10 @@ func (s *server) saveNote(c *gin.Context) {
 		return
 	}
 	var change store.NoteChange
-	bad := func(field string) {
-		writeError(c, http.StatusBadRequest, "The note's "+field+" isn't what Swarble takes.")
-	}
 	if raw, ok := in["content"]; ok {
 		var v string
 		if json.Unmarshal(raw, &v) != nil {
-			bad("text")
+			writeError(c, http.StatusBadRequest, "The note's text isn't what Swarble takes.")
 			return
 		}
 		change.Content = &v
@@ -62,7 +59,7 @@ func (s *server) saveNote(c *gin.Context) {
 	if raw, ok := in["description"]; ok {
 		var v string
 		if json.Unmarshal(raw, &v) != nil {
-			bad("description")
+			writeError(c, http.StatusBadRequest, "The note's description isn't what Swarble takes.")
 			return
 		}
 		if v = strings.Join(strings.Fields(v), " "); len(v) > models.MaxDescription {
@@ -74,7 +71,7 @@ func (s *server) saveNote(c *gin.Context) {
 	if raw, ok := in["always"]; ok {
 		var v *bool // null: as it fits
 		if json.Unmarshal(raw, &v) != nil {
-			bad(`"always"`)
+			writeError(c, http.StatusBadRequest, "The note's \"always\" isn't what Swarble takes.")
 			return
 		}
 		change.SetAlways, change.Always = true, v

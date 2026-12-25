@@ -6,7 +6,7 @@
 // in, then agents.go, agentmemory.go, runs.go, schedules.go, artifacts.go,
 // memory.go, librarian.go, secrets.go,
 // repositories.go, integrations.go, runners.go, access.go, data.go,
-// users.go, settings.go, restart.go and the rest); modules.go turns the
+// users.go, settings.go, restart.go, updates.go and the rest); modules.go turns the
 // modules on and off, and adds each one's API under /api/m/<ID>;
 // providermodels.go asks the AI providers for their models,
 // middleware.go checks who is signed in, to which organization, and what
@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/swarble/swarble/internal/module"
 	"github.com/swarble/swarble/internal/runner"
 	"github.com/swarble/swarble/internal/store"
+	"github.com/swarble/swarble/internal/update"
 )
 
 // server is what the handlers work with.
@@ -42,6 +44,13 @@ type server struct {
 	sources *artifacts.Fetcher // fetches the data of artifacts' pages
 	pageKey []byte             // signs the addresses of artifacts' pages (see pageURL)
 	modules module.List        // the modules Swarble has, on or off
+	updates *update.Checker    // what the latest release of Swarble is
+	// installing is held while an update is installed: one at a time.
+	installing sync.Mutex
+	// runnerInstalls is the install of a runner going on, or the last.
+	runnerInstalls *runnerInstalls
+	// runnerSignIns is the sign-in of a runner going on, or the last.
+	runnerSignIns *runnerSignIns
 }
 
 // Host is what the server knows of how Swarble runs on this computer.
@@ -58,6 +67,21 @@ type Host struct {
 	// Modules are the modules Swarble has, on or off, whose tables the
 	// queue has built (see runner.Queue.UseModules).
 	Modules module.List
+	// Artifacts are on: their API and their pages' files are served, and
+	// GET /api/info says so to the web UI, which shows them only then (see
+	// cli.ArtifactsEnv).
+	Artifacts bool
+	// Version is this swarble's version: a release's tag, or dev.
+	Version string
+	// Program is the swarble program Swarble runs, which installing an
+	// update replaces; "" where it can't update itself (in Docker, say).
+	Program string
+	// Updates finds the latest release of Swarble; nil for one that asks
+	// GitHub (see update.Checker).
+	Updates *update.Checker
+	// MacApp is where Swarble for Mac says where it is (update.AppFile), on
+	// a Mac; "" elsewhere.
+	MacApp string
 }
 
 // New returns the handler of the API, with the web UI in ui at every other
@@ -68,7 +92,10 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	if os.Getenv(gin.EnvGinMode) == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	s := &server{store: st, queue: q, host: host, signIns: newLimiter(), models: newModelCache(), sources: artifacts.New(st), pageKey: make([]byte, 32), modules: host.Modules}
+	s := &server{store: st, queue: q, host: host, signIns: newLimiter(), models: newModelCache(), sources: artifacts.New(st), pageKey: make([]byte, 32), modules: host.Modules, updates: host.Updates, runnerInstalls: &runnerInstalls{}, runnerSignIns: &runnerSignIns{}}
+	if s.updates == nil {
+		s.updates = update.NewChecker(host.Version)
+	}
 	rand.Read(s.pageKey)
 
 	r := gin.New()
@@ -77,7 +104,7 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), securityHeaders)
 
-	api := r.Group("/api")
+	api := r.Group("/api", s.withLanguage)
 
 	// Anyone: what the pages before signing in need.
 	api.GET("/state", s.state)
@@ -143,10 +170,12 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	in.GET("/budget", s.getBudget)
 	in.GET("/modules", s.listModules)
 
-	in.GET("/artifacts", s.listArtifacts)
-	in.GET("/artifacts/:id", s.getArtifact)
-	in.GET("/artifacts/:id/data", s.artifactData)
-	in.POST("/artifacts/:id/data", s.artifactData)
+	if host.Artifacts {
+		in.GET("/artifacts", s.listArtifacts)
+		in.GET("/artifacts/:id", s.getArtifact)
+		in.GET("/artifacts/:id/data", s.artifactData)
+		in.POST("/artifacts/:id/data", s.artifactData)
+	}
 
 	// Editors, admins and owners: the agents, their skills and schedules,
 	// the memory, and deleting files and artifacts.
@@ -175,8 +204,10 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	editor.POST("/suggestions/:id/accept", s.acceptSuggestion)
 	editor.POST("/suggestions/:id/decline", s.declineSuggestion)
 
-	editor.POST("/artifacts/:id/restore", s.restoreArtifact)
-	editor.DELETE("/artifacts/:id", s.deleteArtifact)
+	if host.Artifacts {
+		editor.POST("/artifacts/:id/restore", s.restoreArtifact)
+		editor.DELETE("/artifacts/:id", s.deleteArtifact)
+	}
 
 	// Admins and owners: the people (owners only by owners, see users.go),
 	// what agents run on and may do, and the server.
@@ -195,6 +226,13 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	admin.DELETE("/providers/:id", s.deleteProvider)
 
 	admin.PUT("/runners/:id", s.updateRunner)
+	admin.GET("/runners/install", s.getRunnerInstall)
+	admin.POST("/runners/:id/install", s.installRunner)
+	admin.GET("/runners/sign-in", s.getRunnerSignIn)
+	admin.POST("/runners/:id/sign-in", s.signInRunner)
+	admin.POST("/runners/:id/sign-in/code", s.pasteSignInCode)
+	admin.DELETE("/runners/:id/sign-in", s.cancelSignIn)
+	admin.POST("/runners/:id/sign-out", s.signOutRunner)
 	admin.PUT("/access", s.updateAccess)
 
 	admin.GET("/secrets", s.listSecrets)
@@ -221,6 +259,10 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	admin.GET("/data", s.getData)
 	admin.GET("/backup", s.getBackup)
 	admin.POST("/restart", s.restart)
+	admin.GET("/update", s.getUpdate)
+	admin.PUT("/update", s.saveUpdateCheck)
+	admin.POST("/update", s.installUpdate)
+	admin.POST("/update/app", s.installAppUpdate)
 
 	admin.PUT("/modules/:id", s.setModule)
 
@@ -232,7 +274,9 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	s.routeModules(in, admin)
 
 	// The files of artifacts' pages, by addresses Swarble signed: no sign-in.
-	r.GET("/artifact/:token/*path", s.artifactFile)
+	if host.Artifacts {
+		r.GET("/artifact/:token/*path", s.artifactFile)
+	}
 
 	// Any other path under /api is an API that doesn't exist; every other
 	// path is the web UI's.

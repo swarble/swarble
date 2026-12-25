@@ -5,6 +5,7 @@ import { ArtifactChips } from './Artifacts'
 import { AgentFace, PersonFace } from './avatars'
 import { scheduleText } from './cron'
 import { ago, clip, isActive, isImage, names, passedWord, plain, postState, postURL, skillLabel } from './format'
+import { locale, t } from './i18n'
 import { CalendarIcon, ClipIcon, CommentIcon, FileIcon, PlayIcon } from './icons'
 import { Markdown } from './Markdown'
 import { PersonLink } from './PersonCard'
@@ -64,28 +65,28 @@ export function PostCard({ agent, agents, run, user, onChange }: { agent: Agent;
         <div className="post-comments">
           {replies.length > 1 && (
             <a className="post-earlier" href={url}>
-              {replies.length === 2 ? 'See 1 earlier reply' : `See ${replies.length - 1} earlier replies`}
+              {t.postCard.earlier(replies.length - 1)}
             </a>
           )}
           <ReplyPreview agents={agents} run={last} handoffs={run.handoffs} />
         </div>
       )}
       <footer className="post-stats">
-        <span className="post-count" title="Replies">
-          <CommentIcon size={15} /> {replies.length === 1 ? '1 reply' : `${replies.length} replies`}
+        <span className="post-count" title={t.postCard.repliesTitle}>
+          <CommentIcon size={15} /> {t.postCard.replies(replies.length)}
         </span>
         {files > 0 && (
-          <span className="post-count" title="Files given and made">
-            <ClipIcon size={15} /> {files === 1 ? '1 file' : `${files} files`}
+          <span className="post-count" title={t.postCard.filesTitle}>
+            <ClipIcon size={15} /> {t.postCard.files(files)}
           </span>
         )}
         <a className={`post-action${asks ? ' post-answer' : ''}`} href={canReply ? `${url}/reply` : url}>
           {canReply ? (
             <>
-              <CommentIcon size={15} /> {asks ? 'Answer' : 'Reply'}
+              <CommentIcon size={15} /> {asks ? t.postCard.answer : t.common.reply}
             </>
           ) : (
-            'Open'
+            t.common.open
           )}
         </a>
       </footer>
@@ -107,7 +108,7 @@ export function PostHead({ agent, url, time, children }: { agent: Agent; url: st
         </a>
         <small className="muted">
           {agent.title ? `${agent.title} · ` : ''}
-          <a href={url} className="post-time" title={new Date(time).toLocaleString()}>
+          <a href={url} className="post-time" title={new Date(time).toLocaleString(locale())}>
             {ago(time)}
           </a>
         </small>
@@ -120,7 +121,7 @@ export function PostHead({ agent, url, time, children }: { agent: Agent; url: st
 /** The mark in a post's corner that says it started on its own, on a schedule; it says when that runs, and opens the agent's schedules. */
 export function ScheduleMark({ run }: { run: Run }) {
   const when = run.schedule_cron ? scheduleText({ cron: run.schedule_cron, timezone: run.schedule_timezone ?? '' }) : ''
-  const title = [`On a schedule${run.user_name ? ` ${run.user_name} set up` : ''}`, when].filter(Boolean).join(': ')
+  const title = t.postCard.scheduleMark(run.user_name, when)
   return (
     <a className="schedule-mark" href={`#/agents/${run.agent_id}/schedules`} title={title} aria-label={title}>
       <CalendarIcon size={15} />
@@ -133,13 +134,13 @@ export function WithChip({ ids, agents }: { ids: string[]; agents: Agent[] }) {
   const faces = ids.flatMap((id) => agents.filter((a) => a.id === id)).slice(0, 3)
   const who = names(ids, agents)
   return (
-    <span className="with-chip" title={`The work is with ${who} now`}>
+    <span className="with-chip" title={t.postCard.withTitle(who)}>
       <span className="with-faces" aria-hidden="true">
         {faces.map((a) => (
           <AgentFace key={a.id} agent={a} size={18} />
         ))}
       </span>
-      With {who}
+      {t.postCard.with(who)}
     </span>
   )
 }
@@ -151,7 +152,7 @@ export function AskChip() {
       <span className="ask-mark" aria-hidden="true">
         ?
       </span>
-      Waits for an answer
+      {t.postCard.waits}
     </span>
   )
 }
@@ -164,28 +165,25 @@ export function AskChip() {
  */
 export function Asked({ run, full = false }: { run: Run; full?: boolean }) {
   const cut = (text: string, n: number) => (full ? text : clip(text, n))
-  const what = run.skill ? (
-    <>
-      ran{' '}
-      <span className="chip skill-chip">
-        <PlayIcon size={11} /> {skillLabel(run.skill)}
-      </span>
-      {run.prompt && <> for “{cut(run.prompt, 200)}”</>}
-    </>
-  ) : (
-    <>“{cut(run.prompt, 280)}”</>
+  const who = (
+    <PersonLink id={run.user_id}>
+      <PersonFace name={run.user_name || '?'} id={run.user_id} size={20} />
+      <strong>{run.user_name || t.common.someone}</strong>
+    </PersonLink>
   )
   return (
     <div className="post-asked">
       <p>
-        <PersonLink id={run.user_id}>
-          <PersonFace name={run.user_name || '?'} id={run.user_id} size={20} />
-          <strong>{run.user_name || 'Someone'}</strong>
-        </PersonLink>{' '}
-        {run.skill ? what : <>asked {what}</>}
-        {!full && run.files.length > 0 && (
-          <span className="muted"> · {run.files.length === 1 ? '1 file attached' : `${run.files.length} files attached`}</span>
-        )}
+        {run.skill
+          ? t.postCard.ran(
+              who,
+              <span className="chip skill-chip">
+                <PlayIcon size={11} /> {skillLabel(run.skill)}
+              </span>,
+              cut(run.prompt, 200),
+            )
+          : t.postCard.asked(who, cut(run.prompt, 280))}
+        {!full && run.files.length > 0 && <span className="muted"> · {t.postCard.filesAttached(run.files.length)}</span>}
       </p>
       {full && <FileChips paths={run.files} />}
     </div>
@@ -198,7 +196,7 @@ export function FileChips({ paths }: { paths: string[] }) {
   return (
     <div className="chips">
       {paths.map((f) => (
-        <a key={f} className="chip" href={fileURL(f, true)} title={`Download ${f}`}>
+        <a key={f} className="chip" href={fileURL(f, true)} title={t.postCard.download(f)}>
           <FileIcon size={14} />
           <span className="clamp-1">{f.split('/').at(-1)}</span>
         </a>
@@ -213,16 +211,11 @@ export function FileChips({ paths }: { paths: string[] }) {
  * it all.
  */
 export function Answer({ agent, run, full = false }: { agent: Agent; run: Run; full?: boolean }) {
-  if (run.status === 'queued') return <Typing text={`${agent.name} will start on it soon`} />
-  if (run.status === 'running') return <Typing text={`${agent.name} is working on it`} />
-  if (run.status === 'failed')
-    return (
-      <p className="post-failed">
-        {agent.name} couldn’t finish this. {full ? run.error : clip(run.error, 200)}
-      </p>
-    )
-  if (run.status === 'stopped' && !run.result) return <p className="post-failed muted">Stopped before it was done.</p>
-  const text = run.result || 'Done, with nothing to say.'
+  if (run.status === 'queued') return <Typing text={t.postCard.willStart(agent.name)} />
+  if (run.status === 'running') return <Typing text={t.postCard.working(agent.name)} />
+  if (run.status === 'failed') return <p className="post-failed">{t.postCard.couldntFinish(agent.name, full ? run.error : clip(run.error, 200))}</p>
+  if (run.status === 'stopped' && !run.result) return <p className="post-failed muted">{t.postCard.stopped}</p>
+  const text = run.result || t.postCard.nothingToSay
   if (full) {
     return (
       <div className="post-text">
@@ -263,7 +256,7 @@ function Clamped({ agent, text }: { agent: Agent; text: string }) {
       </div>
       {long && !all && (
         <button type="button" className="link-btn post-more" onClick={() => setAll(true)}>
-          See more
+          {t.postCard.seeMore}
         </button>
       )}
     </>
@@ -291,7 +284,7 @@ export function Made({ run }: { run: Run }) {
       {(others.length > 0 || pictures.length > 4) && (
         <div className="chips">
           {[...pictures.slice(4), ...others].map((p) => (
-            <a key={p} className="chip" href={fileURL(p)} target="_blank" rel="noreferrer" title={`Open ${p}`}>
+            <a key={p} className="chip" href={fileURL(p)} target="_blank" rel="noreferrer" title={t.postCard.openFile(p)}>
               <FileIcon size={14} />
               <span className="clamp-1">{p.split('/').at(-1)}</span>
             </a>
@@ -338,7 +331,7 @@ function ReplyPreview({ agents, run, handoffs }: { agents: Agent[]; run: Run; ha
             <PersonFace name={run.user_name || '?'} id={run.user_id} size={28} />
           </PersonLink>
           <div className="comment-bubble">
-            <strong>{run.user_name || 'Someone'}</strong>
+            <strong>{run.user_name || t.common.someone}</strong>
             <span className="clamp-3">{clip(run.prompt, 300)}</span>
           </div>
         </div>
@@ -354,10 +347,10 @@ function ReplyPreview({ agents, run, handoffs }: { agents: Agent[]; run: Run; ha
                 <i />
                 <i />
               </span>
-              {run.status === 'queued' ? 'Will answer soon' : 'Writing…'}
+              {run.status === 'queued' ? t.postCard.willAnswer : t.postCard.writing}
             </span>
           ) : (
-            <span className="clamp-3">{clip(plain(run.result || run.error || 'No answer.'), 400)}</span>
+            <span className="clamp-3">{clip(plain(run.result || run.error || t.postCard.noAnswer), 400)}</span>
           )}
         </div>
       </div>
@@ -395,10 +388,11 @@ export function agentIn(agents: Agent[], id: string): Agent {
 export function BackNote({ agents, run, handoffs }: { agents: Agent[]; run: Run; handoffs?: Handoff[] }) {
   const back = (handoffs ?? []).filter((h) => h.back_run === run.id)
   const answers = back.length > 0 && back.every((h) => h.kind === 'question')
+  const from = names(run.back_from ?? [], agents)
+  const to = agentIn(agents, run.agent_id).name
   return (
     <p className="comment-back muted small">
-      <span aria-hidden="true">↩</span> {names(run.back_from ?? [], agents)}’s {answers ? 'answer' : 'work'} went back to{' '}
-      {agentIn(agents, run.agent_id).name}
+      <span aria-hidden="true">↩</span> {answers ? t.postCard.answerBack(from, to) : t.postCard.workBack(from, to)}
     </p>
   )
 }

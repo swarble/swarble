@@ -174,7 +174,7 @@ func TestHelloEval(t *testing.T) {
 	}
 	hello := run("merhaba")
 	budget := models.BudgetFor(a.Window())
-	company := section(hello, "# Company memory", "# Artifacts")
+	company := section(hello, "# Company memory", "# Asking the people")
 	t.Logf("notes: %d bytes; the system prompt of \"merhaba\": %d bytes, its company memory %d (budget %d)", all, len(hello), len(company), budget.Company)
 	if len(company) > budget.Company+400 || strings.Contains(hello, "# Found for this task") {
 		t.Fatalf("\"merhaba\" is told %d bytes of the company memory:\n%s", len(company), company)
@@ -193,7 +193,7 @@ func TestHelloEval(t *testing.T) {
 	}
 	// What it is told of the company memory doesn't change with the task,
 	// so that the start of its prompt stays the same.
-	if section(asked, "# Company memory", "# Artifacts") != company {
+	if section(asked, "# Company memory", "# Asking the people") != company {
 		t.Error("the company memory a question is told isn't what \"merhaba\" is told")
 	}
 }
@@ -223,14 +223,14 @@ func TestReadTokens(t *testing.T) {
 		`{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":2,"cache_creation_input_tokens":11028,"cache_read_input_tokens":0},"content":[{"type":"tool_use","name":"Read","input":{}}]}}`,
 		`{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":5,"cache_creation_input_tokens":300,"cache_read_input_tokens":11030},"content":[]}}`,
 	} {
-		readClaudeLine([]byte(line), "", step, &tokens)
+		readClaudeLine([]byte(line), "", "en", step, &tokens)
 	}
-	res := readClaudeLine([]byte(`{"type":"result","subtype":"success","result":"Hi","session_id":"s1","usage":{"input_tokens":9}}`), "", step, &tokens)
+	res := readClaudeLine([]byte(`{"type":"result","subtype":"success","result":"Hi","session_id":"s1","usage":{"input_tokens":9}}`), "", "en", step, &tokens)
 	if res.InputTokens != 11030+11335 || res.ContextTokens != 11335 {
 		t.Fatalf("claude's tokens: %d in all, %d in the last call", res.InputTokens, res.ContextTokens)
 	}
 	// Without the calls', the result's.
-	res = readClaudeLine([]byte(`{"type":"result","subtype":"success","result":"Hi","usage":{"input_tokens":9,"cache_read_input_tokens":100}}`), "", step, &usage{})
+	res = readClaudeLine([]byte(`{"type":"result","subtype":"success","result":"Hi","usage":{"input_tokens":9,"cache_read_input_tokens":100}}`), "", "en", step, &usage{})
 	if res.InputTokens != 109 || res.ContextTokens != 0 {
 		t.Fatalf("claude's tokens from its result: %+v", res)
 	}
@@ -240,7 +240,7 @@ func TestReadTokens(t *testing.T) {
 		`{"type":"step_finish","sessionID":"s1","part":{"cost":0.01,"tokens":{"input":9000,"output":20,"cache":{"read":0,"write":0}}}}`,
 		`{"type":"step_finish","sessionID":"s1","part":{"cost":0.01,"tokens":{"input":200,"output":20,"cache":{"read":9000,"write":50}}}}`,
 	} {
-		out.read([]byte(line), "", step)
+		out.read([]byte(line), "", "en", step)
 	}
 	if out.tokens.input != 18250 || out.tokens.last != 9250 {
 		t.Fatalf("opencode's tokens: %+v", out.tokens)

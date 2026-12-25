@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 // The icons of the UI: strokes on a 24 by 24 grid, in the color of the text
 // around them. Modules draw their own with Icon.
@@ -293,18 +293,28 @@ export const PenIcon = ({ size }: Size) => (
   </Icon>
 )
 
-// The logo: an ID badge, as Swarble is an office.
+// The logo: an agent's ID badge on its lanyard, as Swarble is an office
+// where agents work. web/public/favicon.svg is the same drawing.
 export function Logo({ size = 28 }: Size) {
+  const bg = useId()
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" className="logo">
-      <rect width="100" height="100" rx="22" fill="#2d5bd7" />
-      <rect x="45" width="10" height="26" fill="#f5a83a" />
-      <rect x="26" y="26" width="48" height="62" rx="9" fill="#fff" />
-      <rect x="40" y="21" width="20" height="10" rx="3" fill="#1f3f99" />
-      <circle cx="50" cy="50" r="9.5" fill="#2d5bd7" />
-      <path d="M40.5 50A9.5 9.5 0 0 1 59.5 50Q55 45.5 49 46.5Q44 47.5 40.5 50Z" fill="#1f3f99" />
-      <path d="M35 73C35 64 42 61 50 61C58 61 65 64 65 73Z" fill="#2d5bd7" />
-      <rect x="39" y="78" width="22" height="4" rx="2" fill="#c9d7fa" />
+      <defs>
+        <linearGradient id={bg} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#3a6cf0" />
+          <stop offset="1" stopColor="#2449b8" />
+        </linearGradient>
+      </defs>
+      <rect width="100" height="100" rx="24" fill={`url(#${bg})`} />
+      <path d="M41 0h18v20H41z" fill="#f5a83a" />
+      <rect x="24" y="22" width="52" height="66" rx="11" fill="#fff" />
+      <rect x="40" y="17" width="20" height="11" rx="4" fill="#1d3a92" />
+      <circle cx="50" cy="38.5" r="3.2" fill="#f5a83a" />
+      <rect x="48.9" y="40" width="2.2" height="6" rx="1.1" fill="#2d5bd7" />
+      <rect x="38.5" y="45" width="23" height="19" rx="8" fill="#2d5bd7" />
+      <circle cx="45" cy="54.5" r="2.6" fill="#fff" />
+      <circle cx="55" cy="54.5" r="2.6" fill="#fff" />
+      <path d="M34 80c0-8.5 7-12.5 16-12.5S66 71.5 66 80z" fill="#2d5bd7" />
     </svg>
   )
 }

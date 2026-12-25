@@ -1,5 +1,6 @@
 import type { ModulePageProps, WebModule } from '../contract'
 import { Board } from './Board'
+import { t } from './i18n'
 import { BoardIcon, TasksIcon } from './parts'
 import { ProjectList } from './ProjectList'
 import './projects.css'
@@ -16,10 +17,26 @@ export const projects: WebModule = {
   id: 'projects',
   icon: (size) => <BoardIcon size={size} />,
   menu: [
-    { label: 'All projects', icon: (size) => <BoardIcon size={size} /> },
-    { label: 'My tasks', icon: (size) => <TasksIcon size={size} />, sub: 'mine' },
+    {
+      get label() {
+        return t.menu.allProjects
+      },
+      icon: (size) => <BoardIcon size={size} />,
+    },
+    {
+      get label() {
+        return t.menu.myTasks
+      },
+      icon: (size) => <TasksIcon size={size} />,
+      sub: 'mine',
+    },
   ],
-  agentTab: { label: 'Tasks', Tab: AgentTasks },
+  agentTab: {
+    get label() {
+      return t.menu.agentTab
+    },
+    Tab: AgentTasks,
+  },
   Page: ProjectsPages,
 }
 

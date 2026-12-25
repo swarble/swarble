@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/swarble/swarble/internal/models"
 )
@@ -190,28 +191,29 @@ func TestBudgets(t *testing.T) {
 		r.Status, r.CostUSD = models.StatusDone, cost
 		st.FinishRun(ctx, r, asks(r))
 	}
-	if left, err := q.budgetLeft(ctx, w); left != -1 || err != nil {
-		t.Fatalf("no budget: %v, %v", left, err)
+	if left, used, err := q.budgetLeft(ctx, w); left != -1 || used != nil || err != nil {
+		t.Fatalf("no budget: %v, %v, %v", left, used, err)
 	}
 	spend(w.ID, 1.5)
 	spend(an.ID, 2)
 	w.Budget = 5
-	if left, err := q.budgetLeft(ctx, w); left != 3.5 || err != nil {
-		t.Fatalf("its own budget: %v, %v", left, err)
+	if left, used, err := q.budgetLeft(ctx, w); left != 3.5 || used != nil || err != nil {
+		t.Fatalf("its own budget: %v, %v, %v", left, used, err)
 	}
 	st.SetBudget(ctx, 4)
-	if left, err := q.budgetLeft(ctx, w); left != 0.5 || err != nil {
-		t.Fatalf("the company's budget, which leaves less: %v, %v", left, err)
+	if left, used, err := q.budgetLeft(ctx, w); left != 0.5 || used != nil || err != nil {
+		t.Fatalf("the company's budget, which leaves less: %v, %v, %v", left, used, err)
 	}
 	spend(an.ID, 0.5)
-	if _, err := q.budgetLeft(ctx, w); err == nil || !strings.Contains(err.Error(), "The company has used its budget") || !strings.Contains(err.Error(), "$4.00 of $4.00") {
-		t.Fatalf("the company's used up: %v", err)
+	if _, used, err := q.budgetLeft(ctx, w); err != nil || used == nil || !strings.Contains(used.Error(), "The company has used its budget for "+time.Now().Month().String()) ||
+		!strings.Contains(used.Error(), "$4.00 of $4.00") {
+		t.Fatalf("the company's used up: %v, %v", used, err)
 	}
 	st.SetBudget(ctx, 0)
 	an.Budget = 2.5
 	an, _ = st.UpdateAgent(ctx, an)
-	if _, err := q.budgetLeft(ctx, an); err == nil || !strings.Contains(err.Error(), "Analyst has used its budget") {
-		t.Fatalf("its own used up: %v", err)
+	if _, used, err := q.budgetLeft(ctx, an); err != nil || used == nil || !strings.Contains(used.Error(), "Analyst has used its budget") {
+		t.Fatalf("its own used up: %v, %v", used, err)
 	}
 	root, _ := st.CreateRun(ctx, models.Run{AgentID: w.ID, Prompt: "write it"})
 	if _, err := q.pass(ctx, root, w, passing{Kind: models.HandoffPart, Colleague: an.ID, Task: "sum it"}); err == nil || !strings.Contains(err.Error(), "Analyst can't work now") {
@@ -225,7 +227,7 @@ func TestBudgets(t *testing.T) {
 	if args := strings.Join(claudeArgs(Job{Agent: w}, ""), " "); strings.Contains(args, "--max-budget-usd") {
 		t.Fatalf("args without a budget: %s", args)
 	}
-	res := readClaudeLine([]byte(`{"type":"result","subtype":"error_max_budget_usd","is_error":false,"total_cost_usd":3.5}`), "", func(string, string) {}, &usage{})
+	res := readClaudeLine([]byte(`{"type":"result","subtype":"error_max_budget_usd","is_error":false,"total_cost_usd":3.5}`), "", "en", func(string, string) {}, &usage{})
 	if res == nil || !res.IsError || !strings.Contains(res.Text, "this month's budget") || res.CostUSD != 3.5 {
 		t.Fatalf("a run out of budget: %+v", res)
 	}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { api, type Agent, type Run, type Skill, type User } from './api'
 import { AgentFace, toneOf } from './avatars'
 import { ago, clip, isActive, plain, postURL, queueText, skillLabel, teamOf, waits, waitsFor } from './format'
+import { t } from './i18n'
 import { AlertIcon, ChevronRightIcon, ClockIcon, CloseIcon, PlayIcon } from './icons'
 import type { Presence } from './office/Office'
 import { QuestionLine } from './Questions'
@@ -111,11 +112,11 @@ export function useCard(anchor: DOMRect, onClose: () => void) {
 
 /** What the card's pill says of how an agent is doing. */
 function statusOf(pr: Presence): { tone: string; label: string } | null {
-  if (pr.blocked) return { tone: 'blocked', label: pr.issues[0]?.label ?? 'Needs setup' }
-  if (pr.asleep) return { tone: 'idle', label: 'Dozing' }
-  if (pr.status === 'working') return { tone: 'working', label: 'Working' }
-  if (pr.status === 'queued') return { tone: 'queued', label: 'Queued' }
-  if (pr.status === 'failed') return { tone: 'failed', label: 'Last task failed' }
+  if (pr.blocked) return { tone: 'blocked', label: pr.issues[0]?.label ?? t.agentCard.status.needsSetup }
+  if (pr.asleep) return { tone: 'idle', label: t.agentCard.status.dozing }
+  if (pr.status === 'working') return { tone: 'working', label: t.agentCard.status.working }
+  if (pr.status === 'queued') return { tone: 'queued', label: t.agentCard.status.queued }
+  if (pr.status === 'failed') return { tone: 'failed', label: t.agentCard.status.failed }
   return null
 }
 
@@ -164,6 +165,8 @@ export function AgentCard({
 
   const last = pr.status === 'working' && a.running ? a.running : a.last_run
   const working = !!last && isActive(last)
+  // What it works on, or waits to: the skill, and what for, or the task.
+  const doing = last ? (last.skill ? `${skillLabel(last.skill)}${last.prompt ? `: ${last.prompt}` : ''}` : last.prompt) : ''
   const editor = can(user, 'editor')
   const admin = can(user, 'admin')
   const queue = queueText(pr)
@@ -189,12 +192,12 @@ export function AgentCard({
   }
 
   function runSkill(sk: Skill, forWhat = '') {
-    start(sk.name, () => api.runSkill(a.id, sk.name, forWhat), `${skillLabel(sk.name)} started.`)
+    start(sk.name, () => api.runSkill(a.id, sk.name, forWhat), t.agentCard.skillStarted(skillLabel(sk.name)))
   }
 
   function sendTask(e?: FormEvent) {
     e?.preventDefault()
-    if (task.trim()) start('task', () => api.startRun(a.id, task), `${a.name} has it.`)
+    if (task.trim()) start('task', () => api.startRun(a.id, task), t.agentCard.hasIt(a.name))
   }
 
   async function stop() {
@@ -226,7 +229,7 @@ export function AgentCard({
               </span>
             )}
           </div>
-          <button type="button" className="icon-btn pcard-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn pcard-close" onClick={onClose} aria-label={t.common.close}>
             <CloseIcon />
           </button>
         </header>
@@ -234,8 +237,10 @@ export function AgentCard({
         {pr.asleep && (
           <p className="pcard-alert is-asleep">
             <span>
-              {pr.asleep} {a.name} dozes until{' '}
-              {admin ? <a href="#/settings/ai">it is turned on again</a> : 'an admin turns it on again in Settings → AI'}.
+              {pr.asleep}{' '}
+              {admin
+                ? t.agentCard.dozesUntilLink(a.name, <a href="#/settings/ai">{t.agentCard.turnedOnAgain}</a>)
+                : t.agentCard.dozesUntilAdmin(a.name)}
             </span>
           </p>
         )}
@@ -244,7 +249,7 @@ export function AgentCard({
           <p key={issue.label} className={`pcard-alert${issue.level === 'partial' ? ' is-partial' : ''}`}>
             <AlertIcon size={15} />
             <span>
-              {issue.text} {admin ? <a href={issue.fix}>{issue.fixLabel}</a> : 'An admin can fix it.'}
+              {issue.text} {admin ? <a href={issue.fix}>{issue.fixLabel}</a> : t.agentCard.adminCanFix}
             </span>
           </p>
         ))}
@@ -269,7 +274,7 @@ export function AgentCard({
               </span>
               <span className="pcard-last-text">{clip(plain(question.result), 240)}</span>
               <span className="pcard-last-more">
-                Answer it <ChevronRightIcon size={13} />
+                {t.agentCard.answerIt} <ChevronRightIcon size={13} />
               </span>
             </a>
           )
@@ -286,7 +291,7 @@ export function AgentCard({
             </span>
             <span className="pcard-last-text">{clip(pr.waiting.at(-1)!.task, 240)}</span>
             <span className="pcard-last-more">
-              Open the post <ChevronRightIcon size={13} />
+              {t.agentCard.openThePost} <ChevronRightIcon size={13} />
             </span>
           </a>
         )}
@@ -298,12 +303,11 @@ export function AgentCard({
               <i />
               <i />
             </span>
-            <a className="pcard-doing-text clamp-2" href={postURL(last)} title="Open its post">
-              {last.status === 'queued' ? 'Waiting to start: ' : ''}
-              {last.skill ? `${skillLabel(last.skill)}${last.prompt ? `: ${last.prompt}` : ''}` : last.prompt}
+            <a className="pcard-doing-text clamp-2" href={postURL(last)} title={t.agentCard.openItsPost}>
+              {last.status === 'queued' ? t.agentCard.waitingToStart(doing) : doing}
             </a>
             <button type="button" className="link-btn small" onClick={stop} disabled={busy === 'stop'}>
-              Stop
+              {t.agentCard.stop}
             </button>
             {queue.long && <span className={`small pcard-queue${queue.stuck ? ' is-stuck' : ''}`}>{queue.long}</span>}
           </div>
@@ -312,12 +316,12 @@ export function AgentCard({
           last.id !== question?.id && (
             <a className="pcard-last" href={postURL(last)}>
               <span className="pcard-last-head">
-                <span>{last.status === 'failed' ? 'Last task failed' : last.status === 'stopped' ? 'Last task, stopped' : 'Last answer'}</span>
+                <span>{last.status === 'failed' ? t.agentCard.lastFailed : last.status === 'stopped' ? t.agentCard.lastStopped : t.agentCard.lastAnswer}</span>
                 <time>{ago(last.finished_at || last.created_at)}</time>
               </span>
-              <span className="pcard-last-text">{clip(plain(last.result || last.error || last.prompt), 240) || 'No answer.'}</span>
+              <span className="pcard-last-text">{clip(plain(last.result || last.error || last.prompt), 240) || t.agentCard.noAnswer}</span>
               <span className="pcard-last-more">
-                Open the post <ChevronRightIcon size={13} />
+                {t.agentCard.openThePost} <ChevronRightIcon size={13} />
               </span>
             </a>
           )
@@ -325,7 +329,7 @@ export function AgentCard({
 
         {editor && skills && skills.length > 0 && (
           <div className="pcard-runs">
-            <span className="pcard-section">Skills</span>
+            <span className="pcard-section">{t.agentCard.skills}</span>
             {skills.map((sk) => (
               <div key={sk.name} className="pcard-action">
                 <button
@@ -338,7 +342,7 @@ export function AgentCard({
                 >
                   <PlayIcon size={12} />
                   <span className="clamp-1">{skillLabel(sk.name)}</span>
-                  <span className="pcard-run-go">{busy === sk.name ? 'Starting…' : sk.input ? 'Run…' : 'Run'}</span>
+                  <span className="pcard-run-go">{busy === sk.name ? t.agentCard.starting : sk.input ? t.agentCard.runFor : t.common.run}</span>
                 </button>
                 {asking === sk.name && (
                   <form
@@ -352,7 +356,7 @@ export function AgentCard({
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       placeholder={sk.input.charAt(0).toUpperCase() + sk.input.slice(1)}
-                      aria-label={`What to run ${skillLabel(sk.name)} for: ${sk.input}`}
+                      aria-label={t.agentCard.whatFor(skillLabel(sk.name), sk.input)}
                       autoFocus
                       onKeyDown={(e) => {
                         if (e.key === 'Escape') {
@@ -362,7 +366,7 @@ export function AgentCard({
                       }}
                     />
                     <button className="primary small-btn" disabled={busy !== '' || !input.trim()}>
-                      Run
+                      {t.common.run}
                     </button>
                   </form>
                 )}
@@ -382,30 +386,31 @@ export function AgentCard({
               }
             }}
             rows={1}
-            placeholder={blocked ? `${a.name} can’t work yet` : `Give ${a.name} a task…`}
-            aria-label={`A task for ${a.name}`}
+            placeholder={blocked ? t.agentCard.cantWork(a.name) : t.agentCard.giveTask(a.name)}
+            aria-label={t.agentCard.taskFor(a.name)}
             disabled={blocked}
             autoFocus={!blocked}
           />
           <button className="primary small-btn" disabled={blocked || busy !== '' || !task.trim()}>
-            {busy === 'task' ? 'Sending…' : 'Send'}
+            {busy === 'task' ? t.common.sending : t.common.send}
           </button>
         </form>
 
         {notice && (
           <p className={`small pcard-notice ${notice.ok ? 'form-ok' : 'form-error'}`} role="status">
-            {notice.text} {notice.post && <a href={notice.post}>Follow its post</a>}
+            {notice.text} {notice.post && <a href={notice.post}>{t.agentCard.followPost}</a>}
           </p>
         )}
 
         <a className="pcard-open" href={`#/agents/${a.id}`}>
           <span>
-            <strong>Open {a.name}’s page</strong>
-            <span className="muted small">Its tasks, files, skills, memory and settings</span>
+            <strong>{t.agentCard.openPage(a.name)}</strong>
+            <span className="muted small">{t.agentCard.pageAbout}</span>
           </span>
           <ChevronRightIcon size={16} />
         </a>
       </div>
+      {/* i18n-ignore: class names */}
       {tail && <span className={`pcard-tail is-${tail.side} tone-${toneOf(a)}`} style={{ left: tail.x, top: tail.y }} aria-hidden="true" />}
     </>
   )

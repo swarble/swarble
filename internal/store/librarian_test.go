@@ -12,7 +12,7 @@ import (
 func TestSuggestions(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	u, _ := s.Setup(ctx, "Acme", models.User{Name: "Alex", Email: "alex@example.com"}, password)
+	u, _ := s.Setup(ctx, "Acme", "", models.User{Name: "Alex", Email: "alex@example.com"}, password)
 	s.SaveNote(ctx, "pricing.md", "The Pro plan is 29 USD.")
 	s.SaveMemoryFile(ctx, "brand.pdf", strings.NewReader("%PDF"))
 	s.DescribeMemoryFile(ctx, "brand.pdf", "Logo and colors", "")

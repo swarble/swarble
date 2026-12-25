@@ -7,13 +7,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
 	"github.com/swarble/swarble/internal/store"
 )
 
 // state answers GET /api/state: what the web UI needs to know before anyone
-// signs in. Whether Swarble needs setting up, the company's name, and who is
-// signed in, if anyone.
+// signs in. Whether Swarble needs setting up, the company's name, its
+// language (the code: the UI is in it) and the languages a company can
+// pick, and who is signed in, if anyone.
 func (s *server) state(c *gin.Context) {
 	ctx := c.Request.Context()
 	needed, err := s.store.SetupNeeded(ctx)
@@ -26,11 +28,23 @@ func (s *server) state(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	language, err := s.store.Language(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
 	var user *models.User
 	if u, err := s.sessionUser(c); err == nil {
 		user = &u
 	}
-	c.JSON(http.StatusOK, gin.H{"setup_needed": needed, "company": company, "user": user, "boot": boot})
+	c.JSON(http.StatusOK, gin.H{
+		"setup_needed": needed,
+		"company":      company,
+		"language":     language.Code,
+		"languages":    models.Languages,
+		"user":         user,
+		"boot":         boot,
+	})
 }
 
 // newUserInput is a new person, as they write themselves.
@@ -45,32 +59,43 @@ type newUserInput struct {
 func (in *newUserInput) read(c *gin.Context) (models.User, bool) {
 	in.Name, in.Email = strings.TrimSpace(in.Name), strings.TrimSpace(in.Email)
 	if err := models.CheckNewUser(in.Name, in.Email, in.Password); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return models.User{}, false
 	}
 	return models.User{Name: in.Name, Email: in.Email}, true
 }
 
-// setup answers POST /api/setup: it makes the owner ({company, name,
-// email, password}) and signs them in. It answers {user}.
+// setup answers POST /api/setup: it makes the owner ({company, language,
+// name, email, password}) and signs them in. The company works in language,
+// a code of GET /api/state's languages: without it, in the default one. It
+// answers {user}.
 func (s *server) setup(c *gin.Context) {
 	var in struct {
 		newUserInput
-		Company string `json:"company"`
+		Company  string `json:"company"`
+		Language string `json:"language"`
 	}
 	if !readJSON(c, &in) {
 		return
+	}
+	// There is no company's language yet: setup answers in the one picked.
+	if l, ok := models.LanguageOf(in.Language); ok {
+		c.Request = c.Request.WithContext(i18n.WithLanguage(c.Request.Context(), func() string { return l.Code }))
 	}
 	in.Company = strings.TrimSpace(in.Company)
 	if in.Company == "" || len(in.Company) > models.MaxCompany {
 		writeError(c, http.StatusBadRequest, "Write the company's name, in at most 100 characters.")
 		return
 	}
+	if _, ok := models.LanguageOf(in.Language); in.Language != "" && !ok {
+		writeError(c, http.StatusBadRequest, "Pick one of Swarble's languages.")
+		return
+	}
 	u, ok := in.read(c)
 	if !ok {
 		return
 	}
-	u, err := s.store.Setup(c.Request.Context(), in.Company, u, in.Password)
+	u, err := s.store.Setup(c.Request.Context(), in.Company, in.Language, u, in.Password)
 	if errors.Is(err, store.ErrSetupDone) {
 		writeError(c, http.StatusConflict, "Swarble is set up already: sign in.")
 		return

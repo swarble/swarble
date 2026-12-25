@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEven
 import { api, type Agent, type Info, type Run, type User } from './api'
 import { AgentFace, PersonFace } from './avatars'
 import { blockedBy, isActive, POLL_MS, size } from './format'
+import { t } from './i18n'
 import { AlertIcon, ChatIcon, ClipIcon, CloseIcon, FileIcon } from './icons'
 import { agentIn, PostCard } from './PostCard'
 import { errorText } from './ui'
@@ -37,7 +38,7 @@ export function Runs({ agent, agents, info, user, reload = 0 }: { agent: Agent; 
     <div className="activities">
       <Composer agent={agent} info={info} user={user} onPosted={load} />
       {error && <p className="form-error">{error}</p>}
-      {runs?.length === 0 && <p className="empty-note">Nothing yet. Give {agent.name} its first task above, or run one of its skills.</p>}
+      {runs?.length === 0 && <p className="empty-note">{t.runs.empty(agent.name)}</p>}
       {runs && runs.length > 0 && (
         <div className="feed">
           {runs.map((run) => (
@@ -81,15 +82,15 @@ export function Composer({
   const others = (people ?? []).filter((p) => p.id !== user.id)
   const picker = (current: string, face: ReactNode) =>
     !fixed && (
-      <label className="agent-picker" title="Whom it is for: an agent, or the people">
+      <label className="agent-picker" title={t.runs.composer.pickerTitle}>
         {face}
-        <select value={current} onChange={(e) => pick(e.target.value)} aria-label="To">
+        <select value={current} onChange={(e) => pick(e.target.value)} aria-label={t.runs.composer.to}>
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
           ))}
-          {people && <option value={toPeople}>People: no agent answers</option>}
+          {people && <option value={toPeople}>{t.runs.composer.people}</option>}
         </select>
       </label>
     )
@@ -97,10 +98,8 @@ export function Composer({
     return (
       <PromptForm
         face={<PersonFace person={user} size={36} />}
-        placeholder={
-          others.length > 0 ? `Say something to the people: @${others[0].name.split(' ')[0]} names someone…` : 'Say something to the people…'
-        }
-        button="Post"
+        placeholder={others.length > 0 ? t.runs.composer.sayToPeopleNaming(others[0].name.split(' ')[0]) : t.runs.composer.sayToPeople}
+        button={t.runs.composer.post}
         mentions={others}
         picker={agents.length > 0 && picker(toPeople, <ChatIcon size={20} />)}
         onSend={(text, files) => api.sendMessage(text, files).then(onPosted)}
@@ -111,9 +110,9 @@ export function Composer({
   if (!agent) {
     return (
       <div className="card composer-empty">
-        <p className="muted">There is no agent to give a task to yet.</p>
+        <p className="muted">{t.runs.composer.noAgent}</p>
         <a className="primary small-btn" href="#/new">
-          Make an agent
+          {t.runs.composer.makeAgent}
         </a>
       </div>
     )
@@ -123,8 +122,8 @@ export function Composer({
     <PromptForm
       agent={agent}
       face={<PersonFace name={user.name} id={user.id} size={36} />}
-      placeholder={`Give ${agent.name} a task…`}
-      button="Post"
+      placeholder={t.runs.composer.giveTask(agent.name)}
+      button={t.runs.composer.post}
       disabled={blocked !== ''}
       note={
         blocked && (
@@ -229,7 +228,7 @@ export function PromptForm({
 
   return (
     <form
-      className={`prompt-box${reply ? ' is-reply' : ''} drop-zone${over ? ' is-over' : ''}`}
+      className={`prompt-box${reply ? ' is-reply' : ''} drop-zone${over ? ' is-over' : ''}`} // i18n-ignore: class names
       onSubmit={send}
       onDragOver={(e) => {
         e.preventDefault()
@@ -248,12 +247,12 @@ export function PromptForm({
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
           }}
           placeholder={placeholder}
-          aria-label={reply ? 'Reply' : 'New task'}
+          aria-label={reply ? t.common.reply : t.runs.form.newTask}
           rows={reply ? 2 : 3}
         />
       </div>
       {named.length > 0 && (
-        <div className="mention-picks" role="listbox" aria-label="People to name">
+        <div className="mention-picks" role="listbox" aria-label={t.runs.form.peopleToName}>
           {named.map((p) => (
             <button key={p.id} type="button" className="chip mention-pick" onClick={() => mention(p)}>
               <PersonFace person={p} size={18} /> {p.name}
@@ -268,7 +267,7 @@ export function PromptForm({
               <FileIcon size={14} />
               <span className="clamp-1">{f.name}</span>
               <span className="muted">{size(f.size)}</span>
-              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+              <button type="button" aria-label={t.runs.form.removeFile(f.name)} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
                 <CloseIcon size={12} />
               </button>
             </span>
@@ -279,11 +278,11 @@ export function PromptForm({
         {picker}
         <input ref={chooser} type="file" multiple hidden onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
         <button type="button" className="ghost small-btn" onClick={() => chooser.current?.click()}>
-          <ClipIcon size={15} /> Attach files
+          <ClipIcon size={15} /> {t.runs.form.attachFiles}
         </button>
         <span className="muted">{note}</span>
         <button className="primary small-btn" disabled={!prompt.trim() || sending || disabled}>
-          {sending && files.length ? 'Uploading…' : sending ? 'Sending…' : button}
+          {sending && files.length ? t.common.uploading : sending ? t.common.sending : button}
         </button>
       </div>
       {error && <p className="form-error">{error}</p>}

@@ -24,7 +24,7 @@ echo '{"type":"step_finish","timestamp":6,"sessionID":"ses_1","part":{"cost":0.0
 
 func TestOpenCodeRun(t *testing.T) {
 	ctx := context.Background()
-	st, q := start(t, &OpenCode{path: fakeTool(t, "opencode", openCodeDone)})
+	st, q := start(t, NewOpenCode(fakeTool(t, "opencode", openCodeDone)))
 	st.SetProviderKey(ctx, models.ProviderOpenAI, openAIKey, 0)
 	analyst := models.Agent{Name: "Analyst", Instructions: "Numbers first.", Runner: models.RunnerOpenCode, Provider: models.ProviderOpenAI, Model: "gpt-5.2", Tools: []string{"read", "write"}}
 	a, _ := st.CreateAgent(ctx, analyst, "")
@@ -129,7 +129,7 @@ func TestOpenCodeRun(t *testing.T) {
 
 func TestOpenCodeError(t *testing.T) {
 	ctx := context.Background()
-	st, q := start(t, &OpenCode{path: fakeTool(t, "opencode", `echo '{"type":"error","timestamp":1,"sessionID":"ses_2","error":{"type":"unknown","message":"Model not found: openai/gpt-9"}}'; exit 1`)})
+	st, q := start(t, NewOpenCode(fakeTool(t, "opencode", `echo '{"type":"error","timestamp":1,"sessionID":"ses_2","error":{"type":"unknown","message":"Model not found: openai/gpt-9"}}'; exit 1`)))
 	st.SetProviderKey(ctx, models.ProviderOpenAI, openAIKey, 0)
 	a, _ := st.CreateAgent(ctx, models.Agent{Name: "Analyst", Runner: models.RunnerOpenCode, Provider: models.ProviderOpenAI, Model: "gpt-9"}, "")
 	run, _ := st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "x"})

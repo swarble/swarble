@@ -1225,6 +1225,10 @@ code {
   overflow-wrap: anywhere;
 }
 
+.row-text p.form-error {
+  color: var(--err);
+}
+
 .tile {
   flex: none;
   width: 40px;
@@ -4158,20 +4162,75 @@ button.work-row:hover {
   }
 }
 
-/* Runners on the AI page: what each is, and restarting Swarble to find one
-   just installed. */
+/* Runners on the AI page: what each is. */
 
 .runner-about {
   color: var(--muted);
 }
 
-.runner-restart {
-  color: var(--muted);
-  font-size: 13px;
+/* Its link wraps as one word, with its arrow. */
+.runner-about a {
+  white-space: nowrap;
+}
+
+/* Installing a runner that isn't: the button, what its installer writes,
+   and the command that does the same in a terminal. */
+
+.runner-install {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.runner-install-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 10px;
+}
+
+/* Signing a runner in: the steps on its sign-in page, the code to paste
+   from it, or the code to enter there. */
+
+.sign-in-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
   gap: 8px;
+}
+
+.sign-in-paste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sign-in-paste input {
+  flex: 1 1 240px;
+  max-width: 420px;
+  font-family: var(--mono);
+}
+
+.sign-in-code {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  user-select: all;
+}
+
+.install-log {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12em;
+  overflow: auto;
 }
 
 /* The agent of a schedule, in its dialog. */
@@ -4953,7 +5012,7 @@ a.chip.artifact-chip {
 }
 
 .ref-chip {
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--mono);
   font-size: 12px;
   text-decoration: none;
 }
@@ -5044,4 +5103,84 @@ a.chip.artifact-chip {
 
 .question-form > .link-btn {
   align-self: flex-start;
+}
+
+/* Settings → Updates, and the note in the sidebar when a new version is out */
+
+.badge.update-new {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.badge.update-latest {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.update-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.update-version {
+  margin: 2px 0 0;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-howto {
+  display: grid;
+  gap: 8px;
+}
+
+.update-howto p {
+  margin: 0;
+}
+
+.update-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.nav-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--info-bg);
+  color: var(--info);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav-update:hover {
+  filter: brightness(0.97);
+}
+
+.nav-update span {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-update em {
+  font-style: normal;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A runner signed in: who as, and its Sign out button. */
+.runner-signed-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }

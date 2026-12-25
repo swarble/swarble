@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { t } from './i18n'
 import { CloseIcon, CopyIcon } from './icons'
 
 // Pieces that many pages share.
@@ -37,7 +38,7 @@ export function Dialog({
     >
       <header className="dialog-header">
         <h2>{title}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t.common.close}>
           <CloseIcon />
         </button>
       </header>
@@ -103,7 +104,7 @@ export function CopyField({ value, label, big = false }: { value: string; label:
     <div className={`copy-field${big ? ' copy-field-big' : ''}`}>
       <input value={value} readOnly aria-label={label} className="mono" onFocus={(e) => e.target.select()} />
       <button type="button" className="ghost" onClick={copy}>
-        <CopyIcon /> {copied ? 'Copied' : 'Copy'}
+        <CopyIcon /> {copied ? t.ui.copied : t.ui.copy}
       </button>
     </div>
   )
@@ -131,4 +132,4 @@ export function useStored<T extends string>(key: string, allowed: readonly T[], 
 }
 
 // errorText is what went wrong, for the person looking.
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Swarble can’t be reached.')
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : t.ui.unreachable)

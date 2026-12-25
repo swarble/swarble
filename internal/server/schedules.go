@@ -54,13 +54,13 @@ func (s *server) readSchedule(c *gin.Context, agentID string, sc *models.Schedul
 	sc.Skill, sc.Prompt = strings.TrimSpace(in.Skill), strings.TrimSpace(in.Prompt)
 	sc.Cron, sc.Timezone = strings.Join(strings.Fields(in.Cron), " "), strings.TrimSpace(in.Timezone)
 	sc.Enabled = in.Enabled == nil || *in.Enabled
-	if msg := s.checkTask(c.Request.Context(), agentID, sc.Skill, sc.Prompt); msg != "" {
-		writeError(c, http.StatusBadRequest, msg)
+	if err := s.checkTask(c.Request.Context(), agentID, sc.Skill, sc.Prompt); err != nil {
+		writeErr(c, http.StatusBadRequest, err)
 		return false
 	}
 	next, err := models.NextRun(sc.Cron, sc.Timezone, time.Now())
 	if err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return false
 	}
 	sc.NextRunAt = 0
@@ -142,8 +142,8 @@ func (s *server) runSchedule(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	if msg := s.checkTask(c.Request.Context(), sc.AgentID, sc.Skill, sc.Prompt); msg != "" {
-		writeError(c, http.StatusBadRequest, msg)
+	if err := s.checkTask(c.Request.Context(), sc.AgentID, sc.Skill, sc.Prompt); err != nil {
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	s.queueRun(c, models.Run{AgentID: sc.AgentID, UserID: currentUser(c).ID, ScheduleID: sc.ID, Skill: sc.Skill, Prompt: sc.Prompt})

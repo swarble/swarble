@@ -17,6 +17,8 @@ import (
 
 	"golang.org/x/oauth2"
 	googleauth "golang.org/x/oauth2/google"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Google's addresses. Swarble only ever talks to these,
@@ -44,11 +46,11 @@ type googleCal struct {
 
 func newGoogle(key string, ids []string, hc *http.Client, tokenURL, api string) (*googleCal, error) {
 	if len(ids) == 0 {
-		return nil, errors.New("name the Google calendars to work on, by their IDs")
+		return nil, i18n.Errorf("name the Google calendars to work on, by their IDs")
 	}
 	cfg, err := googleauth.JWTConfigFromJSON([]byte(key), googleScope)
 	if err != nil {
-		return nil, errors.New("the service account key can't be read: paste its whole JSON key file in Swarble's Settings → Integrations")
+		return nil, i18n.Errorf("the service account key can't be read: paste its whole JSON key file in Swarble's Settings → Integrations")
 	}
 	cfg.TokenURL = tokenURL
 	// The token source keeps its context for the tokens it fetches later.
@@ -69,22 +71,27 @@ type googleError struct {
 	account string
 }
 
-func (e *googleError) Error() string {
+// Error is the error in English, as agents read it.
+func (e *googleError) Error() string { return e.said().Error() }
+
+// said is the error as a message of i18n's, which people read in their
+// language (see toPeople).
+func (e *googleError) said() error {
 	switch {
 	case e.reason == "accessNotConfigured" || e.reason == "SERVICE_DISABLED" || strings.Contains(e.message, "has not been used in project"):
-		return "The Google Calendar API isn't turned on in the service account's Google Cloud project: turn it on at " +
-			"https://console.cloud.google.com/apis/library/calendar-json.googleapis.com, wait a minute and try again."
+		return i18n.Errorf("The Google Calendar API isn't turned on in the service account's Google Cloud project: turn it on at " +
+			"https://console.cloud.google.com/apis/library/calendar-json.googleapis.com, wait a minute and try again.")
 	case e.status == http.StatusUnauthorized:
-		return "Google rejected the service account key. It may have been deleted: make a new key and paste it in Swarble's Settings → Integrations."
+		return i18n.Errorf("Google rejected the service account key. It may have been deleted: make a new key and paste it in Swarble's Settings → Integrations.")
 	case e.status == http.StatusTooManyRequests || e.reason == "rateLimitExceeded" || e.reason == "userRateLimitExceeded":
-		return "Google Calendar's rate limit was reached. Try again in a minute."
+		return i18n.Errorf("Google Calendar's rate limit was reached. Try again in a minute.")
 	case e.reason == "requiredAccessLevel" || e.reason == "forbidden" && e.status == http.StatusForbidden:
-		return fmt.Sprintf("The service account %s may only read this calendar. To let it add and change events, share the calendar with %[1]s "+
+		return i18n.Errorf("The service account %s may only read this calendar. To let it add and change events, share the calendar with %[1]s "+
 			"with Make changes to events, in Google Calendar under the calendar's Settings and sharing.", e.account)
 	case e.status == http.StatusNotFound || e.status == http.StatusGone:
-		return "Google Calendar has no such calendar or event: " + e.message
+		return i18n.Errorf("Google Calendar has no such calendar or event: %s", e.message)
 	}
-	return fmt.Sprintf("Google Calendar answered %d: %s", e.status, e.message)
+	return i18n.Errorf("Google Calendar answered %d: %s", e.status, e.message)
 }
 
 func notFound(err error) bool {
@@ -126,19 +133,19 @@ func (g *googleCal) call(ctx context.Context, method, path string, query url.Val
 			}
 			json.Unmarshal(re.Body, &answer)
 			why := cmp.Or(re.ErrorDescription, answer.Description, re.ErrorCode, answer.Error, "no reason given")
-			return fmt.Errorf("Google rejected the service account key (%s). It may have been deleted or its service account disabled: "+
+			return i18n.Errorf("Google rejected the service account key (%s). It may have been deleted or its service account disabled: "+
 				"make a new key and paste it in Swarble's Settings → Integrations.", strings.TrimSuffix(why, "."))
 		}
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("could not reach Google Calendar: %w", err)
+		return i18n.Errorf("could not reach Google Calendar: %w", err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
 	if err != nil {
-		return fmt.Errorf("could not read Google Calendar's answer: %w", err)
+		return i18n.Errorf("could not read Google Calendar's answer: %w", err)
 	}
 	if res.StatusCode >= 300 {
 		var e struct {
@@ -164,7 +171,7 @@ func (g *googleCal) call(ctx context.Context, method, path string, query url.Val
 		return nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("Google Calendar's answer can't be read: %v", err)
+		return i18n.Errorf("Google Calendar's answer can't be read: %v", err)
 	}
 	return nil
 }
@@ -214,7 +221,7 @@ func (g *googleCal) Available(ctx context.Context) ([]Calendar, []string, error)
 		case notFound(err):
 			missing = append(missing, id)
 		case err != nil:
-			return nil, nil, err
+			return nil, nil, toPeople(err)
 		default:
 			cals = append(cals, cal)
 		}

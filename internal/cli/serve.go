@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/swarble/swarble/internal/runner"
 	"github.com/swarble/swarble/internal/server"
 	"github.com/swarble/swarble/internal/store"
+	"github.com/swarble/swarble/internal/update"
 )
 
 // serveCmd runs Swarble in this terminal: the web UI and API, and the queue
@@ -30,7 +33,7 @@ func serveCmd(b Build, args []string) error {
 		return err
 	}
 	fs := flags("serve", "Usage: swarble serve [flags]\n\nRuns Swarble in this terminal, until Ctrl-C. Each flag overrides its setting in "+configPath()+".")
-	c.addFlags(fs, "addr", "domain", "data", "files", "claude", "opencode", "agent-user")
+	c.addFlags(fs, "addr", "domain", "data", "files", "claude", "opencode", "codex", "agent-user")
 	if err := noArgs(fs, args); err != nil {
 		return err
 	}
@@ -53,6 +56,9 @@ func serve(b Build, cfg Config) error {
 		return err
 	}
 	defer st.Close()
+	// What Swarble writes for people while it works (a run's failure, a
+	// message to a chat) is in the company's language.
+	ctx = st.WithLanguage(ctx)
 	if n, err := st.FailUnfinishedRuns(ctx); err != nil {
 		return err
 	} else if n > 0 {
@@ -65,13 +71,19 @@ func serve(b Build, cfg Config) error {
 			return err
 		}
 	}
-	claude, opencode := runner.NewClaude(expand(cfg.Claude)), runner.NewOpenCode(expand(cfg.OpenCode))
-	for name, path := range map[string]string{"Claude Code": claude.Path(), "opencode": opencode.Path()} {
-		if path == "" {
-			slog.Warn(name + " wasn't found: agents can't run on it until it is installed")
-		}
+	// The runners: those not installed yet are found once they are.
+	runners := []runner.Runner{runner.NewClaude(expand(cfg.Claude)), runner.NewOpenCode(expand(cfg.OpenCode)), runner.NewCodex(expand(cfg.Codex))}
+	found := []any{}
+	for _, rn := range runners {
+		found = append(found, rn.ID(), rn.Path())
 	}
-	queue := runner.NewQueue(st, []runner.Runner{claude, opencode}, account)
+	if !slices.ContainsFunc(runners, func(rn runner.Runner) bool { return rn.Path() != "" }) {
+		slog.Warn("no runner was found: agents can't run until Claude Code, opencode or Codex is installed (see Settings → AI)")
+	}
+	queue := runner.NewQueue(st, runners, account)
+	// Artifacts, which are off unless SWARBLE_ARTIFACTS=1 (see artifactsOn).
+	arts := artifactsOn()
+	queue.UseArtifacts(arts)
 	// The modules, which are hidden unless SWARBLE_MODULES=1 (see
 	// modulesFor): their tables are built now.
 	mods := modulesFor(queue.Office())
@@ -88,6 +100,17 @@ func serve(b Build, cfg Config) error {
 	queue.ServeIntegrations(tools)
 	bots := integrations.NewBots(st)
 	restart := make(chan struct{}, 1)
+	// The program an update from the web UI replaces: none in Docker, where
+	// a new image updates Swarble.
+	docker, program := os.Getenv("SWARBLE_DOCKER") != "", ""
+	if !docker {
+		program, _ = update.Program()
+	}
+	// On a Mac, Swarble for Mac may run it, and says where it is there.
+	macApp := ""
+	if runtime.GOOS == "darwin" {
+		macApp = update.AppFile()
+	}
 	handler := server.New(st, queue, b.UI, server.Host{
 		Restart: func() {
 			select {
@@ -95,9 +118,13 @@ func serve(b Build, cfg Config) error {
 			default: // it restarts already
 			}
 		},
-		Docker:  os.Getenv("SWARBLE_DOCKER") != "",
-		Bots:    bots,
-		Modules: mods,
+		Docker:    docker,
+		Bots:      bots,
+		Modules:   mods,
+		Artifacts: arts,
+		Version:   b.Version,
+		Program:   program,
+		MacApp:    macApp,
 	})
 
 	servers, err := listen(cfg, data, handler)
@@ -115,7 +142,7 @@ func serve(b Build, cfg Config) error {
 	}()
 
 	url := cfg.url()
-	slog.Info(fmt.Sprintf("Swarble is running at %s", url), "version", b.Version, "data", data, "files", st.FilesFolder(), "claude", claude.Path(), "opencode", opencode.Path())
+	slog.Info(fmt.Sprintf("Swarble is running at %s", url), append([]any{"version", b.Version, "data", data, "files", st.FilesFolder()}, found...)...)
 	if needed, err := st.SetupNeeded(ctx); err != nil {
 		return err
 	} else if needed {

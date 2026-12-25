@@ -18,7 +18,7 @@ func (s *server) updateAccess(c *gin.Context) {
 	}
 	a, err := s.store.SetAccess(c.Request.Context(), in)
 	if err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, a)

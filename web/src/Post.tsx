@@ -3,6 +3,7 @@ import { api, type Agent, type Handoff, type Info, type Run, type RunEvent, type
 import { ArtifactChips } from './Artifacts'
 import { AgentFace, PersonFace } from './avatars'
 import { agentFacts, ago, isActive, names, passedAs, passedWord, POLL_MS, postState, postURL, skillLabel, statusLabel } from './format'
+import { locale, t } from './i18n'
 import { ChevronLeftIcon, PlayIcon } from './icons'
 import { agentIn, Answer, AskChip, Asked, BackNote, FileChips, Made, PostHead, ScheduleMark, WithChip } from './PostCard'
 import { PersonLink } from './PersonCard'
@@ -96,10 +97,10 @@ export function Post({
   return (
     <div className="page page-narrow post-page">
       <a className="link-btn back-link" href="#/">
-        <ChevronLeftIcon size={15} /> Home
+        <ChevronLeftIcon size={15} /> {t.post.home}
       </a>
       {error && <p className="form-error">{error}</p>}
-      {run && !agent && agents && <p className="empty-note">The agent of this post is gone.</p>}
+      {run && !agent && agents && <p className="empty-note">{t.post.agentGone}</p>}
       {run && agent && (
         <>
           <article className={`card post post-full${asks ? ' is-asking' : ''}`}>
@@ -107,8 +108,8 @@ export function Post({
               <RunStatus run={run} onChange={changed} />
               {state?.passed && state.with.length > 0 && <WithChip ids={state.with} agents={agents ?? []} />}
               {state?.passed && state.going && !isActive(run) && (
-                <button className="ghost small-btn" title="Stop every agent’s work on it" onClick={() => api.stopPost(run.id).then(changed, changed)}>
-                  Stop all
+                <button className="ghost small-btn" title={t.post.stopAllTitle} onClick={() => api.stopPost(run.id).then(changed, changed)}>
+                  {t.post.stopAll}
                 </button>
               )}
               {asks && <AskChip />}
@@ -123,9 +124,7 @@ export function Post({
             <WorkPath root={run} agents={agents ?? []} onShow={show} />
 
             <div className="post-stats">
-              <span className="post-count">
-                {replies.length === 0 ? 'No replies yet' : replies.length === 1 ? '1 reply' : `${replies.length} replies`}
-              </span>
+              <span className="post-count">{t.post.replies(replies.length)}</span>
             </div>
 
             {replies.length > 0 && (
@@ -141,7 +140,11 @@ export function Post({
                 <span className="ask-mark" aria-hidden="true">
                   ?
                 </span>
-                {target.name} waits for {to.user_id === user.id ? 'your answer' : `${to.user_name ? `${to.user_name}’s` : 'an'} answer`}, to go on.
+                {to.user_id === user.id
+                  ? t.post.waitsForYou(target.name)
+                  : to.user_name
+                    ? t.post.waitsFor(target.name, to.user_name)
+                    : t.post.waitsForAnswer(target.name)}
               </p>
             )}
             {to && target ? (
@@ -150,8 +153,8 @@ export function Post({
                 agent={target}
                 reply
                 face={<PersonFace person={user} size={32} />}
-                placeholder={asks ? `Answer ${target.name}…` : `Reply to ${target.name}…`}
-                button={asks ? 'Answer' : 'Reply'}
+                placeholder={asks ? t.post.answerTo(target.name) : t.post.replyTo(target.name)}
+                button={asks ? t.post.answer : t.common.reply}
                 autoFocus={focus}
                 onSend={(prompt, files) => {
                   setFocus(false)
@@ -161,15 +164,13 @@ export function Post({
             ) : (
               state &&
               state.active.length > 0 && (
-                <p className="muted small post-wait">
-                  You can reply once {names(state.with, agents)} {state.with.length > 1 ? 'are' : 'is'} done.
-                </p>
+                <p className="muted small post-wait">{t.post.replyOnceDone(names(state.with, agents), state.with.length)}</p>
               )
             )}
           </article>
 
           <details className="card post-details">
-            <summary>Details</summary>
+            <summary>{t.post.details.title}</summary>
             <Details agent={agent} agents={agents ?? []} info={info} runs={runs} />
           </details>
         </>
@@ -231,7 +232,7 @@ function ReplyComments({
           </PersonLink>
           <div className="comment-main">
             <div className="comment-bubble">
-              <strong>{run.user_name || 'Someone'}</strong>
+              <strong>{run.user_name || t.common.someone}</strong>
               <span className="comment-text">{run.prompt}</span>
             </div>
             <FileChips paths={run.files} />
@@ -276,7 +277,7 @@ function RunStatus({ run, onChange }: { run: Run; onChange: () => void }) {
       <span className={`badge ${run.status}`}>{statusLabel[run.status]}</span>
       {isActive(run) && (
         <button className="ghost small-btn" onClick={() => api.stopRun(run.id).then(onChange, onChange)}>
-          Stop
+          {t.post.stop}
         </button>
       )}
     </>
@@ -304,7 +305,7 @@ function RunFoot({
   const live = run.status === 'running'
   const facts = [
     compact && run.finished_at ? ago(run.finished_at) : '',
-    run.started_at && run.finished_at ? `took ${Math.max(1, Math.round((run.finished_at - run.started_at) / 1000))} s` : '',
+    run.started_at && run.finished_at ? t.post.took(Math.max(1, Math.round((run.finished_at - run.started_at) / 1000))) : '',
     run.cost_usd > 0 ? `$${run.cost_usd.toFixed(2)}` : '',
   ].filter(Boolean)
   return (
@@ -314,7 +315,7 @@ function RunFoot({
         {facts.length > 0 && <span>{facts.join(' · ')}</span>}
         {!live && run.started_at > 0 && (
           <button type="button" className="link-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? 'Hide steps' : 'Show steps'}
+            {open ? t.post.hideSteps : t.post.showSteps}
           </button>
         )}
         {retry && run.status === 'failed' && (
@@ -324,7 +325,7 @@ function RunFoot({
               (run.skill ? api.runSkill(agent.id, run.skill, run.prompt) : api.startRun(agent.id, run.prompt, run.files)).then(onChange, onChange)
             }
           >
-            Run again
+            {t.post.runAgain}
           </button>
         )}
       </div>
@@ -353,7 +354,7 @@ function Steps({ run, live }: { run: Run; live: boolean }) {
   if (!events) return null
   const answer = run.result.trim()
   const steps = events.filter((e) => !(e.kind === 'text' && e.text.trim() === answer))
-  if (steps.length === 0) return live ? null : <p className="muted small">No steps but the answer.</p>
+  if (steps.length === 0) return live ? null : <p className="muted small">{t.post.noSteps}</p>
   return (
     <ol className="steps-list">
       {steps.map((e) => (
@@ -375,60 +376,58 @@ function Details({ agent, agents, info, runs }: { agent: Agent; agents: Agent[];
   const passed = runs.some((r) => r.agent_id !== agent.id)
   let replies = 0
   const kind = (r: Run, i: number) => {
-    if (i === 0) return r.schedule_id ? 'Scheduled' : r.skill ? 'Skill' : 'Task'
+    if (i === 0) return r.schedule_id ? t.post.details.scheduled : r.skill ? t.post.details.skill : t.post.details.task
     if (r.given_by) {
       const by = agentIn(agents, r.given_by).name
-      return r.given_as === 'hand_over' ? `Handed over by ${by}` : r.given_as === 'question' ? `Asked by ${by}` : `Given by ${by}`
+      return r.given_as === 'hand_over' ? t.post.details.handedOverBy(by) : r.given_as === 'question' ? t.post.details.askedBy(by) : t.post.details.givenBy(by)
     }
-    if (r.back_from?.length) return 'Work back'
+    if (r.back_from?.length) return t.post.details.workBack
     replies++
-    return `Reply ${replies}`
+    return t.post.details.reply(replies)
   }
   return (
     <>
       <dl className="facts">
-        <dt>Agent</dt>
-        <dd>
-          <a href={`#/agents/${agent.id}`}>{agent.name}</a>, on {agentFacts(agent, info)}
-        </dd>
-        <dt>{run.schedule_id ? 'Schedule by' : 'Started by'}</dt>
-        <dd>{run.user_name || (run.user_id ? 'someone who left' : '—')}</dd>
-        <dt>Started</dt>
-        <dd>{new Date(run.created_at).toLocaleString()}</dd>
-        <dt>Runs</dt>
+        <dt>{t.post.details.agent}</dt>
+        <dd>{t.post.details.agentOn(<a href={`#/agents/${agent.id}`}>{agent.name}</a>, agentFacts(agent, info))}</dd>
+        <dt>{run.schedule_id ? t.post.details.scheduleBy : t.post.details.startedBy}</dt>
+        <dd>{run.user_name || (run.user_id ? t.post.details.someoneWhoLeft : '—')}</dd>
+        <dt>{t.post.details.started}</dt>
+        <dd>{new Date(run.created_at).toLocaleString(locale())}</dd>
+        <dt>{t.post.details.runs}</dt>
         <dd>
           {runs.length === 1
-            ? 'One'
+            ? t.post.details.oneRun
             : passed
-              ? `${runs.length}, of ${new Set(runs.map((r) => r.agent_id)).size} agents`
-              : `${runs.length}: the task and ${runs.length - 1} ${runs.length === 2 ? 'reply' : 'replies'}`}
+              ? t.post.details.runsOfAgents(runs.length, new Set(runs.map((r) => r.agent_id)).size)
+              : t.post.details.runsTaskAndReplies(runs.length)}
         </dd>
         {cost > 0 && (
           <>
-            <dt>Cost</dt>
-            <dd>${cost.toFixed(2)}, as the runner counts it</dd>
+            <dt>{t.post.details.cost}</dt>
+            <dd>{t.post.details.costAbout(`$${cost.toFixed(2)}`)}</dd>
           </>
         )}
         {tokens > 0 && (
           <>
-            <dt>Read</dt>
-            <dd>{tokenText(tokens)} tokens in all, cached or not, as the runner counts them</dd>
+            <dt>{t.post.details.read}</dt>
+            <dd>{t.post.details.tokensRead(tokenText(tokens))}</dd>
           </>
         )}
       </dl>
       <table className="table runs-table">
         <thead>
           <tr>
-            <th scope="col">Run</th>
-            {passed && <th scope="col">Agent</th>}
-            <th scope="col">Status</th>
-            <th scope="col">By</th>
-            <th scope="col">Started</th>
-            <th scope="col">Took</th>
-            <th scope="col">Cost</th>
+            <th scope="col">{t.post.details.run}</th>
+            {passed && <th scope="col">{t.post.details.agent}</th>}
+            <th scope="col">{t.post.details.status}</th>
+            <th scope="col">{t.post.details.by}</th>
+            <th scope="col">{t.post.details.started}</th>
+            <th scope="col">{t.post.details.took}</th>
+            <th scope="col">{t.post.details.cost}</th>
             {tokens > 0 && (
-              <th scope="col" title="How full the model's context was at the end of the run, in tokens">
-                Context
+              <th scope="col" title={t.post.details.contextTitle}>
+                {t.post.details.context}
               </th>
             )}
           </tr>
@@ -443,7 +442,7 @@ function Details({ agent, agents, info, runs }: { agent: Agent; agents: Agent[];
               </td>
               <td>{r.user_name || '—'}</td>
               <td>{r.started_at ? ago(r.started_at) : '—'}</td>
-              <td>{r.started_at && r.finished_at ? `${Math.max(1, Math.round((r.finished_at - r.started_at) / 1000))} s` : '—'}</td>
+              <td>{r.started_at && r.finished_at ? t.post.details.seconds(Math.max(1, Math.round((r.finished_at - r.started_at) / 1000))) : '—'}</td>
               <td>{r.cost_usd > 0 ? `$${r.cost_usd.toFixed(3)}` : '—'}</td>
               {tokens > 0 && <td>{r.context_tokens > 0 ? tokenText(r.context_tokens) : '—'}</td>}
             </tr>
@@ -452,7 +451,7 @@ function Details({ agent, agents, info, runs }: { agent: Agent; agents: Agent[];
       </table>
       {session && (
         <p className="muted small">
-          {passed ? `${agent.name}’s session` : 'The runner’s session'}: <code>{session}</code>
+          {passed ? t.post.details.agentSession(agent.name, <code>{session}</code>) : t.post.details.runnerSession(<code>{session}</code>)}
         </p>
       )}
     </>

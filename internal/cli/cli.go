@@ -49,7 +49,7 @@ func init() {
 	groups = []group{
 		{"Get started", []command{
 			{"install", "", "install Swarble as a background service that starts when you log in, start it, and open it", installCmd},
-			{"setup", "", "set up a new Swarble here: the company's name, and you, its owner", setupCmd},
+			{"setup", "", "set up a new Swarble here: the company's name and language, and you, its owner", setupCmd},
 			{"open", "", "open Swarble in the browser, starting it first if it isn't running", openCmd},
 		}},
 		{"Run", []command{

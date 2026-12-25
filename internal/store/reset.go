@@ -57,6 +57,7 @@ func (s *Store) Reset(ctx context.Context) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	s.language.Store(models.DefaultLanguage) // its setting went with the others
 	// What was deleted leaves no trace in the database's file, nor in the
 	// search index, which the next search makes again.
 	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {

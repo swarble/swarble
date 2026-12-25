@@ -7,7 +7,8 @@
     "dev": "vite",
     "prebuild": "cp node_modules/chart.js/dist/chart.umd.js public/artifact-lib/chart.umd.js",
     "build": "tsc && vite build",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "i18n:check": "node scripts/i18n-check.mjs"
   },
   "dependencies": {
     "chart.js": "^4.6.3",

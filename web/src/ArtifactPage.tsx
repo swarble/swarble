@@ -5,6 +5,7 @@ import { minutesText } from './Artifacts'
 import { AgentFace, PersonFace } from './avatars'
 import { ConfirmDelete } from './Files'
 import { ago } from './format'
+import { t } from './i18n'
 import { AlertIcon, ChevronLeftIcon, CommentIcon, HistoryIcon, RefreshIcon, TrashIcon } from './icons'
 import { errorText } from './ui'
 import { useMe } from './peopleContext'
@@ -92,7 +93,7 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
   if (!artifact) {
     return (
       <div className="page">
-        <p className={error ? 'form-error' : 'empty-note'}>{error || 'Opening…'}</p>
+        <p className={error ? 'form-error' : 'empty-note'}>{error || t.common.opening}</p>
       </div>
     )
   }
@@ -103,7 +104,7 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
   return (
     <div className="artifact-page">
       <header className="artifact-bar">
-        <a className="icon-btn" href="#/artifacts" aria-label="All artifacts" title="All artifacts">
+        <a className="icon-btn" href="#/artifacts" aria-label={t.artifactPage.allArtifacts} title={t.artifactPage.allArtifacts}>
           <ChevronLeftIcon size={18} />
         </a>
         <div className="artifact-bar-title">
@@ -113,26 +114,26 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
           <small className="muted artifact-bar-facts">
             {agent && <AgentFace agent={agent} size={16} />}
             <span className="clamp-1">
-              {agent ? `${agent.name} · ` : ''}version {a.version} · {dataText(a, data, fetching)}
+              {agent ? `${agent.name} · ` : ''}{t.artifactPage.version(a.version)} · {dataText(a, data, fetching)}
             </span>
           </small>
         </div>
         <div className="artifact-bar-actions">
           {a.sources.length > 0 && (
-            <button className="ghost" onClick={() => fetchData(true)} disabled={fetching} title="Fetch its data again now">
-              <RefreshIcon size={15} /> {fetching ? 'Refreshing…' : 'Refresh'}
+            <button className="ghost" onClick={() => fetchData(true)} disabled={fetching} title={t.artifactPage.refreshTitle}>
+              <RefreshIcon size={15} /> {fetching ? t.artifactPage.refreshing : t.artifactPage.refresh}
             </button>
           )}
-          <button className="ghost" aria-pressed={details} onClick={() => setDetails(!details)} title="Where its data comes from, and its versions">
-            <HistoryIcon size={15} /> Details
+          <button className="ghost" aria-pressed={details} onClick={() => setDetails(!details)} title={t.artifactPage.detailsTitle}>
+            <HistoryIcon size={15} /> {t.artifactPage.details}
           </button>
           {a.post_id > 0 && (
-            <a className="ghost" href={`#/posts/${a.post_id}`} title="The post it was published in">
-              <CommentIcon size={15} /> Post
+            <a className="ghost" href={`#/posts/${a.post_id}`} title={t.artifactPage.postTitle}>
+              <CommentIcon size={15} /> {t.artifactPage.post}
             </a>
           )}
           {editor && (
-            <button className="icon-btn" onClick={() => setDeleting(true)} aria-label="Delete it" title="Delete">
+            <button className="icon-btn" onClick={() => setDeleting(true)} aria-label={t.artifactPage.deleteIt} title={t.common.delete}>
               <TrashIcon />
             </button>
           )}
@@ -145,8 +146,8 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
           <span>
             {failed.map(([name, s]) => (
               <span key={name} className="artifact-failed">
-                <strong>{name}</strong> couldn’t be fetched again: {s.error}{' '}
-                {s.fetched_at ? `The page shows what it gave ${ago(s.fetched_at)}.` : 'The page has none of its data.'}
+                {t.artifactPage.notFetched(<strong>{name}</strong>, s.error ?? '')}{' '}
+                {s.fetched_at ? t.artifactPage.showsFrom(ago(s.fetched_at)) : t.artifactPage.hasNone}
               </span>
             ))}
           </span>
@@ -167,8 +168,8 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
       </div>
       {deleting && (
         <ConfirmDelete
-          name={`“${a.title}”`}
-          what="It goes for everyone, with every version and its data. The posts it was published in stay."
+          name={t.artifactPage.deleteName(a.title)}
+          what={t.artifactPage.deleteWhat}
           onClose={() => setDeleting(false)}
           onDelete={() => api.deleteArtifact(a.id).then(() => go('#/artifacts'))}
         />
@@ -179,10 +180,10 @@ export function ArtifactPage({ id, agents }: { id: number; agents: Agent[] | nul
 
 /** How fresh the data shown is. */
 function dataText(a: Artifact, data: ArtifactData | null, fetching: boolean) {
-  if (a.sources.length === 0) return `published ${ago(a.updated_at)}`
-  if (fetching && !data) return 'fetching its data…'
-  if (!data?.refreshed_at) return 'no data yet'
-  return `data from ${ago(data.refreshed_at)}, fresh every ${minutesText(a.refresh_minutes)}`
+  if (a.sources.length === 0) return t.artifactPage.published(ago(a.updated_at))
+  if (fetching && !data) return t.artifactPage.fetching
+  if (!data?.refreshed_at) return t.artifactPage.noData
+  return t.artifactPage.dataFrom(ago(data.refreshed_at), minutesText(a.refresh_minutes))
 }
 
 /** Where an artifact's data comes from, and its versions, the newest first, to go back to one. */
@@ -196,12 +197,12 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
     api.restoreArtifact(a.id, v.version).then(onRestored, (e) => setError(errorText(e))).finally(() => setBusy(0))
   }
   return (
-    <aside className="artifact-details" aria-label="Details">
+    <aside className="artifact-details" aria-label={t.artifactPage.details}>
       {a.description && <p className="artifact-description">{a.description}</p>}
       <section>
-        <h2 className="section-label">Its data</h2>
+        <h2 className="section-label">{t.artifactPage.itsData}</h2>
         {a.sources.length === 0 ? (
-          <p className="muted small">None: the page shows what its files hold.</p>
+          <p className="muted small">{t.artifactPage.noSources}</p>
         ) : (
           <>
             <ul className="artifact-sources">
@@ -212,15 +213,12 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
                 </li>
               ))}
             </ul>
-            <p className="muted small">
-              Fetched again when the page is opened and its data is older than {minutesText(a.refresh_minutes)}, by Swarble itself,
-              without AI.
-            </p>
+            <p className="muted small">{t.artifactPage.fetchedWhen(minutesText(a.refresh_minutes))}</p>
           </>
         )}
       </section>
       <section>
-        <h2 className="section-label">Versions</h2>
+        <h2 className="section-label">{t.artifactPage.versions}</h2>
         {error && <p className="form-error">{error}</p>}
         <ol className="artifact-versions">
           {(a.versions ?? []).map((v) => {
@@ -230,11 +228,11 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
                 <div className="artifact-version-head">
                   {by ? <AgentFace agent={by} size={22} /> : <PersonFace name={v.user_name || '?'} id={v.user_id} size={22} />}
                   <span>
-                    <strong>Version {v.version}</strong>
-                    {v.version === a.version && <span className="muted"> · shown</span>}
+                    <strong>{t.artifactPage.versionTitle(v.version)}</strong>
+                    {v.version === a.version && <span className="muted"> · {t.artifactPage.shown}</span>}
                     <br />
                     <small className="muted">
-                      {by ? by.name : v.agent_id ? 'An agent that left' : v.user_name || 'Someone'} · {ago(v.created_at)}
+                      {by ? by.name : v.agent_id ? t.common.agentWhoLeft : v.user_name || t.common.someone} · {ago(v.created_at)}
                     </small>
                   </span>
                 </div>
@@ -242,12 +240,12 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
                 <div className="artifact-version-actions">
                   {v.post_id > 0 && (
                     <a className="link-btn small" href={`#/posts/${v.post_id}`}>
-                      Its post
+                      {t.artifactPage.itsPost}
                     </a>
                   )}
                   {v.version !== a.version && editor && (
                     <button className="link-btn small" onClick={() => restore(v)} disabled={busy > 0}>
-                      {busy === v.version ? 'Going back…' : 'Go back to it'}
+                      {busy === v.version ? t.artifactPage.goingBack : t.artifactPage.goBack}
                     </button>
                   )}
                 </div>
@@ -255,7 +253,7 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
             )
           })}
         </ol>
-        <p className="muted small">Going back makes a new version of the one you pick, for everyone. The others stay.</p>
+        <p className="muted small">{t.artifactPage.goBackAbout}</p>
       </section>
     </aside>
   )
@@ -265,10 +263,10 @@ function ArtifactDetails({ artifact: a, agents, onRestored }: { artifact: Artifa
 function sourceText(s: Source) {
   switch (s.type) {
     case 'web':
-      return s.url ?? 'An address on the web'
+      return s.url ?? t.artifactPage.webSource
     case 'tool':
-      return `${s.tool} of the integration ${s.integration}`
+      return t.artifactPage.toolSource(s.tool ?? '', s.integration ?? '')
     case 'file':
-      return `The company’s file ${s.path}`
+      return t.artifactPage.fileSource(s.path ?? '')
   }
 }

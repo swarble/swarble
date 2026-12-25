@@ -3,10 +3,10 @@ package integrations
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/mcp"
 	"github.com/swarble/swarble/internal/integrations/slack"
 	"github.com/swarble/swarble/internal/models"
@@ -17,21 +17,21 @@ import (
 var slackKind = Kind{
 	Type: "slack",
 	Name: "Slack",
-	Description: "Lets agents read the channels of your Slack workspace and their threads, post messages and replies in them in their own " +
+	Description: i18n.Mark("Lets agents read the channels of your Slack workspace and their threads, post messages and replies in them in their own " +
 		"names, react, and find people, as a Slack app you make for Swarble and add to the channels they work in. Nothing deletes or edits " +
-		"a message.",
+		"a message."),
 	Fields: []Field{
-		{Key: slack.FieldToken, Label: "Bot token", Secret: true, Required: true, Placeholder: "xoxb-…",
-			Help: "The app's Bot User OAuth Token, under OAuth & Permissions once it is installed in your workspace.", normalize: normalizeSlackToken},
-		{Key: slack.FieldWorkspace, Label: "Workspace", Placeholder: "acme.slack.com",
-			Help: "The workspace's address. Filled in when you connect."},
-		{Key: slack.FieldTeam, Label: "Workspace ID",
-			Help: "Filled in when you connect."},
-		{Key: slack.FieldChannels, Label: "Channels", Placeholder: "#marketing, #launches", List: true,
-			Help: "The channels agents may read and post in. Empty: every channel the app is in.", normalize: slack.ParseChannels},
+		{Key: slack.FieldToken, Label: i18n.Mark("Bot token"), Secret: true, Required: true, Placeholder: "xoxb-…",
+			Help: i18n.Mark("The app's Bot User OAuth Token, under OAuth & Permissions once it is installed in your workspace."), normalize: normalizeSlackToken},
+		{Key: slack.FieldWorkspace, Label: i18n.Mark("Workspace"), Placeholder: "acme.slack.com",
+			Help: i18n.Mark("The workspace's address. Filled in when you connect.")},
+		{Key: slack.FieldTeam, Label: i18n.Mark("Workspace ID"),
+			Help: i18n.Mark("Filled in when you connect.")},
+		{Key: slack.FieldChannels, Label: i18n.Mark("Channels"), Placeholder: "#marketing, #launches", List: true,
+			Help: i18n.Mark("The channels agents may read and post in. Empty: every channel the app is in."), normalize: slack.ParseChannels},
 	},
 	// "acme.slack.com · #marketing, #launches"
-	summary: func(v map[string]string) string {
+	summary: func(lang string, v map[string]string) string {
 		s := cmp.Or(v[slack.FieldWorkspace], "Slack")
 		if ch := v[slack.FieldChannels]; ch != "" {
 			s += " · " + ch
@@ -68,14 +68,15 @@ var slackKind = Kind{
 	},
 }
 
-// normalizeSlackToken checks a Slack app's bot token.
+// normalizeSlackToken checks a Slack app's bot token. What is wrong is a
+// message of i18n's, as normalizeToken's.
 func normalizeSlackToken(s string) (string, error) {
 	s, err := normalizeToken(s)
 	if err != nil {
 		return "", err
 	}
 	if len(s) < 20 || !strings.HasPrefix(s, "xoxb-") {
-		return "", errors.New("that isn't a bot token: it starts with xoxb-, under the app's OAuth & Permissions")
+		return "", i18n.Errorf("that isn't a bot token: it starts with xoxb-, under the app's OAuth & Permissions")
 	}
 	return s, nil
 }

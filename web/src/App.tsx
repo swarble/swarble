@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, signedOut, type Agent, type Info, type State, type User } from './api'
+import { api, signedOut, type Agent, type Info, type Language, type State, type UpdateStatus, type User } from './api'
+import { browserLanguage, setLanguage, t } from './i18n'
 import { MeContext, PeopleContext } from './peopleContext'
 import { PersonCard, PersonCardContext } from './PersonCard'
 import { can, roleName } from './roles'
 import { AgentPage, agentTabs, type AgentTab } from './AgentPage'
 import { ArtifactPage } from './ArtifactPage'
-import { ArtifactsPage } from './Artifacts'
+import { ArtifactsOn, ArtifactsPage } from './Artifacts'
 import { Join, Setup, SignIn } from './Auth'
 import { AgentFace, PersonFace } from './avatars'
 import { CompanyFiles } from './CompanyFiles'
@@ -33,6 +34,7 @@ import {
   OfficeIcon,
   PlugIcon,
   PuzzleIcon,
+  RefreshIcon,
   ShieldIcon,
   SignOutIcon,
   UserIcon,
@@ -121,7 +123,20 @@ export default function App() {
   const [error, setError] = useState('')
   const [route, setRoute] = useState(() => parseRoute(location.hash))
 
-  const loadState = useCallback(() => api.state().then(setState, (e: Error) => setError(e.message)), [])
+  // The UI is in the company's language; a new Swarble's setup starts in
+  // the browser's, of those a company can pick.
+  const loadState = useCallback(
+    () =>
+      api.state().then(
+        async (s) => {
+          const languages = s.languages ?? []
+          await setLanguage(s.setup_needed ? browserLanguage(languages.map((l) => l.code)) : s.language || 'en')
+          setState({ ...s, languages })
+        },
+        (e: Error) => setError(e.message),
+      ),
+    [],
+  )
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(location.hash))
     const onSignedOut = () => setState((s) => s && { ...s, user: null })
@@ -134,7 +149,7 @@ export default function App() {
     }
   }, [loadState])
 
-  if (error) return <p className="banner err">Swarble can’t be reached: {error}</p>
+  if (error) return <p className="banner err">{t.app.unreachable(error)}</p>
   if (!state) return null
 
   // signedIn reads the state again, with the company's name that setup may
@@ -144,18 +159,27 @@ export default function App() {
     loadState()
     if (next !== undefined) go(next)
   }
-  if (state.setup_needed) return <Setup onDone={(user) => signedIn(user, '#/settings/ai')} />
+  if (state.setup_needed)
+    return <Setup languages={state.languages} language={browserLanguage(state.languages.map((l) => l.code))} onDone={(user) => signedIn(user, '#/settings/ai')} />
   if (!state.user) {
     if (route.page === 'join') return <Join token={route.token} onDone={(user) => signedIn(user, '#/')} />
     return <SignIn company={state.company} onDone={(user) => signedIn(user)} />
   }
   return (
     <Shell
+      // A new language shows on every page: the shell starts again in it.
+      key={state.language}
       user={state.user}
       company={state.company}
+      language={state.language}
+      languages={state.languages}
       route={route}
       onUser={(user) => setState({ ...state, user })}
       onCompany={(company) => setState({ ...state, company })}
+      onLanguage={async (language) => {
+        await setLanguage(language)
+        setState({ ...state, language })
+      }}
       onSignOut={() => setState({ ...state, user: null })}
       onReset={() => {
         go('#/')
@@ -171,17 +195,23 @@ export default function App() {
 function Shell({
   user,
   company,
+  language,
+  languages,
   route,
   onUser,
   onCompany,
+  onLanguage,
   onSignOut,
   onReset,
 }: {
   user: User
   company: string
+  language: string
+  languages: Language[]
   route: Route
   onUser: (u: User) => void
   onCompany: (name: string) => void
+  onLanguage: (code: string) => void
   onSignOut: () => void
   onReset: () => void
 }) {
@@ -215,6 +245,12 @@ function Shell({
     reloadInfo()
     reloadPeople()
   }, [reload, reloadInfo, reloadPeople, user.title, user.about, user.name])
+  // Whether a newer Swarble is out, for admins: Swarble asks GitHub at most
+  // once a day, unless an admin turned that off.
+  const [update, setUpdate] = useState<UpdateStatus | null>(null)
+  useEffect(() => {
+    if (isAdmin) api.update().then(setUpdate, () => {})
+  }, [isAdmin])
   // How the agents are doing, while the page shows.
   const busy = !!agents?.some((a) => a.last_run && isActive(a.last_run))
   useEffect(() => {
@@ -254,15 +290,21 @@ function Shell({
       )
       break
     case 'artifacts':
-      page = <ArtifactsPage agents={agents} />
-      break
     case 'artifact':
-      page = <ArtifactPage key={route.id} id={route.id} agents={agents} />
+      page = !info ? null : !info.artifacts ? (
+        <div className="page">
+          <p className="empty-note">{t.app.noSuchPage}</p>
+        </div>
+      ) : route.page === 'artifacts' ? (
+        <ArtifactsPage agents={agents} />
+      ) : (
+        <ArtifactPage key={route.id} id={route.id} agents={agents} />
+      )
       break
     case 'new':
       page = !can(user, 'editor') ? (
         <div className="page">
-          <p className="empty-note">Only an editor or an admin makes agents.</p>
+          <p className="empty-note">{t.app.editorsMakeAgents}</p>
         </div>
       ) : (
         info &&
@@ -287,7 +329,7 @@ function Shell({
           )
         : agents && (
             <div className="page">
-              <p className="empty-note">There is no such agent.</p>
+              <p className="empty-note">{t.app.noSuchAgent}</p>
             </div>
           )
       break
@@ -296,12 +338,13 @@ function Shell({
       const mod = info?.modules.find((m) => m.id === route.id)
       page = !info ? null : !web || !mod ? (
         <div className="page">
-          <p className="empty-note">Swarble has no such module.</p>
+          <p className="empty-note">{t.app.noSuchModule}</p>
         </div>
       ) : !mod.on ? (
         <div className="page">
           <p className="empty-note">
-            The {mod.name} module is off. {isAdmin ? 'Turn it on' : 'An admin turns it on'} in <a href="#/settings/modules">Settings → Modules</a>.
+            {t.app.moduleOff(mod.name)}{' '}
+            {(isAdmin ? t.app.turnOnIn : t.app.adminTurnsOnIn)(<a href="#/settings/modules">{t.app.modulesLink}</a>)}
           </p>
         </div>
       ) : (
@@ -316,6 +359,8 @@ function Shell({
           sub={route.sub}
           user={user}
           company={company}
+          language={language}
+          languages={languages}
           info={info}
           agents={agents ?? []}
           onAgents={reload}
@@ -326,7 +371,9 @@ function Shell({
           }}
           onPeople={reloadPeople}
           onCompany={onCompany}
+          onLanguage={onLanguage}
           onReset={onReset}
+          onUpdate={setUpdate}
         />
       )
   }
@@ -339,22 +386,24 @@ function Shell({
             <aside className="sidebar">
               <a className="sidebar-head" href="#/">
                 <Logo />
-                <strong className="clamp-1">{company || 'Swarble'}</strong>
+                <strong className="clamp-1">{company || 'Swarble' /* i18n-ignore */}</strong>
               </a>
               {inSettings ? (
                 <SettingsNav section={route.section} isAdmin={isAdmin} hasModules={!!info?.modules.length} />
               ) : (
-                <nav className="sidebar-nav" aria-label="Swarble">
-                  <NavLink href="#/" current={route.page === 'home' || route.page === 'post'} icon={<HomeIcon size={18} />} label="Home" />
-                  <NavLink href="#/office" current={route.page === 'office'} icon={<OfficeIcon size={18} />} label="Office" />
-                  <NavLink
-                    href="#/artifacts"
-                    current={route.page === 'artifacts' || route.page === 'artifact'}
-                    icon={<ArtifactIcon size={18} />}
-                    label="Artifacts"
-                  />
-                  <NavLink href="#/schedules" current={route.page === 'schedules'} icon={<CalendarIcon size={18} />} label="Schedules" />
-                  <NavLink href="#/files" current={route.page === 'files'} icon={<FolderIcon size={18} />} label="Files" />
+                <nav className="sidebar-nav" aria-label="Swarble" /* i18n-ignore */>
+                  <NavLink href="#/" current={route.page === 'home' || route.page === 'post'} icon={<HomeIcon size={18} />} label={t.app.menu.home} />
+                  <NavLink href="#/office" current={route.page === 'office'} icon={<OfficeIcon size={18} />} label={t.app.menu.office} />
+                  {info?.artifacts && (
+                    <NavLink
+                      href="#/artifacts"
+                      current={route.page === 'artifacts' || route.page === 'artifact'}
+                      icon={<ArtifactIcon size={18} />}
+                      label={t.app.menu.artifacts}
+                    />
+                  )}
+                  <NavLink href="#/schedules" current={route.page === 'schedules'} icon={<CalendarIcon size={18} />} label={t.app.menu.schedules} />
+                  <NavLink href="#/files" current={route.page === 'files'} icon={<FolderIcon size={18} />} label={t.app.menu.files} />
                   {webModules.map((m) => {
                     const mod = info?.modules.find((x) => x.id === m.id)
                     if (!m.menu?.length || !mod?.on) return null
@@ -374,8 +423,8 @@ function Shell({
                       </Fragment>
                     )
                   })}
-                  <div className="nav-label nav-agents">Agents</div>
-                  {agents?.length === 0 && <p className="nav-empty">No agents yet.</p>}
+                  <div className="nav-label nav-agents">{t.app.menu.agents}</div>
+                  {agents?.length === 0 && <p className="nav-empty">{t.app.menu.noAgents}</p>}
                   {agents?.map((a) => {
                     const pr = presenceOf(a, info)
                     const dot = pr.blocked ? 'blocked' : pr.asleep ? 'asleep' : pr.status
@@ -402,7 +451,7 @@ function Shell({
                                 <ClockIcon size={13} />
                               </span>
                             )}
-                            {dot !== 'idle' && <span className={`nav-dot ${dot}`} title={pr.blocked || pr.asleep || pr.status} />}
+                            {dot !== 'idle' && <span className={`nav-dot ${dot}`} title={pr.blocked || pr.asleep || t.app.menu.status[pr.status]} />}
                           </>
                         }
                       />
@@ -410,11 +459,18 @@ function Shell({
                   })}
                 </nav>
               )}
+              {isAdmin && (update?.available || update?.app?.available) && !(inSettings && route.section === 'updates') && (
+                <a className="nav-update" href="#/settings/updates">
+                  <RefreshIcon size={16} />
+                  <span>{update.available ? t.app.menu.updateOut(update.latest ?? '') : t.app.menu.appUpdateOut(update.app?.latest ?? '')}</span>
+                  <em>{t.app.menu.update}</em>
+                </a>
+              )}
               <MeArea user={user} onSignOut={signOut} />
             </aside>
             <main className={`main${route.page === 'office' ? ' main-office' : route.page === 'artifact' ? ' main-fill' : ''}`}>
               {error && <p className="banner err">{error}</p>}
-              {page}
+              <ArtifactsOn.Provider value={!!info?.artifacts}>{page}</ArtifactsOn.Provider>
             </main>
             {personCard && people.find((p) => p.id === personCard.id) && (
               <PersonCard
@@ -471,21 +527,22 @@ function SettingsNav({ section, isAdmin, hasModules }: { section: SettingsSectio
     <NavLink href={`#/settings/${s}`} current={section === s} icon={icon} label={label} />
   )
   return (
-    <nav className="sidebar-nav" aria-label="Settings">
-      <NavLink href="#/" current={false} icon={<ChevronLeftIcon size={18} />} label="Back to Home" />
-      <div className="nav-label">Company</div>
-      {link('company', <BuildingIcon size={18} />, 'Company')}
-      {isAdmin && link('people', <UsersIcon size={18} />, 'People')}
-      {link('memory', <MemoryIcon size={18} />, 'Memory')}
-      {hasModules && link('modules', <PuzzleIcon size={18} />, 'Modules')}
-      <div className="nav-label">Agents</div>
-      {isAdmin && link('ai', <ChipIcon size={18} />, 'AI')}
-      {isAdmin && link('access', <ShieldIcon size={18} />, 'Computer access')}
-      {link('repositories', <BranchIcon size={18} />, 'Code repositories')}
-      {link('integrations', <PlugIcon size={18} />, 'Integrations')}
-      {isAdmin && link('secrets', <LockIcon size={18} />, 'Secrets')}
-      <div className="nav-label">You</div>
-      {link('account', <UserIcon size={18} />, 'My account')}
+    <nav className="sidebar-nav" aria-label={t.app.settingsNav.label}>
+      <NavLink href="#/" current={false} icon={<ChevronLeftIcon size={18} />} label={t.app.settingsNav.back} />
+      <div className="nav-label">{t.app.settingsNav.groups.company}</div>
+      {link('company', <BuildingIcon size={18} />, t.app.settingsNav.sections.company)}
+      {isAdmin && link('people', <UsersIcon size={18} />, t.app.settingsNav.sections.people)}
+      {link('memory', <MemoryIcon size={18} />, t.app.settingsNav.sections.memory)}
+      {hasModules && link('modules', <PuzzleIcon size={18} />, t.app.settingsNav.sections.modules)}
+      {isAdmin && link('updates', <RefreshIcon size={18} />, t.app.settingsNav.sections.updates)}
+      <div className="nav-label">{t.app.settingsNav.groups.agents}</div>
+      {isAdmin && link('ai', <ChipIcon size={18} />, t.app.settingsNav.sections.ai)}
+      {isAdmin && link('access', <ShieldIcon size={18} />, t.app.settingsNav.sections.access)}
+      {link('repositories', <BranchIcon size={18} />, t.app.settingsNav.sections.repositories)}
+      {link('integrations', <PlugIcon size={18} />, t.app.settingsNav.sections.integrations)}
+      {isAdmin && link('secrets', <LockIcon size={18} />, t.app.settingsNav.sections.secrets)}
+      <div className="nav-label">{t.app.settingsNav.groups.you}</div>
+      {link('account', <UserIcon size={18} />, t.app.settingsNav.sections.account)}
     </nav>
   )
 }
@@ -517,10 +574,10 @@ function MeArea({ user, onSignOut }: { user: User; onSignOut: () => void }) {
         <PersonFace person={user} />
         <span className="nav-text">
           <strong className="clamp-1">{user.name}</strong>
-          <small>{user.title || roleName[user.role] || user.role}</small>
+          <small>{user.title || roleName(user.role) || user.role}</small>
         </span>
       </button>
-      <a className="icon-btn" href="#/settings" aria-label="Settings" title="Settings">
+      <a className="icon-btn" href="#/settings" aria-label={t.app.me.settings} title={t.app.me.settings}>
         <GearIcon size={18} />
       </a>
       {open && (
@@ -530,13 +587,13 @@ function MeArea({ user, onSignOut }: { user: User; onSignOut: () => void }) {
             <div className="muted small clamp-1">{user.email}</div>
           </div>
           <button type="button" role="menuitem" className="menu-item" onClick={choose(() => go('#/settings/account'))}>
-            <UserIcon /> My account
+            <UserIcon /> {t.app.me.account}
           </button>
           <button type="button" role="menuitem" className="menu-item" onClick={choose(() => go('#/settings'))}>
-            <GearIcon /> Settings
+            <GearIcon /> {t.app.me.settings}
           </button>
           <button type="button" role="menuitem" className="menu-item" onClick={choose(onSignOut)}>
-            <SignOutIcon /> Sign out
+            <SignOutIcon /> {t.app.me.signOut}
           </button>
         </div>
       )}

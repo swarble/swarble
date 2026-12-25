@@ -60,7 +60,7 @@ func (s *server) answerQuestion(c *gin.Context) {
 			return
 		}
 	} else if answer, err = q.AnswerText(in.Fields, in.Note, me.Name); err != nil {
-		writeError(c, http.StatusBadRequest, err.Error())
+		writeErr(c, http.StatusBadRequest, err)
 		return
 	}
 	run, ok, err := s.store.AnswerQuestion(ctx, id, answer, me.ID, models.Run{AgentID: q.AgentID, UserID: me.ID, Prompt: answer})

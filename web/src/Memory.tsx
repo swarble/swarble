@@ -3,6 +3,7 @@ import { api, memoryURL, type Agent, type Librarian, type MemoryFile, type Memor
 import { go } from './App'
 import { ConfirmDelete, FilePreview } from './Files'
 import { ago, isImage, plain, size } from './format'
+import { locale, t } from './i18n'
 import { ChevronLeftIcon, FileIcon, NoteIcon, PlusIcon, TrashIcon, UploadIcon } from './icons'
 import { Dialog, errorText, PageHead, Switch } from './ui'
 import { useMe } from './peopleContext'
@@ -23,15 +24,14 @@ function noteName(typed: string) {
 }
 
 // extension is a file's kind, as its name ends: "PDF".
-const extension = (name: string) => (name.includes('.') ? name.split('.').at(-1)!.toUpperCase().slice(0, 4) : 'FILE')
+const extension = (name: string) => (name.includes('.') ? name.split('.').at(-1)!.toUpperCase().slice(0, 4) : t.memory.card.noExtension)
 
 // toldAs says how agents are told of a note or file, as plan has it.
 function toldAs(plan: MemoryPlan | null, name: string): { label: string; tone: string; title: string } | null {
   if (!plan) return null
-  if (plan.full.includes(name)) return { label: 'Every task', tone: 'done', title: 'Agents are told all of it before every task.' }
-  if (plan.index.includes(name))
-    return { label: 'Index', tone: '', title: 'Agents are told a line of it before every task, and read or search it when a task needs it.' }
-  return { label: 'Searched', tone: 'queued', title: 'It doesn’t fit in the index: agents find it when they search the memory.' }
+  if (plan.full.includes(name)) return { label: t.memory.told.full, tone: 'done', title: t.memory.told.fullAbout }
+  if (plan.index.includes(name)) return { label: t.memory.told.index, tone: '', title: t.memory.told.indexAbout }
+  return { label: t.memory.told.searched, tone: 'queued', title: t.memory.told.searchedAbout }
 }
 
 // Memory is the settings' page of the company memory: what every agent
@@ -88,7 +88,7 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
     return (
       <section className="settings-section">
         <a className="back-link muted small" href={base}>
-          <ChevronLeftIcon size={14} /> Memory
+          <ChevronLeftIcon size={14} /> {t.memory.title}
         </a>
         <Suggestions onDecided={load} />
       </section>
@@ -100,15 +100,15 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
     return (
       <section className="settings-section">
         <a className="back-link muted small" href={base}>
-          <ChevronLeftIcon size={14} /> Memory
+          <ChevronLeftIcon size={14} /> {t.memory.title}
         </a>
         {name && !picked ? (
-          <p className="empty-note">{files ? `There is no ${name} in the memory.` : 'Opening…'}</p>
+          <p className="empty-note">{files ? t.memory.noSuch(name) : t.common.opening}</p>
         ) : picked && !picked.note ? (
           <>
             <FilePreview
               name={picked.name}
-              facts={`${size(picked.size)} · uploaded ${ago(picked.updated_at)}`}
+              facts={t.memory.uploaded(size(picked.size), ago(picked.updated_at))}
               size={picked.size}
               url={memoryURL(picked.name)}
               download={memoryURL(picked.name, true)}
@@ -126,23 +126,22 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
   return (
     <section className="settings-section">
       <PageHead
-        title="Memory"
+        title={t.memory.title}
         actions={
           <>
             <input ref={picker} type="file" multiple hidden onChange={(e) => (upload(e.target.files), (e.target.value = ''))} />
             <button className="ghost" onClick={() => picker.current?.click()} disabled={uploading}>
-              <UploadIcon /> {uploading ? 'Uploading…' : 'Upload files'}
+              <UploadIcon /> {uploading ? t.common.uploading : t.memory.uploadFiles}
             </button>
             {editor && (
               <a className="primary" href={`${base}/new`}>
-                <PlusIcon /> New memory
+                <PlusIcon /> {t.memory.newMemory}
               </a>
             )}
           </>
         }
       >
-        What every agent knows about the company: memories you write, and files such as a price list or a brand guide. Before every task,
-        agents are told the memories that fit and a line of the rest, and read or search the rest when a task needs it.
+        {t.memory.about}
       </PageHead>
       {error && <p className="form-error">{error}</p>}
       {plan && files && files.length > 0 && <BudgetBar plan={plan} />}
@@ -160,17 +159,17 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
         {files?.length === 0 && (
           <div className="memory-empty">
             <NoteIcon size={28} />
-            <p>Nothing yet. Write down what a new teammate would need to know, such as what the company does and how it talks, or drop files here.</p>
+            <p>{t.memory.empty}</p>
             <a className="primary" href={`${base}/new`}>
-              <PlusIcon /> New memory
+              <PlusIcon /> {t.memory.newMemory}
             </a>
           </div>
         )}
         {files && files.length > 0 && (
           <a className="memory-card memory-new" href={`${base}/new`}>
             <PlusIcon size={22} />
-            <strong>New memory</strong>
-            <small className="muted">or drop files anywhere here</small>
+            <strong>{t.memory.newMemory}</strong>
+            <small className="muted">{t.memory.orDrop}</small>
           </a>
         )}
         {files?.map((f) => {
@@ -181,10 +180,10 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
                 {f.note ? (
                   <span className="memory-card-text">
                     <span className="memory-card-kind">
-                      <NoteIcon size={14} /> Memory
+                      <NoteIcon size={14} /> {t.memory.card.note}
                     </span>
                     {f.description && <span className="memory-card-about clamp-1">{f.description}</span>}
-                    <span className="memory-card-preview">{plain((f.preview ?? '').replace(/^\s*#[^\n]*\n/, '')) || 'Empty.'}</span>
+                    <span className="memory-card-preview">{plain((f.preview ?? '').replace(/^\s*#[^\n]*\n/, '')) || t.memory.card.empty}</span>
                   </span>
                 ) : isImage(f.name) ? (
                   <img className="memory-card-thumb" src={memoryURL(f.name)} alt="" loading="lazy" />
@@ -210,7 +209,7 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
                 </span>
               </a>
               {editor && (
-                <button className="icon-btn memory-card-delete" aria-label={`Delete ${f.name}`} title="Delete" onClick={() => setDeleting(f)}>
+                <button className="icon-btn memory-card-delete" aria-label={t.memory.card.delete(f.name)} title={t.common.delete} onClick={() => setDeleting(f)}>
                   <TrashIcon />
                 </button>
               )}
@@ -218,11 +217,7 @@ export function Memory({ sub, admin, agents }: { sub: string; admin: boolean; ag
           )
         })}
       </div>
-      <p className="muted small">
-        It is the server’s <code>memory/</code> folder. Agents read it but can’t change it. A memory marked “Every task” is told to
-        every agent in full; the others by their description, or their first line, in an index. What each agent learned in its own
-        work is on its page.
-      </p>
+      <p className="muted small">{t.memory.folderAbout(<code>memory/</code>) /* i18n-ignore */}</p>
       {deleting && <DeleteMemoryFile file={deleting} onClose={() => setDeleting(null)} onDeleted={load} />}
     </section>
   )
@@ -236,17 +231,12 @@ function BudgetBar({ plan }: { plan: MemoryPlan }) {
   return (
     <div className="memory-budget card">
       <div className="memory-budget-text">
-        <strong>
-          Before every task, agents are told {size(plan.used)} of the {size(plan.budget.company)} the company memory has
-        </strong>
+        <strong>{t.memory.budget.told(size(plan.used), size(plan.budget.company))}</strong>
         <span className="muted small">
-          {plan.full.length} {plan.full.length === 1 ? 'memory' : 'memories'} in full
-          {indexed > 0 && `, a line each of ${indexed} more`}
-          {plan.more > 0 && `; ${plan.more} only when they search`}. Agents on models with a smaller context window, such as local ones,
-          are told less.
+          {t.memory.budget.shares(plan.full.length, indexed, plan.more)} {t.memory.budget.smallerModels}
         </span>
       </div>
-      <div className="memory-budget-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label="Memory budget used">
+      <div className="memory-budget-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={t.memory.budget.label}>
         <span style={{ width: `${share}%` }} />
       </div>
     </div>
@@ -290,7 +280,7 @@ function LibrarianCard({ admin, agents, open }: { admin: boolean; agents: Agent[
     setNotice(null)
     try {
       const run = await api.reviewMemory()
-      setNotice({ ok: true, text: 'The librarian is on it.' })
+      setNotice({ ok: true, text: t.memory.librarian.onIt })
       setL((l) => l && { ...l, last_run_id: run.id })
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
@@ -304,21 +294,17 @@ function LibrarianCard({ admin, agents, open }: { admin: boolean; agents: Agent[
     <div className="card librarian-card">
       <div className="librarian-head">
         <div>
-          <h2>Librarian</h2>
-          <p className="muted small">
-            Once a week, an agent of yours reviews the memory: it describes the files nobody described, and suggests changes where memories
-            disagree, are out of date, or miss what the agents learned in their work. It changes nothing itself: you accept or decline what
-            it suggests.
-          </p>
+          <h2>{t.memory.librarian.title}</h2>
+          <p className="muted small">{t.memory.librarian.about}</p>
         </div>
-        {admin && <Switch checked={l.on} disabled={busy || (!l.on && !agentId)} onChange={(on) => save(on)} label={l.on ? 'On' : 'Off'} />}
+        {admin && <Switch checked={l.on} disabled={busy || (!l.on && !agentId)} onChange={(on) => save(on)} label={l.on ? t.common.on : t.common.off} />}
       </div>
       <div className="librarian-row">
         {admin ? (
           <label className="field librarian-agent">
-            <span>Agent</span>
+            <span>{t.memory.librarian.agent}</span>
             <select value={agentId} onChange={(e) => (setAgentId(e.target.value), l.on && e.target.value && save(true, e.target.value))} disabled={busy}>
-              <option value="">Pick an agent</option>
+              <option value="">{t.memory.librarian.pickAgent}</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -327,24 +313,24 @@ function LibrarianCard({ admin, agents, open }: { admin: boolean; agents: Agent[
             </select>
           </label>
         ) : (
-          <span className="muted small">{l.on && agent ? `${agent.name} is the librarian.` : 'An admin turns the librarian on.'}</span>
+          <span className="muted small">{l.on && agent ? t.memory.librarian.is(agent.name) : t.memory.librarian.adminTurnsOn}</span>
         )}
         <span className="muted small librarian-when">
-          {l.on && l.next_at ? `Next review ${new Date(l.next_at).toLocaleDateString()}` : 'Off'}
+          {l.on && l.next_at ? t.memory.librarian.nextReview(new Date(l.next_at).toLocaleDateString(locale())) : t.common.off}
           {l.last_run_id > 0 && (
             <>
               {' · '}
-              <a href={`#/posts/${l.last_run_id}`}>last review</a>
+              <a href={`#/posts/${l.last_run_id}`}>{t.memory.librarian.lastReview}</a>
             </>
           )}
         </span>
         {admin && (
           <button type="button" className="ghost" onClick={review} disabled={busy || !agentId || agentId !== l.agent_id}>
-            Review now
+            {t.memory.librarian.reviewNow}
           </button>
         )}
         <a className={open > 0 ? 'primary' : 'ghost'} href={`${base}/suggestions`}>
-          {open > 0 ? `${open} ${open === 1 ? 'suggestion' : 'suggestions'}` : 'Suggestions'}
+          {open > 0 ? t.memory.librarian.open(open) : t.memory.librarian.suggestions}
         </a>
       </div>
       {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
@@ -382,12 +368,9 @@ function Suggestions({ onDecided }: { onDecided: () => void }) {
   const decided = list?.filter((g) => g.status === 'accepted' || g.status === 'declined').slice(0, 20) ?? []
   return (
     <>
-      <PageHead title="The librarian’s suggestions">
-        What the librarian suggests changing in the memory. Accepting one changes the memory as it says; every change to a memory is kept in
-        its history, to go back to.
-      </PageHead>
+      <PageHead title={t.memory.suggestions.title}>{t.memory.suggestions.about}</PageHead>
       {error && <p className="form-error">{error}</p>}
-      {list && open.length === 0 && <p className="empty-note">Nothing to decide. The librarian’s next review may suggest something.</p>}
+      {list && open.length === 0 && <p className="empty-note">{t.memory.suggestions.none}</p>}
       {open.map((g) => (
         <article key={g.id} className="card suggestion">
           <header className="suggestion-head">
@@ -397,7 +380,7 @@ function Suggestions({ onDecided }: { onDecided: () => void }) {
               {g.run_id > 0 && (
                 <>
                   {' · '}
-                  <a href={`#/posts/${g.run_id}`}>its review</a>
+                  <a href={`#/posts/${g.run_id}`}>{t.memory.suggestions.itsReview}</a>
                 </>
               )}
             </span>
@@ -405,7 +388,7 @@ function Suggestions({ onDecided }: { onDecided: () => void }) {
           <p className="suggestion-reason">{g.reason}</p>
           {g.kind === 'note' && (
             <>
-              {g.description && <p className="muted small">Description: {g.description}</p>}
+              {g.description && <p className="muted small">{t.memory.suggestions.description(g.description)}</p>}
               <Diff before={g.current} after={g.content ?? ''} />
             </>
           )}
@@ -413,21 +396,21 @@ function Suggestions({ onDecided }: { onDecided: () => void }) {
           {g.kind === 'describe' && <Diff before={g.current} after={g.description ?? ''} />}
           <div className="form-actions">
             <button type="button" className="ghost push-left" onClick={() => decide(g, false)} disabled={busy !== 0}>
-              Decline
+              {t.memory.suggestions.decline}
             </button>
             <button type="button" className="primary" onClick={() => decide(g, true)} disabled={busy !== 0}>
-              Accept
+              {t.memory.suggestions.accept}
             </button>
           </div>
         </article>
       ))}
       {decided.length > 0 && (
         <>
-          <h3 className="section-label">Decided lately</h3>
+          <h3 className="section-label">{t.memory.suggestions.decidedLately}</h3>
           <ul className="suggestion-log">
             {decided.map((g) => (
               <li key={g.id} className="muted small">
-                {suggestionTitle(g)}: {g.status === 'accepted' ? 'accepted' : 'declined'} by {g.decided_by || 'someone who left'}, {ago(g.decided_at)}
+                {t.memory.suggestions.decided(suggestionTitle(g), g.status === 'accepted', g.decided_by, ago(g.decided_at))}
               </li>
             ))}
           </ul>
@@ -441,11 +424,11 @@ function Suggestions({ onDecided }: { onDecided: () => void }) {
 function suggestionTitle(g: Suggestion) {
   switch (g.kind) {
     case 'delete':
-      return `Delete ${g.name}`
+      return t.memory.suggestions.remove(g.name)
     case 'describe':
-      return `Describe ${g.name}`
+      return t.memory.suggestions.describe(g.name)
   }
-  return g.current ? `Change ${g.name}` : `New memory ${g.name}`
+  return g.current ? t.memory.suggestions.change(g.name) : t.memory.suggestions.create(g.name)
 }
 
 // Diff shows what changes from before to after, line by line.
@@ -496,7 +479,7 @@ function DeleteMemoryFile({ file, onClose, onDeleted }: { file: MemoryFile; onCl
   return (
     <ConfirmDelete
       name={file.name}
-      what="Agents won’t know it anymore."
+      what={t.memory.deleteWhat}
       onClose={onClose}
       onDelete={async () => {
         await api.deleteMemoryFile(file.name)
@@ -522,7 +505,7 @@ function FileDescription({ file, onSaved }: { file: MemoryFile; onSaved: () => v
     try {
       const f = await api.describeMemoryFile(file.name, text)
       setBy(f.described_by ?? '')
-      setNotice({ ok: true, text: 'Saved.' })
+      setNotice({ ok: true, text: t.common.saved })
       onSaved()
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
@@ -533,22 +516,22 @@ function FileDescription({ file, onSaved }: { file: MemoryFile; onSaved: () => v
   return (
     <form className="card form" onSubmit={save}>
       <label className="field">
-        <span>What it is</span>
+        <span>{t.memory.whatItIs}</span>
         <input
           value={text}
           maxLength={300}
           onChange={(e) => (setText(e.target.value), setNotice(null))}
-          placeholder="Our prices, plan by plan: read it for any question about prices"
+          placeholder={t.memory.file.example}
         />
         <span className="field-help">
-          A line for the index agents are told before every task, so that they know when to read it.
-          {by === 'librarian' && ' The librarian wrote it.'}
+          {t.memory.file.help}
+          {by === 'librarian' && ` ${t.memory.file.byLibrarian}`}
         </span>
       </label>
       {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
       <div className="form-actions">
         <button className="primary" disabled={saving || text === (file.description ?? '')}>
-          Save
+          {t.common.save}
         </button>
       </div>
     </form>
@@ -556,12 +539,13 @@ function FileDescription({ file, onSaved }: { file: MemoryFile; onSaved: () => v
 }
 
 // alwaysChoices are how agents may be told of a note: its "always".
-const alwaysChoices = [
-  { value: 'auto', label: 'When it fits', help: 'In full while the memory budget has room, or else by its line in the index. Most memories are this.' },
-  { value: 'yes', label: 'In every task', help: 'Always in full, before every task: for what every agent must know, such as who the company is. Keep these short.' },
-  { value: 'no', label: 'When a task needs it', help: 'Only its line in the index: agents read or search it when a task needs it. For long or rarely needed memories.' },
-] as const
-type AlwaysChoice = (typeof alwaysChoices)[number]['value']
+const alwaysChoices = () =>
+  [
+    { value: 'auto', label: t.memory.note.always.auto, help: t.memory.note.always.autoHelp },
+    { value: 'yes', label: t.memory.note.always.yes, help: t.memory.note.always.yesHelp },
+    { value: 'no', label: t.memory.note.always.no, help: t.memory.note.always.noHelp },
+  ] as const
+type AlwaysChoice = ReturnType<typeof alwaysChoices>[number]['value']
 
 const choiceOf = (always: boolean | null | undefined): AlwaysChoice => (always === true ? 'yes' : always === false ? 'no' : 'auto')
 const alwaysOf = (c: AlwaysChoice) => (c === 'yes' ? true : c === 'no' ? false : null)
@@ -594,7 +578,7 @@ function NoteEditor({ name, onSaved, onDelete }: { name?: string; onSaved: () =>
     e.preventDefault()
     const target = name ?? noteName(newName)
     if (!target) {
-      setError('Give the memory a name, like about-us.')
+      setError(t.memory.note.nameMissing)
       return
     }
     setSaving(true)
@@ -619,60 +603,60 @@ function NoteEditor({ name, onSaved, onDelete }: { name?: string; onSaved: () =>
           <NoteIcon size={18} />
           <h2>{name}</h2>
           <button type="button" className="ghost note-history" onClick={() => setHistory(true)}>
-            History
+            {t.memory.note.history}
           </button>
         </div>
       ) : (
         <label className="field">
-          <span>New memory</span>
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="about-us" required autoFocus />
-          <span className="field-help">{newName ? `Saved as ${noteName(newName) || '…'}` : 'Its name, like about-us or tone-of-voice.'}</span>
+          <span>{t.memory.newMemory}</span>
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t.memory.note.nameExample} required autoFocus />
+          <span className="field-help">{newName ? t.memory.note.savedAs(noteName(newName) || '…') : t.memory.note.nameHelp}</span>
         </label>
       )}
       <div className="note-editor-fields">
         <label className="field">
-          <span>What it is</span>
+          <span>{t.memory.whatItIs}</span>
           <input
             value={description}
             maxLength={300}
             onChange={(e) => (setDescription(e.target.value), changed())}
-            placeholder="Our prices, plan by plan"
+            placeholder={t.memory.note.descriptionExample}
           />
-          <span className="field-help">A line for the index agents are told; its first line if you leave it empty.</span>
+          <span className="field-help">{t.memory.note.descriptionHelp}</span>
         </label>
         <label className="field">
-          <span>Agents are told it</span>
+          <span>{t.memory.note.told}</span>
           <select value={always} onChange={(e) => (setAlways(e.target.value as AlwaysChoice), changed())}>
-            {alwaysChoices.map((c) => (
+            {alwaysChoices().map((c) => (
               <option key={c.value} value={c.value}>
                 {c.label}
               </option>
             ))}
           </select>
-          <span className="field-help">{alwaysChoices.find((c) => c.value === always)?.help}</span>
+          <span className="field-help">{alwaysChoices().find((c) => c.value === always)?.help}</span>
         </label>
       </div>
       <label className="field">
-        <span>In Markdown</span>
+        <span>{t.memory.note.inMarkdown}</span>
         <textarea
           value={content}
           onChange={(e) => {
             setContent(e.target.value)
             changed()
           }}
-          placeholder={'# About us\n\nWhat the company does, for whom, and how it talks.'}
+          placeholder={t.memory.note.contentExample}
         />
       </label>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         {onDelete && (
           <button type="button" className="danger-link" onClick={onDelete}>
-            Delete memory
+            {t.memory.note.remove}
           </button>
         )}
-        <span className="muted small push-left">{saved ? 'Saved.' : note ? `Changed ${ago(note.updated_at)}` : 'Agents are told it as the memory budget allows.'}</span>
+        <span className="muted small push-left">{saved ? t.common.saved : note ? t.memory.note.changed(ago(note.updated_at)) : t.memory.note.toldAsBudget}</span>
         <button className="primary" disabled={saving}>
-          Save
+          {t.common.save}
         </button>
       </div>
       {history && name && (
@@ -721,23 +705,20 @@ function NoteHistory({ name, onClose, onRestored }: { name: string; onClose: () 
   }
 
   return (
-    <Dialog title={`History of ${name}`} onClose={onClose} wide>
+    <Dialog title={t.memory.history.title(name)} onClose={onClose} wide>
       {error && <p className="form-error">{error}</p>}
-      {versions && versions.length === 0 && <p className="empty-note">No versions yet: Swarble keeps one each time it is saved.</p>}
+      {versions && versions.length === 0 && <p className="empty-note">{t.memory.history.none}</p>}
       {shown ? (
         <>
-          <p className="muted small">
-            Saved {new Date(shown.created_at).toLocaleString()}
-            {shown.saved_by && ` by ${shown.saved_by}`}
-          </p>
+          <p className="muted small">{t.memory.history.saved(new Date(shown.created_at).toLocaleString(locale()), shown.saved_by)}</p>
           <pre className="diff">{shown.content}</pre>
           <div className="form-actions">
             <button type="button" className="ghost push-left" onClick={() => setShown(null)}>
-              Back to the list
+              {t.memory.history.back}
             </button>
             {versions?.[0]?.id !== shown.id && (
               <button type="button" className="primary" onClick={() => restore(shown)}>
-                Bring this back
+                {t.memory.history.restore}
               </button>
             )}
           </div>
@@ -747,9 +728,9 @@ function NoteHistory({ name, onClose, onRestored }: { name: string; onClose: () 
           {versions?.map((v, i) => (
             <li key={v.id}>
               <button type="button" className="version-item" onClick={() => open(v)}>
-                <strong>{i === 0 ? 'Now' : new Date(v.created_at).toLocaleString()}</strong>
+                <strong>{i === 0 ? t.memory.history.now : new Date(v.created_at).toLocaleString(locale())}</strong>
                 <span className="muted small">
-                  {v.saved_by || 'from before versions were kept'} · {size(v.size)}
+                  {v.saved_by || t.memory.history.beforeVersions} · {size(v.size)}
                   {i === 0 && ` · ${ago(v.created_at)}`}
                 </span>
               </button>

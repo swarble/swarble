@@ -53,7 +53,7 @@ func idParam(c *gin.Context) (int64, bool) {
 func readJSON(c *gin.Context, v any) bool {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 	if err := c.ShouldBindJSON(v); err != nil {
-		module.Error(c, http.StatusBadRequest, "The request isn't valid JSON: "+err.Error())
+		module.Error(c, http.StatusBadRequest, "The request isn't valid JSON: %s", err)
 		return false
 	}
 	return true
@@ -64,7 +64,7 @@ func readJSON(c *gin.Context, v any) bool {
 func answer(c *gin.Context, err error) {
 	var s said
 	if errors.As(err, &s) {
-		module.Error(c, http.StatusBadRequest, s.Error())
+		module.Said(c, http.StatusBadRequest, s.error)
 		return
 	}
 	module.Fail(c, err)
@@ -90,7 +90,7 @@ type projectInput struct {
 // check checks in, and returns it as it is kept.
 func (in projectInput) check() (projectInput, error) {
 	var err error
-	if in.Name, err = checkName(in.Name, "project's name"); err != nil {
+	if in.Name, err = checkName(in.Name, projectName); err != nil {
 		return in, err
 	}
 	in.Description, err = checkDescription(in.Description)
@@ -106,7 +106,7 @@ func (p *projects) postProject(c *gin.Context) {
 	}
 	in, err := in.check()
 	if err != nil {
-		module.Error(c, http.StatusBadRequest, err.Error())
+		module.Said(c, http.StatusBadRequest, err)
 		return
 	}
 	pr, err := p.createProject(c.Request.Context(), in.Name, in.Description, person(c))
@@ -151,7 +151,7 @@ func (p *projects) putProject(c *gin.Context) {
 	}
 	in, err := in.check()
 	if err != nil {
-		module.Error(c, http.StatusBadRequest, err.Error())
+		module.Said(c, http.StatusBadRequest, err)
 		return
 	}
 	pr, err := p.updateProject(c.Request.Context(), Project{ID: id, Name: in.Name, Description: in.Description})
@@ -210,7 +210,7 @@ func (p *projects) getTasks(c *gin.Context) {
 	}
 	if f.status != "" {
 		if err := checkStatus(f.status); err != nil {
-			module.Error(c, http.StatusBadRequest, err.Error())
+			module.Said(c, http.StatusBadRequest, err)
 			return
 		}
 	}

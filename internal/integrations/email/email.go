@@ -5,6 +5,11 @@
 // (NewServer) to the agents that use one, which search and read mail, mark
 // and move it, and save drafts; they send only when the integration allows
 // it. Nothing in it deletes a message or moves one to Trash.
+//
+// The errors people read, those of the checks of the settings
+// (NormalizeAddress…), of Servers and of Check, are messages of i18n's,
+// said in their language (see i18n.Text); what the tools tell agents is in
+// English.
 package email
 
 import (
@@ -37,6 +42,7 @@ import (
 	"github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
 
+	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/integrations/connect"
 )
 
@@ -72,30 +78,31 @@ type provider struct {
 	// hosts are the domains of its servers.
 	hosts      []string
 	imap, smtp string
-	// password says how to make the app password it wants.
-	password string
+	// password says how to make the app password it wants, as a message
+	// of i18n's: a login error says it in the reader's language.
+	password error
 }
 
 var providers = []provider{
 	{name: "Gmail", domains: []string{"gmail.com", "googlemail.com"}, hosts: []string{"gmail.com", "googlemail.com"},
 		imap: "imap.gmail.com:993", smtp: "smtp.gmail.com:465",
-		password: "Gmail wants an app password, not your Google Account's own: make one at https://myaccount.google.com/apppasswords " +
-			"(it needs 2-Step Verification; in Google Workspace, an admin may have turned app passwords off)."},
+		password: i18n.Errorf("Gmail wants an app password, not your Google Account's own: make one at https://myaccount.google.com/apppasswords " +
+			"(it needs 2-Step Verification; in Google Workspace, an admin may have turned app passwords off).")},
 	{name: "iCloud Mail", domains: []string{"icloud.com", "me.com", "mac.com"}, hosts: []string{"me.com"},
 		imap: "imap.mail.me.com:993", smtp: "smtp.mail.me.com:587",
-		password: "iCloud Mail wants an app-specific password, not your Apple Account's own: make one at account.apple.com under " +
-			"Sign-In and Security → App-Specific Passwords. If it still fails, try the user name without @icloud.com."},
+		password: i18n.Errorf("iCloud Mail wants an app-specific password, not your Apple Account's own: make one at account.apple.com under " +
+			"Sign-In and Security → App-Specific Passwords. If it still fails, try the user name without @icloud.com.")},
 	{name: "Fastmail", domains: []string{"fastmail.com", "fastmail.fm"}, hosts: []string{"fastmail.com"},
 		imap: "imap.fastmail.com:993", smtp: "smtp.fastmail.com:465",
-		password: "Fastmail wants an app password: make one in Fastmail under Settings → Privacy & Security → App passwords, " +
-			"with access to mail (IMAP and SMTP)."},
+		password: i18n.Errorf("Fastmail wants an app password: make one in Fastmail under Settings → Privacy & Security → App passwords, " +
+			"with access to mail (IMAP and SMTP).")},
 	{name: "Yahoo Mail", domains: []string{"yahoo.com", "ymail.com", "rocketmail.com"}, hosts: []string{"yahoo.com"},
 		imap: "imap.mail.yahoo.com:993", smtp: "smtp.mail.yahoo.com:465",
-		password: "Yahoo Mail wants an app password: make one at https://login.yahoo.com/account/security under Generate and manage app passwords."},
+		password: i18n.Errorf("Yahoo Mail wants an app password: make one at https://login.yahoo.com/account/security under Generate and manage app passwords.")},
 	{name: "Zoho Mail", domains: []string{"zoho.com", "zohomail.com"}, hosts: []string{"zoho.com", "zoho.eu", "zoho.in"},
 		imap: "imap.zoho.com:993", smtp: "smtp.zoho.com:465",
-		password: "Zoho Mail wants an app password when two-factor authentication is on: make one at https://accounts.zoho.com under " +
-			"Security → App Passwords. IMAP access must be on too, in Zoho Mail's Settings → Mail Accounts."},
+		password: i18n.Errorf("Zoho Mail wants an app password when two-factor authentication is on: make one at https://accounts.zoho.com under " +
+			"Security → App Passwords. IMAP access must be on too, in Zoho Mail's Settings → Mail Accounts.")},
 }
 
 // providerFor is the provider of addresses at domain, or nil.
@@ -124,10 +131,10 @@ func providerAt(host string) *provider {
 	return nil
 }
 
-// microsoft is why an Outlook.com or Microsoft 365 mailbox can't be
+// errMicrosoft is why an Outlook.com or Microsoft 365 mailbox can't be
 // connected.
-const microsoft = "Outlook.com and Microsoft 365 no longer let mail apps sign in with a password over IMAP and SMTP: they want a " +
-	"sign-in with Microsoft (OAuth), which Swarble's email integration doesn't have yet."
+var errMicrosoft = i18n.Errorf("Outlook.com and Microsoft 365 no longer let mail apps sign in with a password over IMAP and SMTP: they want a " +
+	"sign-in with Microsoft (OAuth), which Swarble's email integration doesn't have yet.")
 
 // isMicrosoftDomain reports addresses of Outlook.com: outlook.com,
 // hotmail.co.uk, live.fr, msn.com.
@@ -176,10 +183,10 @@ func domainOf(address string) string {
 func Servers(address, imap, smtp string) (string, string, error) {
 	domain := domainOf(address)
 	if domain == "" {
-		return "", "", errors.New("enter the mailbox's email address, like ada@acme.com")
+		return "", "", i18n.Errorf("enter the mailbox's email address, like ada@acme.com")
 	}
 	if imap == "" && isMicrosoftDomain(domain) {
-		return "", "", errors.New(microsoft)
+		return "", "", errMicrosoft
 	}
 	if p := providerFor(domain); p != nil {
 		imap, smtp = cmp.Or(imap, p.imap), cmp.Or(smtp, p.smtp)
@@ -192,7 +199,7 @@ func Servers(address, imap, smtp string) (string, string, error) {
 func NormalizeAddress(s string) (string, error) {
 	a, err := netmail.ParseAddress(strings.TrimSpace(s))
 	if err != nil || len(a.Address) > 254 || domainOf(a.Address) == "" {
-		return "", errors.New("enter the mailbox's email address, like ada@acme.com")
+		return "", i18n.Errorf("enter the mailbox's email address, like ada@acme.com")
 	}
 	i := strings.LastIndexByte(a.Address, '@')
 	return a.Address[:i] + "@" + domainOf(a.Address), nil
@@ -202,7 +209,7 @@ func NormalizeAddress(s string) (string, error) {
 // it is when empty.
 func NormalizeUsername(s string) (string, error) {
 	if len(s) > 254 || strings.ContainsFunc(s, isControl) {
-		return "", errors.New("enter the user name on one line, at most 254 characters")
+		return "", i18n.Errorf("enter the user name on one line, at most 254 characters")
 	}
 	return s, nil
 }
@@ -216,7 +223,7 @@ var googleAppPassword = regexp.MustCompile(`^[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}
 // (iCloud's).
 func NormalizePassword(s string) (string, error) {
 	if len(s) > 1024 || strings.ContainsFunc(s, isControl) {
-		return "", errors.New("the password looks wrong: paste it on one line")
+		return "", i18n.Errorf("the password looks wrong: paste it on one line")
 	}
 	if googleAppPassword.MatchString(s) {
 		s = strings.ReplaceAll(s, " ", "")
@@ -235,7 +242,7 @@ func NormalizeServer(s string) (string, error) {
 		s = strings.TrimPrefix(s, scheme)
 	}
 	s = strings.TrimSuffix(s, "/")
-	bad := errors.New("enter the server's name, like imap.example.com, or with its port, like imap.example.com:993")
+	bad := i18n.Errorf("enter the server's name, like imap.example.com, or with its port, like imap.example.com:993")
 	host, port := strings.Trim(s, "[]"), ""
 	if h, p, err := net.SplitHostPort(s); err == nil {
 		host, port = h, p
@@ -266,7 +273,7 @@ func NormalizeSend(s string) (string, error) {
 	case "", "false", "no", "off", "0":
 		return "", nil
 	}
-	return "", errors.New("check it, or leave it unchecked for drafts only")
+	return "", i18n.Errorf("check it, or leave it unchecked for drafts only")
 }
 
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
@@ -389,7 +396,7 @@ func (r route) imap(ctx context.Context, d *net.Dialer) (*client.Client, error) 
 		}
 	case !isLoopback(r.host):
 		c.Terminate()
-		return nil, fmt.Errorf("the IMAP server %s doesn't offer TLS (STARTTLS) on %s, so swarble won't send the password there: use port 993", r.host, r.addr)
+		return nil, i18n.Errorf("the IMAP server %s doesn't offer TLS (STARTTLS) on %s, so swarble won't send the password there: use port 993", r.host, r.addr)
 	}
 	return c, nil
 }
@@ -408,7 +415,7 @@ func dialIMAP(ctx context.Context, d *net.Dialer, server string) (*client.Client
 			break
 		}
 	}
-	return nil, "", fmt.Errorf("could not reach the IMAP server %s: %w", server, first)
+	return nil, "", i18n.Errorf("could not reach the IMAP server %s: %w", server, first)
 }
 
 // loginIMAP logs in to c, an IMAP server at host.
@@ -419,36 +426,36 @@ func loginIMAP(c *client.Client, host, username, password, address string) error
 	}
 	select {
 	case <-c.LoggedOut():
-		return fmt.Errorf("the IMAP server %s closed the connection while logging in: %w", host, err)
+		return i18n.Errorf("the IMAP server %s closed the connection while logging in: %w", host, err)
 	default:
 	}
 	var ne net.Error
 	if errors.As(err, &ne) {
-		return fmt.Errorf("the IMAP server %s didn't answer the login: %w", host, err)
+		return i18n.Errorf("the IMAP server %s didn't answer the login: %w", host, err)
 	}
 	return loginError("IMAP", host, address, err.Error())
 }
 
 // loginError is a login the server at host refused, with what it said.
 func loginError(protocol, host, address, said string) error {
-	msg := fmt.Sprintf("the %s server %s didn't take the user name and password", protocol, host)
+	help := passwordHelp(host, address)
 	if said = strings.TrimSpace(said); said != "" {
-		msg += " (" + said + ")"
+		return i18n.Errorf("the %s server %s didn't take the user name and password (%s). %s", protocol, host, said, help)
 	}
-	return errors.New(msg + ". " + passwordHelp(host, address))
+	return i18n.Errorf("the %s server %s didn't take the user name and password. %s", protocol, host, help)
 }
 
 // passwordHelp says what password the mailbox at address, on the server
-// at host, wants.
-func passwordHelp(host, address string) string {
+// at host, wants: a message of i18n's, as a login error says it.
+func passwordHelp(host, address string) error {
 	if isMicrosoftHost(host) || isMicrosoftDomain(domainOf(address)) {
-		return microsoft
+		return errMicrosoft
 	}
 	if p := cmp.Or(providerAt(host), providerFor(domainOf(address))); p != nil {
 		return p.password
 	}
-	return "Check the user name (usually the whole email address) and the password: many providers want an app password for mail " +
-		"apps rather than the account's own; look for app passwords in its security settings."
+	return i18n.Errorf("Check the user name (usually the whole email address) and the password: many providers want an app password for mail " +
+		"apps rather than the account's own; look for app passwords in its security settings.")
 }
 
 // smtpConn is a connection to an SMTP server, closed with close.
@@ -482,7 +489,7 @@ func (r route) smtp(ctx context.Context, d *net.Dialer) (*smtpConn, error) {
 			}
 		case !isLoopback(r.host):
 			closeAll()
-			return nil, fmt.Errorf("the SMTP server %s doesn't offer TLS (STARTTLS) on %s, so swarble won't send the password there: use port 465", r.host, r.addr)
+			return nil, i18n.Errorf("the SMTP server %s doesn't offer TLS (STARTTLS) on %s, so swarble won't send the password there: use port 465", r.host, r.addr)
 		}
 	}
 	return &smtpConn{Client: c, host: r.host, close: closeAll}, nil
@@ -502,7 +509,7 @@ func dialSMTP(ctx context.Context, d *net.Dialer, server string) (*smtpConn, str
 			break
 		}
 	}
-	return nil, "", fmt.Errorf("could not reach the SMTP server %s: %w", server, first)
+	return nil, "", i18n.Errorf("could not reach the SMTP server %s: %w", server, first)
 }
 
 // login logs in to the SMTP server, with PLAIN or LOGIN.
@@ -512,7 +519,7 @@ func (c *smtpConn) login(username, password, address string) error {
 		if isLoopback(c.host) {
 			return nil
 		}
-		return fmt.Errorf("the SMTP server %s doesn't offer to log in", c.host)
+		return i18n.Errorf("the SMTP server %s doesn't offer to log in", c.host)
 	}
 	var auth smtp.Auth
 	switch m := strings.Fields(strings.ToUpper(mechs)); {
@@ -521,7 +528,7 @@ func (c *smtpConn) login(username, password, address string) error {
 	case slices.Contains(m, "LOGIN"):
 		auth = &loginAuth{username: username, password: password}
 	default:
-		return fmt.Errorf("the SMTP server %s offers no way to log in with a password that swarble knows (it offers %s)", c.host, mechs)
+		return i18n.Errorf("the SMTP server %s offers no way to log in with a password that swarble knows (it offers %s)", c.host, mechs)
 	}
 	err := c.Auth(auth)
 	var te *textproto.Error
@@ -539,7 +546,7 @@ type loginAuth struct {
 
 func (a *loginAuth) Start(s *smtp.ServerInfo) (string, []byte, error) {
 	if !s.TLS && !isLoopback(s.Name) {
-		return "", nil, errors.New("unencrypted connection")
+		return "", nil, i18n.Errorf("unencrypted connection")
 	}
 	return "LOGIN", nil, nil
 }
@@ -555,15 +562,17 @@ func (a *loginAuth) Next(_ []byte, more bool) ([]byte, error) {
 	case 2:
 		return []byte(a.password), nil
 	}
-	return nil, errors.New("the server asked for more than a user name and password")
+	return nil, i18n.Errorf("the server asked for more than a user name and password")
 }
 
 // Check tests an email integration's values v: it logs in to the IMAP
 // server, lists the folders and counts the Inbox's messages and unread
 // ones, and, when agents may send, logs in to the SMTP server too, without
 // sending anything. It fills in the servers it used. dialer reaches them;
-// nil for a default one.
+// nil for a default one. What it says is in the language of ctx (see
+// i18n.Language).
 func Check(ctx context.Context, dialer *net.Dialer, v map[string]string) (connect.Result, error) {
+	lang := i18n.Language(ctx)
 	if dialer == nil {
 		dialer = &net.Dialer{Timeout: 15 * time.Second}
 	}
@@ -577,7 +586,7 @@ func Check(ctx context.Context, dialer *net.Dialer, v map[string]string) (connec
 		if v[field] != "" || providerFor(domainOf(address)) != nil {
 			return err
 		}
-		return fmt.Errorf("%w. swarble guessed that server from the address: enter the %s server your provider's help names", err, kind)
+		return i18n.Errorf("%w. swarble guessed that server from the address: enter the %s server your provider's help names", err, kind)
 	}
 	username := cmp.Or(v[FieldUsername], address)
 	c, usedIMAP, err := dialIMAP(ctx, dialer, imapServer)
@@ -591,14 +600,14 @@ func Check(ctx context.Context, dialer *net.Dialer, v map[string]string) (connec
 		return connect.Result{}, err
 	}
 	if _, err := listFolders(c); err != nil {
-		return connect.Result{}, fmt.Errorf("could not list the mailbox's folders: %w", err)
+		return connect.Result{}, i18n.Errorf("could not list the mailbox's folders: %w", err)
 	}
 	inbox, err := c.Status("INBOX", []imap.StatusItem{imap.StatusMessages, imap.StatusUnseen})
 	if err != nil {
-		return connect.Result{}, fmt.Errorf("could not count the messages in the Inbox: %w", err)
+		return connect.Result{}, i18n.Errorf("could not count the messages in the Inbox: %w", err)
 	}
 	fill := map[string]string{FieldIMAP: usedIMAP}
-	can := "Agents may save drafts, not send."
+	can := i18n.Sprintf(lang, "Agents may save drafts, not send.")
 	if v[FieldSend] == "true" {
 		s, usedSMTP, err := dialSMTP(ctx, dialer, smtpServer)
 		if err != nil {
@@ -609,22 +618,16 @@ func Check(ctx context.Context, dialer *net.Dialer, v map[string]string) (connec
 			return connect.Result{}, err
 		}
 		s.Quit()
-		fill[FieldSMTP], can = usedSMTP, "Agents may save drafts and send email."
+		fill[FieldSMTP], can = usedSMTP, i18n.Sprintf(lang, "Agents may save drafts and send email.")
 	}
-	return connect.Result{
-		Message: fmt.Sprintf("Connected to %s: %s in Inbox, %s unread. %s", address, count(inbox.Messages, "message"), thousands(inbox.Unseen), can),
-		Fill:    fill,
-	}, nil
+	msg := i18n.Sprintf(lang, "Connected to %s: %s messages in Inbox, %s unread. %s", address, thousands(inbox.Messages), thousands(inbox.Unseen), can)
+	if inbox.Messages == 1 {
+		msg = i18n.Sprintf(lang, "Connected to %s: 1 message in Inbox, %s unread. %s", address, thousands(inbox.Unseen), can)
+	}
+	return connect.Result{Message: msg, Fill: fill}, nil
 }
 
-// count is n things, with thousands separated: "1,204 messages".
-func count(n uint32, thing string) string {
-	if n == 1 {
-		return "1 " + thing
-	}
-	return thousands(n) + " " + thing + "s"
-}
-
+// thousands is n with its thousands separated: "1,204".
 func thousands(n uint32) string {
 	s := strconv.FormatUint(uint64(n), 10)
 	for i := len(s) - 3; i > 0; i -= 3 {

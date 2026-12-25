@@ -20,7 +20,7 @@ import (
 // that only reads (its readOnlyHint). Files the tool saves go to run.Dir.
 // Its errors are written for the agent that picked the tool.
 func ReadTool(ctx context.Context, in models.Integration, run Run, tool string, args json.RawMessage) (any, error) {
-	in = View(in)
+	in = View("en", in) // for the agent: in English, as all it is told
 	k := KindOf(in.Type)
 	if k == nil {
 		return nil, fmt.Errorf("this Swarble has no %q integrations", in.Type)

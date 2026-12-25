@@ -1,10 +1,11 @@
 package models
 
 import (
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/swarble/swarble/internal/i18n"
 )
 
 // Secret is a password, token or key that agents' commands and scripts use,
@@ -50,10 +51,10 @@ var reservedPrefixes = []string{"LC_", "LD_", "DYLD_", "GIT_", "SSH_", "XDG_", "
 // anything, written for the admin who wrote it.
 func CheckSecretName(name string) error {
 	if !secretName.MatchString(name) {
-		return errors.New("A secret's name is the environment variable it is in: capital letters, digits and underscores, like STRIPE_API_KEY.")
+		return i18n.Errorf("A secret's name is the environment variable it is in: capital letters, digits and underscores, like STRIPE_API_KEY.")
 	}
 	if slices.Contains(reservedNames, name) || slices.ContainsFunc(reservedPrefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
-		return errors.New(name + " changes how programs behave, or Swarble sets it: give the secret another name.")
+		return i18n.Errorf("%s changes how programs behave, or Swarble sets it: give the secret another name.", name)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type Agent, type Integration, type Integrations as IntegrationList, type IntegrationType } from './api'
 import { AgentFace } from './avatars'
 import { ago } from './format'
+import { t } from './i18n'
 import { PlusIcon } from './icons'
 import {
   CalDAVConnect,
@@ -33,18 +34,14 @@ export function Integrations({ admin, agents, onChanged }: { admin: boolean; age
 
   return (
     <section className="settings-section">
-      <PageHead title="Integrations">
-        The company’s connections to outside services, made once for everyone. Pick which agents use each one on the agent’s
-        page: Edit, under Integrations. Agents get tools for them, which sign in for them: they never see the tokens and
-        passwords, which are kept encrypted.
-      </PageHead>
+      <PageHead title={t.integrations.title}>{t.integrations.about}</PageHead>
       {error && <p className="form-error">{error}</p>}
       {data && (
         <>
           <div className="settings-group">
-            <h2 className="section-label">Connected</h2>
+            <h2 className="section-label">{t.integrations.connected}</h2>
             {data.integrations.length === 0 ? (
-              <p className="empty-note">{admin ? 'No integrations yet. Connect one below.' : 'No integrations yet: an admin connects them.'}</p>
+              <p className="empty-note">{admin ? t.integrations.noneAdmin : t.integrations.none}</p>
             ) : (
               <div className="rows">
                 {data.integrations.map((i) => {
@@ -66,7 +63,7 @@ export function Integrations({ admin, agents, onChanged }: { admin: boolean; age
           </div>
           {admin && (
             <div className="settings-group">
-              <h2 className="section-label">Add an integration</h2>
+              <h2 className="section-label">{t.integrations.add}</h2>
               <div className="rows">
                 {kinds.map((k) => (
                   <div key={k.type} className="row integration-row">
@@ -74,12 +71,12 @@ export function Integrations({ admin, agents, onChanged }: { admin: boolean; age
                     <div className="row-text">
                       <strong>{k.name}</strong>
                       <p>
-                        {k.description} {howLong[k.type] ?? ''}
+                        {k.description} {howLong(k.type)}
                       </p>
                     </div>
                     <div className="row-actions">
                       <button className="ghost small-btn" onClick={() => setDialog({ type: k })}>
-                        <PlusIcon size={14} /> Connect
+                        <PlusIcon size={14} /> {t.common.connect}
                       </button>
                     </div>
                   </div>
@@ -129,17 +126,8 @@ export function useIntegrations() {
   return { data, error, reload }
 }
 
-/** How long connecting each kind takes, and what it asks for. */
-const howLong: Record<string, string> = {
-  jira: 'About two minutes: your Jira address and an API token, then you pick projects from a list.',
-  github: 'About two minutes: a fine-grained access token, then you pick repositories from a list.',
-  google_calendar: 'About five minutes: a Google Cloud service account’s key, then you share your calendars with it.',
-  caldav: 'About two minutes: an app-specific password, then you pick calendars from a list.',
-  google_analytics: 'About five minutes: a Google Cloud service account’s key, then you add it to your properties as a Viewer and pick them from a list.',
-  email: 'About two minutes: your address and an app password, then you choose whether agents may send or only save drafts.',
-  slack: 'About five minutes: you make a Slack app for Swarble from a ready manifest, install it, and paste its token.',
-  telegram: 'About two minutes: you make a bot with @BotFather, paste its token, and add it to your groups with a link.',
-}
+/** How long connecting a kind takes, and what it asks for; '' for a kind not in the list. */
+const howLong = (type: string) => (t.integrations.howLong as Record<string, string | undefined>)[type] ?? ''
 
 /** A connected integration on a line: what it is, whether it works, who uses it, and changing or removing it. */
 function IntegrationRow({
@@ -161,8 +149,7 @@ function IntegrationRow({
   const [error, setError] = useState('')
 
   async function remove() {
-    const who = users.map((a) => a.name).join(', ')
-    if (!confirm(`Remove ${i.name}?${who ? ` ${who} will stop having it.` : ''}`)) return
+    if (!confirm(t.integrations.removeConfirm(i.name, users.map((a) => a.name)))) return
     setBusy(true)
     setError('')
     try {
@@ -183,17 +170,14 @@ function IntegrationRow({
         </strong>
         <p className="clamp-1">
           {kindName}
-          {i.summary && i.summary !== i.name && ` · ${i.summary}`} · changed {i.updated_by ? `by ${i.updated_by} ` : ''}
-          {ago(i.updated_at)}
+          {i.summary && i.summary !== i.name && ` · ${i.summary}`} · {t.integrations.changed(i.updated_by, ago(i.updated_at))}
         </p>
-        <p className="clamp-1">
-          {users.length ? `${users.map((a) => a.name).join(', ')} use${users.length === 1 ? 's' : ''} it` : 'No agent uses it yet'}
-        </p>
+        <p className="clamp-1">{t.integrations.usedBy(users.map((a) => a.name))}</p>
         {(i.problem || error) && <p className="form-error">{i.problem || error}</p>}
       </div>
       <div className="faces">
         {users.slice(0, 4).map((a) => (
-          <a key={a.id} href={`#/agents/${a.id}/edit`} title={`${a.name}: edit`}>
+          <a key={a.id} href={`#/agents/${a.id}/edit`} title={t.integrations.editAgent(a.name)}>
             <AgentFace agent={a} />
           </a>
         ))}
@@ -202,11 +186,11 @@ function IntegrationRow({
         <div className="row-actions">
           {onEdit && (
             <button className="ghost small-btn" onClick={onEdit} disabled={busy}>
-              Change
+              {t.common.change}
             </button>
           )}
           <button className="ghost small-btn" onClick={remove} disabled={busy}>
-            Remove
+            {t.common.remove}
           </button>
         </div>
       )}

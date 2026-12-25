@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, type Access as AccessSettings, type Info } from './api'
+import { t } from './i18n'
 import { AlertIcon } from './icons'
 import { errorText, PageHead, Switch } from './ui'
 
@@ -31,7 +32,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
       setForm(saved)
       setOnly(saved.only.join(', '))
       setSites(saved.sites.join(', '))
-      setNotice({ ok: true, text: 'Saved. Runs from now on get it.' })
+      setNotice({ ok: true, text: t.access.saved })
       onChanged()
     } catch (err) {
       setNotice({ ok: false, text: errorText(err) })
@@ -41,37 +42,27 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
 
   return (
     <section className="settings-section">
-      <PageHead title="Computer access">
-        What agents may do on this computer, the one Swarble runs on. Each agent gets only the tools picked for it, among
-        these. Nobody is there to approve anything while an agent works: what isn’t allowed here, it doesn’t do.
-      </PageHead>
+      <PageHead title={t.access.title}>{t.access.about}</PageHead>
       <form className="form" onSubmit={save}>
         <section className="settings-group" aria-labelledby="access-files">
           <div className="section-head">
             <h2 className="section-label" id="access-files">
-              Files
+              {t.access.files.title}
             </h2>
           </div>
           <div className="card form access-card">
             <label className="check">
               <input type="radio" name="files" checked={form.files === 'workspace'} onChange={() => set({ files: 'workspace' })} />
               <span>
-                <strong>In their own workspace and the company’s files only</strong>
-                <small>
-                  Each agent reads and writes the files of its own folder, which only it sees, and the company’s files, which
-                  everyone shares: nothing else.
-                </small>
+                <strong>{t.access.files.workspace}</strong>
+                <small>{t.access.files.workspaceAbout}</small>
               </span>
             </label>
             <label className="check">
               <input type="radio" name="files" checked={form.files === 'anywhere'} onChange={() => set({ files: 'anywhere' })} />
               <span>
-                <strong>Anywhere on this computer</strong>
-                <small>
-                  Agents read and change any file the user that runs them can, by its full path: your projects, say. Never
-                  Swarble’s own database and keys, or the other agents’ folders and workspaces; and they don’t change the
-                  agents’ folders or the company memory.
-                </small>
+                <strong>{t.access.files.anywhere}</strong>
+                <small>{t.access.files.anywhereAbout}</small>
               </span>
             </label>
           </div>
@@ -80,42 +71,35 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
         <section className="settings-group" aria-labelledby="access-commands">
           <div className="section-head">
             <h2 className="section-label" id="access-commands">
-              Commands
+              {t.access.commands.title}
             </h2>
-            <Switch checked={form.commands} onChange={(on) => set({ commands: on })} label="Agents run commands" hideLabel />
+            <Switch checked={form.commands} onChange={(on) => set({ commands: on })} label={t.access.commands.switch} hideLabel />
           </div>
           <div className={`card form access-card${form.commands ? '' : ' is-off'}`}>
             <p className="muted small">
-              Agents run programs in a terminal: git, npm, python, a script of their own.{!form.commands && ' Off: they run none.'}
+              {t.access.commands.about}
+              {!form.commands && ` ${t.access.commands.off}`}
             </p>
             {form.commands && (
               <>
                 <label className="check">
                   <input type="radio" name="sandbox" checked={form.sandbox} onChange={() => set({ sandbox: true })} />
                   <span>
-                    <strong>In a sandbox</strong>
-                    <small>
-                      Claude Code runs them in its sandbox: they change only the agent’s workspace and the company’s files, and
-                      can’t read Swarble’s database, its keys or the other agents’ folders.
-                    </small>
+                    <strong>{t.access.commands.sandbox}</strong>
+                    <small>{t.access.commands.sandboxAbout}</small>
                   </span>
                 </label>
                 <label className="check">
                   <input type="radio" name="sandbox" checked={!form.sandbox} onChange={() => set({ sandbox: false })} />
                   <span>
-                    <strong>Without a sandbox</strong>
-                    <small>As you would in a terminal: they reach the network, and change what the user that runs agents may change.</small>
+                    <strong>{t.access.commands.noSandbox}</strong>
+                    <small>{t.access.commands.noSandboxAbout}</small>
                   </span>
                 </label>
                 <label className="field">
-                  <span>Only these programs</span>
-                  <input value={only} onChange={(e) => (setOnly(e.target.value), setNotice(null))} placeholder="any: or git, npm, gh" />
-                  <span className="field-help">
-                    Leave it empty to allow any. opencode has no sandbox: it keeps to this list, and its commands can read what
-                    the user that runs agents can
-                    {info.agent_user ? ` (${info.agent_user}, which can’t read Swarble’s database or keys)` : ', Swarble’s database and keys too: on a server, install.sh runs agents as a user of their own, which can’t'}
-                    .
-                  </span>
+                  <span>{t.access.commands.only}</span>
+                  <input value={only} onChange={(e) => (setOnly(e.target.value), setNotice(null))} placeholder={t.access.commands.onlyExample} />
+                  <span className="field-help">{t.access.commands.onlyHelp(info.agent_user)}</span>
                 </label>
               </>
             )}
@@ -125,17 +109,20 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
         <section className="settings-group" aria-labelledby="access-web">
           <div className="section-head">
             <h2 className="section-label" id="access-web">
-              The web
+              {t.access.web.title}
             </h2>
-            <Switch checked={form.web} onChange={(on) => set({ web: on })} label="Agents use the web" hideLabel />
+            <Switch checked={form.web} onChange={(on) => set({ web: on })} label={t.access.web.switch} hideLabel />
           </div>
           <div className={`card form access-card${form.web ? '' : ' is-off'}`}>
-            <p className="muted small">Agents search the web, and read pages as text.{!form.web && ' Off: they don’t.'}</p>
+            <p className="muted small">
+              {t.access.web.about}
+              {!form.web && ` ${t.access.web.off}`}
+            </p>
             {form.web && (
               <label className="field">
-                <span>Only these sites</span>
-                <input value={sites} onChange={(e) => (setSites(e.target.value), setNotice(null))} placeholder="any: or github.com, *.acme.com" />
-                <span className="field-help">Leave it empty for any. Searching isn’t limited, only the pages they read.</span>
+                <span>{t.access.web.only}</span>
+                <input value={sites} onChange={(e) => (setSites(e.target.value), setNotice(null))} placeholder={t.access.web.onlyExample} />
+                <span className="field-help">{t.access.web.onlyHelp}</span>
               </label>
             )}
           </div>
@@ -144,14 +131,14 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
         <section className="settings-group" aria-labelledby="access-browser">
           <div className="section-head">
             <h2 className="section-label" id="access-browser">
-              A browser
+              {t.access.browser.title}
             </h2>
-            <Switch checked={form.browser} onChange={(on) => set({ browser: on })} label="Agents use a browser" hideLabel />
+            <Switch checked={form.browser} onChange={(on) => set({ browser: on })} label={t.access.browser.switch} hideLabel />
           </div>
           <div className={`card form access-card${form.browser ? '' : ' is-off'}`}>
             <p className="muted small">
-              Agents open pages in Google Chrome, click, type and take screenshots, which show in their replies. Each agent has
-              a profile of its own, so what it signs in to stays signed in. It goes to any site.{!form.browser && ' Off: they have none.'}
+              {t.access.browser.about}
+              {!form.browser && ` ${t.access.browser.off}`}
             </p>
             {form.browser && info.browser_problem && (
               <p className="banner">
@@ -162,7 +149,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
             {form.browser && (
               <label className="check">
                 <input type="checkbox" checked={form.browser_window} onChange={(e) => set({ browser_window: e.target.checked })} />
-                Show its window on this computer’s screen
+                {t.access.browser.showWindow}
               </label>
             )}
           </div>
@@ -171,14 +158,11 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
         {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
         <div className="form-actions">
           <button className="primary" disabled={busy}>
-            Save
+            {t.common.save}
           </button>
         </div>
       </form>
-      <p className="muted small">
-        On a server set up by install.sh, agents run as their own user, <code>swarble-agent</code>, which can’t read Swarble’s
-        data. On your own computer, agents run as you: allow them only what you would let a new colleague do on it.
-      </p>
+      <p className="muted small">{t.access.note(<code>swarble-agent</code>) /* i18n-ignore */}</p>
     </section>
   )
 }

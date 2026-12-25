@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import type { Integration } from './api'
+import { t } from './i18n'
 
 // The marks of the kinds of integrations, each in its service's colors, and
 // whether an integration works.
 
 /** Whether an integration works: connected, not set up, or needing attention. */
 export function IntegrationBadge({ integration }: { integration: Pick<Integration, 'configured' | 'problem'> }) {
-  if (integration.problem) return <span className="chip chip-err">Needs attention</span>
-  if (integration.configured) return <span className="chip chip-on">Connected</span>
-  return <span className="chip">Not set up</span>
+  if (integration.problem) return <span className="chip chip-err">{t.integrationMarks.needsAttention}</span>
+  if (integration.configured) return <span className="chip chip-on">{t.integrationMarks.connected}</span>
+  return <span className="chip">{t.integrationMarks.notSetUp}</span>
 }
 
 /** The mark of a kind of integration, in its service's colors. */
