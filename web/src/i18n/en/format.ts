@@ -49,6 +49,9 @@ export const format = {
   needsSetup: 'Needs setup',
   setUpAI: 'Set it up in Settings → AI',
   notInstalled: (runner: string) => `${runner} isn't installed on this computer.`,
+  installIt: 'Install it in Settings → AI',
+  /** Said after "or", as a link to the agent's settings. */
+  thinkWithAnother: (agent: string) => `have ${agent} think with another runner`,
   noAnswer: (provider: string) => `${provider} doesn't answer at its address.`,
   nothingToThinkWith: (runner: string, provider: string) =>
     `${runner} has nothing to think with: no ${provider} API key, and it isn't signed in to ${provider} on this computer.`,

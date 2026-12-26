@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { api, type Agent, type Info, type Run, type User } from './api'
+import { IssueFix } from './AgentCard'
 import { AgentFace, PersonFace } from './avatars'
-import { blockedBy, isActive, POLL_MS, size } from './format'
+import { blockedBy, blockingIssue, isActive, POLL_MS, size } from './format'
 import { t } from './i18n'
 import { AlertIcon, ChatIcon, ClipIcon, CloseIcon, FileIcon } from './icons'
 import { agentIn, PostCard } from './PostCard'
+import { can } from './roles'
 import { errorText } from './ui'
 
 // uploadsFolder is where the files given with a task go in the company's
@@ -118,6 +120,7 @@ export function Composer({
     )
   }
   const blocked = blockedBy(agent, info)
+  const issue = blockingIssue(agent, info)
   return (
     <PromptForm
       agent={agent}
@@ -128,7 +131,10 @@ export function Composer({
       note={
         blocked && (
           <span className="composer-blocked">
-            <AlertIcon size={14} /> {blocked}
+            <AlertIcon size={14} />
+            <span>
+              {blocked} {issue && <IssueFix issue={issue} admin={can(user, 'admin')} />}
+            </span>
           </span>
         )
       }

@@ -59,7 +59,9 @@ export const agentFields = {
   defaultModel: 'default model',
 
   // Whether the runner has something to think with for the provider.
-  notInstalled: (runner: string) => `${runner} isn’t installed on this computer, so the agent can’t work until it is.`,
+  /** another is whether a runner that is installed and on can be picked instead. */
+  notInstalled: (runner: string, another: boolean) =>
+    `${runner} isn’t installed on this computer, so the agent can’t work until an admin installs it in Settings → AI.${another ? ' Or pick a runner that is installed.' : ''}`,
   turnedOff: (runner: string) =>
     `${runner} is turned off on this computer, so the agent can’t work until an admin turns it on in Settings → AI.`,
   readyByKey: (runner: string, provider: string) => `${runner} thinks with the company’s ${provider} key.`,

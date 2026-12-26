@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, windowOf, type Agent, type AgentInput, type Info, type Integrations, type Repository, type Template } from './api'
+import { api, windowOf, type Agent, type AgentInput, type Info, type Integrations, type Repository, type RunnerInfo, type Template } from './api'
 import { FaceButton, FacePicker, useFacePicker } from './FacePicker'
 import { money, names } from './format'
 import { locale, t } from './i18n'
@@ -18,15 +18,40 @@ type Fields = { form: AgentInput; onChange: (f: AgentInput) => void }
 export const allowed = (info: Info, tool: string) =>
   tool === 'run' ? info.access.commands : tool === 'web' ? info.access.web : tool === 'browser' ? info.access.browser && !info.browser_problem : true
 
-// blankAgent is a new agent with nothing written yet.
+// thinksBy says how runner r has something to think with: by the
+// company's key or its own sign-in (2), by a provider that answers on this
+// computer (1), or not at all (0).
+const thinksBy = (r: RunnerInfo, provider: string) => (r.ready[provider] === 'key' || r.ready[provider] === 'sign-in' ? 2 : r.ready[provider] ? 1 : 0)
+
+// startOn is what an agent on runner id thinks with at first: the provider
+// it has a key or a sign-in for, else one that answers on this computer,
+// else its first; and Claude Code's Sonnet, or the runner's own choice.
+function startOn(info: Info, id: string) {
+  const r = info.runners.find((r) => r.id === id)
+  const ok = info.providers.filter((p) => r?.providers.includes(p.id))
+  const p = r ? [...ok].sort((a, b) => thinksBy(r, b.id) - thinksBy(r, a.id))[0] : ok[0]
+  return { runner: id, provider: p?.id ?? '', model: id === 'claude' ? 'sonnet' : '' }
+}
+
+// firstRunner is the runner a new agent starts on: the first, in Swarble's
+// order, that is installed, turned on and has something to think with, as
+// startOn would pick it; else the first installed and on; else the first,
+// whose warning says how to install it.
+function firstRunner(info: Info) {
+  const usable = info.runners.filter((r) => r.path && r.enabled)
+  const best = (r: RunnerInfo) => Math.max(0, ...r.providers.map((p) => thinksBy(r, p)))
+  const ranked = [...usable].sort((a, b) => best(b) - best(a))
+  return (ranked[0] ?? info.runners[0])?.id ?? 'claude'
+}
+
+// blankAgent is a new agent with nothing written yet, on the runner
+// firstRunner picks.
 export const blankAgent = (info: Info): AgentInput => ({
   name: '',
   title: '',
   avatar: '',
   color: '',
-  runner: 'claude',
-  provider: 'anthropic',
-  model: 'sonnet',
+  ...startOn(info, firstRunner(info)),
   tools: info.default_tools.filter((t) => allowed(info, t)),
   repositories: [],
   integrations: [],
@@ -166,13 +191,10 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
   const more = listed.models.filter((m) => !known.some((k) => k.value === m))
   const unlisted = form.model !== '' && !known.some((k) => k.value === form.model) && !more.includes(form.model)
 
-  // A new runner comes with its first provider that is ready, and its model.
+  // A new runner comes with the provider it is readiest for, and its model.
   function setRunner(id: string) {
-    const r = info.runners.find((r) => r.id === id)
-    const ok = info.providers.filter((p) => r?.providers.includes(p.id))
-    const p = ok.find((p) => r?.ready[p.id]) ?? ok[0]
     setNaming(false)
-    onChange({ ...form, runner: id, provider: p?.id ?? '', model: id === 'claude' ? 'sonnet' : '' })
+    onChange({ ...form, ...startOn(info, id) })
   }
   function setProvider(id: string) {
     setNaming(false)
@@ -281,7 +303,7 @@ function ReadyLine({ info, form, error }: { info: Info; form: AgentInput; error:
   let text: string
   if (!runner.path) {
     ok = false
-    text = t.agentFields.notInstalled(runner.name)
+    text = t.agentFields.notInstalled(runner.name, info.runners.some((r) => r.id !== runner.id && r.path && r.enabled))
   } else if (!runner.enabled) {
     ok = false
     text = t.agentFields.turnedOff(runner.name)

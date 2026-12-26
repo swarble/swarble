@@ -15,6 +15,12 @@ export const agentCard = {
   turnedOnAgain: 'it is turned on again',
   dozesUntilAdmin: (agent: string) => `${agent} dozes until an admin turns it on again in Settings → AI.`,
   adminCanFix: 'An admin can fix it.',
+  /** fix and other are links: two ways to fix what keeps it from working. */
+  fixOr: (fix: ReactNode, other: ReactNode) => (
+    <>
+      {fix}, or {other}
+    </>
+  ),
 
   // The question it waits for an answer to, the work it waits for, and what it does or did.
   answerIt: 'Answer it',

@@ -189,7 +189,13 @@ export const overBudget = (a: Agent) => !!a.budget && (a.spent ?? 0) > a.budget 
 // to think with: no API key of the company's for its provider, and no
 // sign-in of the runner's own.
 export function blockedBy(a: Agent, info: Info | null) {
-  return asleepWhy(a, info) || (issuesOf(a, info).find((i) => i.level === 'blocked')?.text ?? '')
+  return asleepWhy(a, info) || (blockingIssue(a, info)?.text ?? '')
+}
+
+// blockingIssue is the issue that keeps agent a from running, with its
+// fix; undefined if nothing does, or if it only dozes (see asleepWhy).
+export function blockingIssue(a: Agent, info: Info | null) {
+  return asleepWhy(a, info) ? undefined : issuesOf(a, info).find((i) => i.level === 'blocked')
 }
 
 // asleepWhy says why agent a dozes, if it does: an admin turned its runner
@@ -208,6 +214,7 @@ export type Issue = {
   text: string // what is wrong, in full
   fix: string // the page that fixes it
   fixLabel: string // what fixing it is, as a link says it
+  other?: { href: string; label: string } // another way to fix it, as a link says it after "or"
 }
 
 // issuesOf says what keeps agent a from working, the worst first: its
@@ -216,13 +223,22 @@ export type Issue = {
 export function issuesOf(a: Agent, info: Info | null): Issue[] {
   if (!info) return []
   const issues: Issue[] = []
-  const blocked = (label: string, text: string, fix: string, fixLabel: string) => issues.push({ level: 'blocked', label, text, fix, fixLabel })
+  const blocked = (label: string, text: string, fix: string, fixLabel: string, other?: Issue['other']) =>
+    issues.push({ level: 'blocked', label, text, fix, fixLabel, other })
   const partial = (label: string, text: string) =>
     issues.push({ level: 'partial', label, text, fix: '#/settings/access', fixLabel: t.format.turnOnAccess })
   const runner = info.runners.find((r) => r.id === a.runner)
   const provider = info.providers.find((p) => p.id === a.provider)
   if (runner && !runner.path) {
-    blocked(t.format.needsSetup, t.format.notInstalled(runner.name), '#/settings/ai', t.format.setUpAI)
+    // Another runner can do its work, if one is installed and on.
+    const another = info.runners.some((r) => r.id !== runner.id && r.path && r.enabled)
+    blocked(
+      t.format.needsSetup,
+      t.format.notInstalled(runner.name),
+      '#/settings/ai',
+      t.format.installIt,
+      another ? { href: `#/agents/${a.id}/edit`, label: t.format.thinkWithAnother(a.name) } : undefined,
+    )
   } else if (runner && provider && !runner.ready[provider.id]) {
     blocked(
       t.format.needsSetup,

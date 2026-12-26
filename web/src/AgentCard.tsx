@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { api, type Agent, type Run, type Skill, type User } from './api'
 import { AgentFace, toneOf } from './avatars'
-import { ago, clip, isActive, plain, postURL, queueText, skillLabel, teamOf, waits, waitsFor } from './format'
+import { ago, clip, isActive, plain, postURL, queueText, skillLabel, teamOf, waits, waitsFor, type Issue } from './format'
 import { t } from './i18n'
 import { AlertIcon, ChevronRightIcon, ClockIcon, CloseIcon, PlayIcon } from './icons'
 import type { Presence } from './office/Office'
@@ -249,7 +249,7 @@ export function AgentCard({
           <p key={issue.label} className={`pcard-alert${issue.level === 'partial' ? ' is-partial' : ''}`}>
             <AlertIcon size={15} />
             <span>
-              {issue.text} {admin ? <a href={issue.fix}>{issue.fixLabel}</a> : t.agentCard.adminCanFix}
+              {issue.text} <IssueFix issue={issue} admin={admin} />
             </span>
           </p>
         ))}
@@ -414,4 +414,12 @@ export function AgentCard({
       {tail && <span className={`pcard-tail is-${tail.side} tone-${toneOf(a)}`} style={{ left: tail.x, top: tail.y }} aria-hidden="true" />}
     </>
   )
+}
+
+// IssueFix is how to fix issue, as links for an admin: its fix, and its
+// other fix if it has one. Other people are told an admin can fix it.
+export function IssueFix({ issue, admin }: { issue: Issue; admin: boolean }) {
+  if (!admin) return <>{t.agentCard.adminCanFix}</>
+  const fix = <a href={issue.fix}>{issue.fixLabel}</a>
+  return issue.other ? t.agentCard.fixOr(fix, <a href={issue.other.href}>{issue.other.label}</a>) : fix
 }

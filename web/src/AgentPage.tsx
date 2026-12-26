@@ -4,7 +4,8 @@ import { go } from './App'
 import { AgentForm } from './AgentForm'
 import { AgentMemory } from './AgentMemory'
 import { AgentFace } from './avatars'
-import { agentFacts, blockedBy, overBudget, spentText, teamOf } from './format'
+import { IssueFix } from './AgentCard'
+import { agentFacts, blockedBy, blockingIssue, overBudget, spentText, teamOf } from './format'
 import { t } from './i18n'
 import { AlertIcon } from './icons'
 import { webModules } from './modules'
@@ -68,6 +69,7 @@ export function AgentPage({
   }
 
   const blocked = blockedBy(agent, info)
+  const issue = blockingIssue(agent, info)
   const fixable = can(user, 'admin') && blocked !== ''
   // The tabs of the modules that are on and have one.
   const moduleTabs = webModules.filter((m) => m.agentTab && info.modules.some((x) => x.id === m.id && x.on))
@@ -108,7 +110,7 @@ export function AgentPage({
           <AlertIcon />
           <span>
             {blocked} {t.agentPage.cantRun}{' '}
-            {fixable ? <a href="#/settings/ai">{t.agentPage.setUp}</a> : t.agentPage.askAdmin}
+            {issue ? <IssueFix issue={issue} admin={can(user, 'admin')} /> : fixable ? <a href="#/settings/ai">{t.agentPage.setUp}</a> : t.agentPage.askAdmin}
           </span>
         </p>
       )}
