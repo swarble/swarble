@@ -156,10 +156,11 @@ curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | s
 git clone https://github.com/swarble/swarble && cd swarble && docker compose up -d --build
 ```
 
-Claude Code and Codex are optional. install.sh asks whether to install each (on a server it always installs opencode),
-or installs them with `--with-claude` and `--with-codex`. The Docker image carries opencode, and Claude Code and Codex
-[install into its volume](https://docs.swarble.com/operate/docker/#runners). Wherever Swarble runs, an admin can add
-one later with a click: **Install** on Settings → AI.
+The Docker image comes with all three runners, Claude Code, Codex and opencode, so an API key added in Settings → AI
+is all an agent needs ([leave one out](https://docs.swarble.com/operate/docker/#runners) if you like). install.sh asks
+whether to install Claude Code and Codex (on a server it always installs opencode), or installs them with
+`--with-claude` and `--with-codex`. Wherever Swarble runs, an admin can add a missing one later with a click:
+**Install** on Settings → AI.
 
 Then open Swarble and set it up right away: the first person to open a new Swarble becomes its owner. The
 [quick start](https://docs.swarble.com/start/quick-start/) walks through your first agent and first task, and the

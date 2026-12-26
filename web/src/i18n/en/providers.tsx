@@ -80,6 +80,14 @@ export const providers = {
     installButton: (runner: string) => `Install ${runner}`,
     installing: 'Installing…',
     installNote: 'Runs its own installer, as the user that runs agents.',
+    installNoteDocker: 'Runs its own installer in Swarble’s container, which puts it in Swarble’s volume.',
+    inImage: 'Comes with Swarble’s Docker image: building the image again updates it.',
+    /** command builds Swarble's Docker image with the runner, in the folder of its compose.yaml. */
+    orInImage: (command: ReactNode) => (
+      <>
+        Or build Swarble’s image with it, where its compose.yaml is: {command}.
+      </>
+    ),
     installingNote: 'This takes a minute or two. You can leave the page: it goes on.',
     anotherInstalls: 'Another runner is being installed: wait until it is done.',
     /** command is the command that installs the runner; button, the words of the Check again button. */

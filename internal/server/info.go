@@ -24,6 +24,9 @@ type runnerJSON struct {
 	// API key), "sign-in" (the runner's own), "local" (a provider on a
 	// computer of the company's that answers), or "" (it can't).
 	Ready map[string]string `json:"ready"`
+	// InImage says it came with Swarble's Docker image, which updates it
+	// when it is built again; false for one installed in its volume.
+	InImage bool `json:"in_image"`
 }
 
 // providerJSON is an AI provider as GET /api/info shows it to everyone: not
@@ -73,7 +76,10 @@ func (s *server) info(c *gin.Context) {
 	}
 	runners := make([]runnerJSON, len(models.Runners))
 	for i, r := range models.Runners {
-		runners[i] = runnerJSON{RunnerInfo: r, Status: statuses[i], Enabled: !slices.Contains(off, r.ID), Ready: map[string]string{}}
+		runners[i] = runnerJSON{
+			RunnerInfo: r, Status: statuses[i], Enabled: !slices.Contains(off, r.ID), Ready: map[string]string{},
+			InImage: s.host.Docker && statuses[i].Path != "" && !runner.InHome(statuses[i].Path),
+		}
 		for _, id := range r.Providers {
 			p := providers[slices.IndexFunc(providers, func(p providerJSON) bool { return p.ID == id })]
 			switch {

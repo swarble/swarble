@@ -158,6 +158,24 @@ func (d *doctor) asAgent(command string) string {
 	return command
 }
 
+// volumeCopy is where runner key's own installer put it in Swarble's
+// volume, with the files it keeps beside it, as one string of paths; "" if
+// it isn't there.
+func (d *doctor) volumeCopy(key string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	bin := filepath.Join(home, ".local", "bin", key)
+	if _, err := os.Lstat(bin); err != nil {
+		return ""
+	}
+	if key == models.RunnerClaude {
+		return bin + " " + filepath.Join(home, ".local", "share", "claude")
+	}
+	return bin
+}
+
 // installCmd installs a runner as the user that runs agents: its install
 // script, piped to shell. In Docker, it goes in the volume.
 func (d *doctor) installCmd(script, shell string) string {
@@ -469,7 +487,12 @@ func (d *doctor) runners(ctx context.Context) {
 		{"Codex", "codex", d.c.Codex, codexLogin, codex},
 	} {
 		info, _ := models.RunnerByID(r.key)
-		install := d.installCmd(info.InstallScript, info.InstallShell)
+		// How to install it: in Docker, the image comes with it, unless
+		// it was built without it.
+		howTo := fmt.Sprintf("install it with Install on Settings → AI, or in a terminal (%s)", d.installCmd(info.InstallScript, info.InstallShell))
+		if d.docker && info.ImageSetting != "" {
+			howTo = fmt.Sprintf("build Swarble's image with it (%s=true docker compose up -d --build), or install it in the volume with Install on Settings → AI", info.ImageSetting)
+		}
 		path := r.rn.Path()
 		_, statErr := os.Stat(expand(r.setting))
 		switch {
@@ -482,24 +505,33 @@ func (d *doctor) runners(ctx context.Context) {
 		// Nothing at its setting yet is a runner not installed: install.sh
 		// sets where its installer puts it, for when it is.
 		case path == "" && !some:
-			d.problem(r.name, "isn't installed, and neither is another runner, so agents can't run: install one, such as this one, with Install on Settings → AI or in a terminal (%s)", install)
+			d.problem(r.name, "isn't installed, and neither is another runner, so agents can't run: to run them on this one, %s", howTo)
 			continue
 		case path == "":
-			d.note(r.name, "isn't installed: to run agents on it, install it with Install on Settings → AI, or in a terminal (%s)", install)
+			d.note(r.name, "isn't installed: to run agents on it, %s", howTo)
 			continue
 		case d.agent != nil && os.Geteuid() != 0:
 			d.note(r.name, "%s: sudo swarble doctor checks its version and sign-in, as %s", path, d.agent.Name)
 			continue
+		}
+		// In Docker, the image's comes before one installed in the volume
+		// before the image had it, which then only takes room.
+		where := path
+		if d.docker && !runner.InHome(path) {
+			where += ", in Swarble's image"
+			if old := d.volumeCopy(r.key); old != "" {
+				d.note(r.name, "a copy installed in the volume isn't used, as the image's comes first. It can go: docker compose exec swarble rm -rf %s", old)
+			}
 		}
 		st := r.rn.Check(ctx, d.agent)
 		switch {
 		case st.Version == "":
 			d.problem(r.name, "%s doesn't run: %s --version fails", path, path)
 		case len(st.SignedIn) > 0:
-			d.ok(r.name, "%s at %s, signed in: %s", st.Version, path, st.Account)
+			d.ok(r.name, "%s at %s, signed in: %s", st.Version, where, st.Account)
 		default:
 			d.note(r.name, "%s at %s, not signed in by itself: its agents think with the company's API key, if an admin added one in Settings → AI; or sign it in, with Sign in on that page or in a terminal (%s)",
-				st.Version, path, d.asAgent(r.login))
+				st.Version, where, d.asAgent(r.login))
 		}
 	}
 }

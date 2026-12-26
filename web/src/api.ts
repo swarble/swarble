@@ -328,6 +328,8 @@ export type RunnerInfo = {
   install_script: string // its own installer, piped to install_shell
   install_shell: string // bash or sh
   sign_in: RunnerSignInHow | null // how it signs in to a plan from Settings → AI; null if it can't
+  image_setting: string // the setting of compose.yaml that puts it in Swarble's Docker image; '' if the image always has it
+  in_image: boolean // it came with Swarble's Docker image, which updates it when it is built again
 }
 
 // How a runner signs in to a plan from Settings → AI.

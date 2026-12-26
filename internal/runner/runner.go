@@ -99,6 +99,14 @@ func (l *locator) Path() string {
 	return l.path
 }
 
+// InHome reports whether path is in the home folder of the user Swarble
+// runs as: where a runner's own installer puts it, as against a system
+// folder, where an image or a package manager does.
+func InHome(path string) bool {
+	home, err := os.UserHomeDir()
+	return err == nil && home != "" && strings.HasPrefix(path, home+string(os.PathSeparator))
+}
+
 // look sets l up to find the executable at want, or, if want is "", the
 // one find finds.
 func (l *locator) look(want string, find func() (string, error)) {

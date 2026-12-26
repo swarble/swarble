@@ -331,6 +331,7 @@ function RunnerRow({
             </a>
           </p>
         )}
+        {r.in_image && <p className="muted small">{t.providers.runner.inImage}</p>}
         {r.path ? (
           <>
             {r.signed_in.length > 0 && !(signIn?.running && signIn.runner === r.id) ? (
@@ -429,7 +430,9 @@ function InstallRunner({
         <button className="primary small-btn" onClick={start} disabled={running || other} title={other ? t.providers.runner.anotherInstalls : undefined}>
           {running ? t.providers.runner.installing : t.providers.runner.installButton(r.name)}
         </button>
-        <span className="muted small">{running ? t.providers.runner.installingNote : t.providers.runner.installNote}</span>
+        <span className="muted small">
+          {running ? t.providers.runner.installingNote : info.docker ? t.providers.runner.installNoteDocker : t.providers.runner.installNote}
+        </span>
       </div>
       {failed && <p className="form-error">{failed}</p>}
       {install && install.log.length > 0 && (running || install.error) && (
@@ -437,7 +440,11 @@ function InstallRunner({
           {install.log.slice(-8).join('\n')}
         </pre>
       )}
-      <p className="muted small">{t.providers.runner.orInTerminal(<code>{installCommand(info, r)}</code>, <strong>{t.providers.page.checkAgain}</strong>)}</p>
+      <p className="muted small">
+        {info.docker && r.image_setting
+          ? t.providers.runner.orInImage(<code>{`${r.image_setting}=true docker compose up -d --build`}</code>) // i18n-ignore: commands
+          : t.providers.runner.orInTerminal(<code>{installCommand(info, r)}</code>, <strong>{t.providers.page.checkAgain}</strong>)}
+      </p>
     </div>
   )
 }
