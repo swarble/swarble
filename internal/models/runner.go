@@ -18,10 +18,6 @@ type RunnerInfo struct {
 	InstallScript string        `json:"install_script"` // the address of its installer
 	InstallShell  string        `json:"install_shell"`  // the shell that runs it: bash or sh
 	SignIn        *RunnerSignIn `json:"sign_in"`        // how it signs in to a plan from Settings → AI; nil if it can't
-	// ImageSetting is the setting of compose.yaml that puts it in Swarble's
-	// Docker image, or leaves it out: "SWARBLE_WITH_CLAUDE=false docker
-	// compose up -d --build". "" if the image always has it.
-	ImageSetting string `json:"image_setting"`
 }
 
 // RunnerSignIn is how a runner signs in by itself, to a plan, without a
@@ -40,7 +36,7 @@ type RunnerSignIn struct {
 var Runners = []RunnerInfo{
 	{
 		ID: RunnerClaude, Name: "Claude Code", Providers: []string{ProviderAnthropic},
-		InstallScript: "https://claude.ai/install.sh", InstallShell: "bash", ImageSetting: "SWARBLE_WITH_CLAUDE",
+		InstallScript: "https://claude.ai/install.sh", InstallShell: "bash",
 		SignIn: &RunnerSignIn{Args: []string{"auth", "login"}, Plan: "Claude", Provider: ProviderAnthropic, Paste: true},
 	},
 	{
@@ -52,7 +48,7 @@ var Runners = []RunnerInfo{
 	},
 	{
 		ID: RunnerCodex, Name: "Codex", Providers: []string{ProviderOpenAI, ProviderOllama},
-		InstallScript: "https://chatgpt.com/codex/install.sh", InstallShell: "sh", ImageSetting: "SWARBLE_WITH_CODEX",
+		InstallScript: "https://chatgpt.com/codex/install.sh", InstallShell: "sh",
 		SignIn: &RunnerSignIn{Args: []string{"login", "--device-auth"}, Plan: "ChatGPT", Provider: ProviderOpenAI},
 	},
 }

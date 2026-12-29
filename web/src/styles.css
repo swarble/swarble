@@ -2328,23 +2328,108 @@ a.chip:hover {
   gap: 12px;
 }
 
-.runner-row {
-  align-items: flex-start;
+/* Settings → AI: a card for each runner, its head over its steps. */
+.ai-card {
+  display: grid;
+  gap: 18px;
 }
 
-.runner-row.is-off .row-text > :not(:first-child):not(.form-error) {
-  opacity: 0.6;
-}
-
-.runner-side {
+.ai-card-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.ai-card-side {
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.ready-chips {
-  margin-top: 6px;
+.ai-card.is-off .ai-steps {
+  opacity: 0.6;
+}
+
+.ai-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 16px;
+}
+
+.ai-steps > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ai-steps > li > .step-dot {
+  margin-top: -1px;
+}
+
+.ai-steps > .done > .step-dot {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ai-step {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The two ways a runner pays: a plan, the company's key. The one agents
+   use now has a green edge. */
+.pay-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.pay-option {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.pay-option.in-use {
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+}
+
+.pay-option .runner-signed-in p {
+  font-size: 14px;
+}
+
+.pay-option-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-provider-row {
+  align-items: flex-start;
+}
+
+.ai-provider-row .row-text {
+  gap: 6px;
+}
+
+/* A key or an address the company added: its end, who added it, and what
+   to do with it. */
+.key-line {
+  display: grid;
+  gap: 6px;
+}
+
+.key-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .chip.chip-on {

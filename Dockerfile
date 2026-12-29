@@ -1,17 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# Swarble in a container: the swarble command, with the web UI and the agent
-# templates inside, and the runners to run agents on: Claude Code, Codex and
-# opencode.
+# Swarble in a container: the swarble command, with the web UI inside, and
+# the runners to run agents on: Claude Code, Codex and opencode.
 #
 #   docker compose up -d        (see compose.yaml)
 #
 # Everything it keeps is in /home/swarble, a volume: Swarble's data folder
-# (~/.swarble) and the runners' sign-ins. The runners are in the image, so a
-# new image brings new versions of them, and an API key added in Settings →
-# AI is all an agent needs. Claude Code or Codex can be left out:
-#
-#   SWARBLE_WITH_CLAUDE=false SWARBLE_WITH_CODEX=false docker compose up -d --build
+# (~/.swarble) and the runners' sign-ins. All three runners are in the image,
+# so a new image brings new versions of them, and an API key added in
+# Settings → AI is all an agent needs.
 
 ARG GO_VERSION=1.25
 ARG NODE_VERSION=22
@@ -43,20 +40,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Claude Code and Codex, the runners of Anthropic and OpenAI, where every
-# user finds them, out of the volume. WITH_CLAUDE=false or WITH_CODEX=false
-# leaves one out; CLAUDE_VERSION and CODEX_VERSION pin a version.
-ARG WITH_CLAUDE=true
-ARG WITH_CODEX=true
+# user finds them, out of the volume. CLAUDE_VERSION and CODEX_VERSION pin a
+# version.
 ARG CLAUDE_VERSION=latest
 ARG CODEX_VERSION=latest
-RUN set --; \
-    if [ "$WITH_CLAUDE" = true ]; then set -- "$@" "@anthropic-ai/claude-code@$CLAUDE_VERSION"; fi; \
-    if [ "$WITH_CODEX" = true ]; then set -- "$@" "@openai/codex@$CODEX_VERSION"; fi; \
-    if [ $# -gt 0 ]; then \
-        npm install --global --omit=dev --no-audit --no-fund "$@" && npm cache clean --force && rm -rf /root/.npm; \
-    fi \
-    && if [ "$WITH_CLAUDE" = true ]; then claude --version; fi \
-    && if [ "$WITH_CODEX" = true ]; then codex --version; fi
+RUN npm install --global --omit=dev --no-audit --no-fund \
+        "@anthropic-ai/claude-code@$CLAUDE_VERSION" "@openai/codex@$CODEX_VERSION" \
+    && npm cache clean --force && rm -rf /root/.npm \
+    && claude --version && codex --version
 # opencode 2, where every user finds it, out of the volume. Its installer
 # puts it in the home folder of whoever runs it: here, one that passes.
 # (npm has opencode 1 only, which Swarble's runs don't work with.)

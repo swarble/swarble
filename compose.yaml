@@ -5,8 +5,7 @@
 # Then open http://localhost:7700 and set it up right away: whoever opens a
 # new Swarble first becomes its owner. The image comes with the runners,
 # Claude Code, Codex and opencode, so an API key added in Settings → AI is
-# all an agent needs. SWARBLE_WITH_CLAUDE=false or SWARBLE_WITH_CODEX=false
-# leaves one out of the image.
+# all an agent needs.
 #
 # Or sign a runner in to think with your Claude or ChatGPT plan, say:
 #
@@ -24,9 +23,6 @@ services:
         VERSION: ${SWARBLE_VERSION:-dev}
         # true to install Google Chrome, for agents allowed a browser (amd64 only)
         WITH_CHROME: ${SWARBLE_WITH_CHROME:-false}
-        # false to leave Claude Code, or Codex, out of the image
-        WITH_CLAUDE: ${SWARBLE_WITH_CLAUDE:-true}
-        WITH_CODEX: ${SWARBLE_WITH_CODEX:-true}
     image: swarble:${SWARBLE_VERSION:-dev}
     restart: unless-stopped
     # On this computer only. To reach it from elsewhere, put an HTTPS proxy

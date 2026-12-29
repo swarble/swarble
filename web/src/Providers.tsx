@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, type Info, type Provider, type RunnerInfo, type RunnerInstall, type RunnerSignIn } from './api'
 import { ago } from './format'
 import { t } from './i18n'
-import { AlertIcon, CheckIcon, PlusIcon, RefreshIcon, ServerIcon } from './icons'
+import { AlertIcon, CheckIcon, RefreshIcon } from './icons'
 import { Dialog, errorText, PageHead, Switch } from './ui'
 
 // What the page says of each AI provider: what it is, the color of its
@@ -29,16 +29,20 @@ const about = (): Record<string, { text: string; tone: string; keyURL?: string; 
   ollama: { text: t.providers.about.ollama, tone: 'slate' },
 })
 
-// What the page says of each runner: what it is, and where to read more.
-const runnerAbout = (): Record<string, { text: string; url: string; site: string }> => ({
-  claude: { text: t.providers.runnerAbout.claude, url: 'https://claude.com/claude-code', site: 'claude.com' },
-  opencode: {
-    text: t.providers.runnerAbout.opencode,
-    url: 'https://opencode.ai',
-    site: 'opencode.ai',
-  },
-  codex: { text: t.providers.runnerAbout.codex, url: 'https://developers.openai.com/codex', site: 'openai.com' },
-})
+// The runners of a provider of their own, a card each: the runner, the
+// provider whose models it runs, and its words.
+const families = () => [
+  { runner: 'claude', provider: 'anthropic', tone: 'amber', ...t.providers.family.claude, url: 'https://claude.com/claude-code', site: 'claude.com' },
+  { runner: 'codex', provider: 'openai', tone: 'green', ...t.providers.family.codex, url: 'https://developers.openai.com/codex', site: 'openai.com' },
+]
+
+// The providers of opencode's card, in its order, with their words.
+const opencodeRows = () => [
+  { id: 'anthropic', ...t.providers.opencode.rows.anthropic },
+  { id: 'openai', ...t.providers.opencode.rows.openai },
+  { id: 'google', ...t.providers.opencode.rows.google },
+  { id: 'ollama', ...t.providers.opencode.rows.ollama },
+]
 
 // signInCommand signs runner id in to its providers by itself. Codex signs
 // in in a browser; on a server or in Docker, which have none, with a code.
@@ -53,13 +57,6 @@ function signInCommand(info: Info, id: string) {
   }
   return ''
 }
-
-// signInText says what a runner's own sign-in is.
-const signInText = (): Record<string, string> => ({
-  claude: t.providers.signInWith.claude,
-  opencode: t.providers.signInWith.opencode,
-  codex: t.providers.signInWith.codex,
-})
 
 // asAgentUser is command as it runs as the user that runs agents: in Docker,
 // in Swarble's container; on a server set up by install.sh, as its agent
@@ -78,22 +75,50 @@ function installCommand(info: Info, r: RunnerInfo) {
   return `curl -fsSL ${url} | ${info.agent_user ? `sudo -u ${info.agent_user} -H ` : ''}${r.install_shell}` // i18n-ignore
 }
 
-const Tile = ({ p }: { p: { id: string; name: string } }) => <span className={`tile tone-${about()[p.id]?.tone ?? 'slate'}`}>{p.name[0]}</span>
+const Tile = ({ letter, tone }: { letter: string; tone: string }) => <span className={`tile tone-${tone}`}>{letter}</span>
 
-// Providers is the admins' section of AI: the company's API keys, each to
-// check, change or remove, and adding another, in a few steps; then the
-// runners on this computer, how each stands and what it thinks with.
-// onChanged tells the office that what agents can run on changed (fresh:
-// check the runners again).
+// SignInActions start a runner's sign-in (by its ID), pass it the code its
+// sign-in page showed, and cancel it.
+type SignInActions = {
+  start: (id: string) => Promise<void>
+  paste: (id: string, code: string) => Promise<void>
+  cancel: (id: string) => Promise<void>
+}
+
+// Page is what the cards share: what Swarble says of this computer, the
+// install and the sign-in of a runner going on, or the last (one at a time
+// each), the company's providers, and what changes them.
+type Page = {
+  info: Info
+  install: RunnerInstall | null
+  onInstall: (id: string) => Promise<void>
+  signIn: RunnerSignIn | null
+  signInActions: SignInActions
+  // onChanged tells the office what agents can run on changed (fresh:
+  // check the runners again).
+  onChanged: (fresh?: boolean) => void
+  provider: (id: string) => Provider | undefined
+  answering: (id: string) => boolean
+  // usedBy says which runners use a provider: "Claude Code or opencode".
+  usedBy: (id: string) => string
+  // edit opens the dialog that adds a provider's key or address, or
+  // changes it; onRemoved, that one was removed.
+  edit: (id: string) => void
+  onRemoved: () => void
+}
+
+// Providers is the admins' section of AI: a card for each runner, how it
+// stands, and the steps to make it ready. Claude Code and Codex, the
+// runners of Anthropic and OpenAI, come first: install it, then pay with a
+// plan of yours or the company's API key. Then opencode, which runs every
+// provider's models with their keys, and open models on Ollama.
 export function Providers({ info, onChanged, hasAgents }: { info: Info | null; onChanged: (fresh?: boolean) => void; hasAgents: boolean }) {
   const [providers, setProviders] = useState<Provider[]>([])
-  // The dialog open: adding a provider, or changing one (its ID).
-  const [adding, setAdding] = useState<string | null>(null)
+  // The dialog open: the provider whose key or address it adds or changes.
+  const [editing, setEditing] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
-  // The install of a runner going on, or the last: one at a time.
   const [install, setInstall] = useState<RunnerInstall | null>(null)
-  // The sign-in of a runner going on, or the last: one at a time too.
   const [signIn, setSignIn] = useState<RunnerSignIn | null>(null)
 
   const load = useCallback(() => api.providers().then(setProviders, (e: Error) => setError(e.message)), [])
@@ -113,9 +138,6 @@ export function Providers({ info, onChanged, hasAgents }: { info: Info | null; o
     }, 1000)
     return () => clearTimeout(timer)
   }, [install, onChanged])
-  async function startInstall(id: string) {
-    setInstall(await api.installRunner(id))
-  }
   // While a runner signs in, ask how it goes each second, as the person
   // signs in on its page; once it is done, check the runners again.
   useEffect(() => {
@@ -127,14 +149,6 @@ export function Providers({ info, onChanged, hasAgents }: { info: Info | null; o
     }, 1000)
     return () => clearTimeout(timer)
   }, [signIn, onChanged])
-  const signInActions: SignInActions = {
-    start: async (id) => setSignIn(await api.signInRunner(id)),
-    paste: async (id, code) => setSignIn(await api.pasteSignInCode(id, code)),
-    cancel: async (id) => {
-      await api.cancelSignIn(id).catch(() => {})
-      setSignIn(null)
-    },
-  }
 
   const changed = () => {
     load()
@@ -145,19 +159,40 @@ export function Providers({ info, onChanged, hasAgents }: { info: Info | null; o
     await Promise.resolve(onChanged(true))
     setTimeout(() => setChecking(false), 600)
   }
-  const added = providers.filter((p) => p.added)
-  const answering = (id: string) => !!info?.providers.find((p) => p.id === id)?.ready
-  // Who uses a provider: the runners that work with it.
-  const usedBy = (id: string) => t.providers.or(info?.runners.filter((r) => r.providers.includes(id)).map((r) => r.name) ?? [])
-  const anyReady = info?.runners.some((r) => Object.values(r.ready).some(Boolean))
+  if (!info) return null
+
+  const page: Page = {
+    info,
+    install,
+    onInstall: async (id) => setInstall(await api.installRunner(id)),
+    signIn,
+    signInActions: {
+      start: async (id) => setSignIn(await api.signInRunner(id)),
+      paste: async (id, code) => setSignIn(await api.pasteSignInCode(id, code)),
+      cancel: async (id) => {
+        await api.cancelSignIn(id).catch(() => {})
+        setSignIn(null)
+      },
+    },
+    onChanged,
+    provider: (id) => providers.find((p) => p.id === id),
+    answering: (id) => !!info.providers.find((p) => p.id === id)?.ready,
+    usedBy: (id) => t.providers.or(info.runners.filter((r) => r.providers.includes(id)).map((r) => r.name)),
+    edit: setEditing,
+    onRemoved: changed,
+  }
+  const runner = (id: string) => info.runners.find((r) => r.id === id)
+  const opencode = runner('opencode')
+  const anyReady = info.runners.some((r) => Object.values(r.ready).some(Boolean))
+  const edited = editing ? page.provider(editing) : undefined
 
   return (
     <section className="settings-section">
       <PageHead
         title={t.providers.page.title}
         actions={
-          <button className="primary" onClick={() => setAdding('')}>
-            <PlusIcon /> {t.providers.page.addKey}
+          <button className="ghost" onClick={checkAgain} disabled={checking}>
+            <RefreshIcon size={14} /> {checking ? t.common.checking : t.providers.page.checkAgain}
           </button>
         }
       >
@@ -171,223 +206,74 @@ export function Providers({ info, onChanged, hasAgents }: { info: Info | null; o
       )}
       {error && <p className="form-error">{error}</p>}
 
-      <h2 className="section-label">{t.providers.page.keys}</h2>
-      {added.length === 0 ? (
-        <div className="empty-note">
-          <p>{t.providers.page.noKeys}</p>
-          <button className="primary" onClick={() => setAdding('')}>
-            <PlusIcon /> {t.providers.page.addKey}
-          </button>
-        </div>
-      ) : (
-        <div className="rows">
-          {added.map((p) => (
-            <AddedProvider
-              key={p.id}
-              provider={p}
-              answering={answering(p.id)}
-              usedBy={usedBy(p.id)}
-              onChange={() => setAdding(p.id)}
-              onRemoved={changed}
-            />
-          ))}
-        </div>
+      <h2 className="section-label">{t.providers.page.own}</h2>
+      {families().map((f) => {
+        const r = runner(f.runner)
+        return r && <FamilyCard key={f.runner} family={f} runner={r} page={page} />
+      })}
+
+      {opencode && (
+        <>
+          <h2 className="section-label">{t.providers.page.every}</h2>
+          <OpenCodeCard runner={opencode} page={page} />
+        </>
       )}
       <p className="muted small">{t.providers.page.keysNote}</p>
 
-      <div className="section-head">
-        <h2 className="section-label">{t.providers.page.runners}</h2>
-        <button className="ghost small-btn" onClick={checkAgain} disabled={checking}>
-          <RefreshIcon size={14} /> {checking ? t.common.checking : t.providers.page.checkAgain}
-        </button>
-      </div>
-      <div className="rows">
-        {info?.runners.map((r) => (
-          <RunnerRow
-            key={r.id}
-            runner={r}
-            info={info}
-            onChanged={(fresh) => onChanged(fresh)}
-            install={install}
-            onInstall={startInstall}
-            signIn={signIn}
-            signInActions={signInActions}
-          />
-        ))}
-      </div>
-      <p className="muted small">{t.providers.page.runnersNote}</p>
-
-      {adding !== null && (
-        <AddProvider
-          providers={providers}
-          start={adding || undefined}
-          answering={answering}
-          usedBy={usedBy}
+      {edited && (
+        <KeyDialog
+          provider={edited}
+          usedBy={page.usedBy(edited.id)}
           hasAgents={hasAgents}
           onSaved={changed}
-          onClose={() => setAdding(null)}
+          onClose={() => setEditing(null)}
         />
       )}
     </section>
   )
 }
 
-// readyText says what a runner thinks with, for each of its providers.
-const readyText = () => ({
-  key: t.providers.runner.byKey,
-  'sign-in': t.providers.runner.bySignIn,
-  local: t.providers.runner.byLocal,
-  '': t.providers.runner.byNothing,
-})
+// statusOf is how runner r stands, as its card's badge says it.
+function statusOf(r: RunnerInfo) {
+  if (!r.path) return { tone: 'queued', text: t.providers.status.notInstalled }
+  if (!r.enabled) return { tone: '', text: t.providers.status.turnedOff }
+  if (Object.values(r.ready).some(Boolean)) return { tone: 'done', text: t.providers.status.ready }
+  return { tone: 'queued', text: t.providers.status.needsPay }
+}
 
-// RunnerRow is a runner on this computer: what it is, whether it is
-// installed, what it is signed in to, and what it thinks with for each
-// provider it runs; and a switch that turns it on or off, once it is
-// installed. One that isn't installed has a button that installs it, and
-// one that isn't signed in a button that signs it in, each with the command
-// that does so in a terminal. onChanged tells the page it changed (fresh:
-// check the runners again); install is the install of a runner going on,
-// or the last, which onInstall starts; signIn, the sign-in of a runner
-// going on, or the last, which signInActions start, go on with, and cancel.
-function RunnerRow({
-  runner: r,
-  info,
-  onChanged,
-  install,
-  onInstall,
-  signIn,
-  signInActions,
-}: {
-  runner: RunnerInfo
-  info: Info
-  onChanged: (fresh?: boolean) => void
-  install: RunnerInstall | null
-  onInstall: (id: string) => Promise<void>
-  signIn: RunnerSignIn | null
-  signInActions: SignInActions
-}) {
+// CardHead is the head of a runner's card: what it is, how it stands, and
+// a switch that turns it on or off, once it is installed.
+function CardHead({ runner: r, page, letter, tone, title, children }: { runner: RunnerInfo; page: Page; letter: string; tone: string; title: string; children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const name = (id: string) => info.providers.find((p) => p.id === id)?.name ?? id
-  const ready = r.providers.filter((id) => r.ready[id])
-  const about = runnerAbout()[r.id]
-  const status = !r.path
-    ? { tone: 'queued', text: t.providers.runner.notInstalled }
-    : !r.enabled
-      ? { tone: '', text: t.providers.runner.turnedOff }
-      : ready.length
-        ? { tone: 'done', text: t.providers.runner.ready }
-        : { tone: 'queued', text: t.providers.runner.needsSignIn }
+  const status = statusOf(r)
   async function toggle(on: boolean) {
     setBusy(true)
     setError('')
     try {
       await api.setRunner(r.id, on)
-      onChanged()
+      page.onChanged()
     } catch (err) {
       setError(errorText(err))
     }
-    setBusy(false)
-  }
-  const [signingOut, setSigningOut] = useState(false)
-  // signOut signs r out of what it is signed in to by itself, once the
-  // person agrees, saying what its agents think with after.
-  async function signOut() {
-    const account = r.account || r.signed_in.map(name).join(', ')
-    const lost = r.providers.filter((id) => r.ready[id] === 'sign-in').map(name)
-    const said = [
-      t.providers.signOut.confirm(r.name, account),
-      lost.length ? t.providers.signOut.thenNothing(lost) : t.providers.signOut.thenKeys,
-    ]
-    if (!info.docker && !info.agent_user) said.push(t.providers.signOut.sameUser(r.name))
-    if (!confirm(said.join('\n\n'))) return
-    setBusy(true)
-    setSigningOut(true)
-    setError('')
-    try {
-      await api.signOutRunner(r.id)
-    } catch (err) {
-      setError(errorText(err))
-    }
-    await Promise.resolve(onChanged(true))
-    setSigningOut(false)
     setBusy(false)
   }
   return (
-    <div className={`row runner-row${r.path && !r.enabled ? ' is-off' : ''}`}>
-      <span className={`tile tone-${r.enabled && r.path ? (ready.length ? 'green' : 'amber') : 'slate'}`}>
-        <ServerIcon size={18} />
-      </span>
+    <div className="ai-card-head">
+      <Tile letter={letter} tone={r.path && r.enabled ? tone : 'slate'} />
       <div className="row-text">
-        <strong>
-          {r.name}
-          {r.version && <span className="muted small"> {r.version}</span>}
-        </strong>
-        {about && (
-          <p className="runner-about">
-            {about.text}{' '}
-            <a href={about.url} target="_blank" rel="noreferrer">
-              {about.site} ↗
-            </a>
-          </p>
-        )}
-        {r.in_image && <p className="muted small">{t.providers.runner.inImage}</p>}
-        {r.path ? (
-          <>
-            {r.signed_in.length > 0 && !(signIn?.running && signIn.runner === r.id) ? (
-              <div className="runner-signed-in">
-                <p>
-                  {r.account ? t.providers.runner.signedInAs(<strong>{r.account}</strong>) : t.providers.runner.signedInTo(r.signed_in.map(name))}
-                </p>
-                {r.sign_in && (
-                  <button className="ghost small-btn" onClick={signOut} disabled={busy}>
-                    {signingOut ? t.providers.signOut.signingOut : t.providers.signOut.button}
-                  </button>
-                )}
-              </div>
-            ) : r.sign_in ? (
-              <SignInRunner
-                runner={r}
-                info={info}
-                signIn={signIn?.runner === r.id ? signIn : null}
-                other={!!signIn?.running && signIn.runner !== r.id}
-                actions={signInActions}
-              />
-            ) : (
-              <p>
-                {t.providers.runner.notSignedIn(
-                  signInText()[r.id],
-                  <code>{asAgentUser(info, signInCommand(info, r.id))}</code>,
-                  <strong>{t.providers.page.checkAgain}</strong>,
-                )}
-              </p>
-            )}
-            <div className="chips ready-chips">
-              {r.providers.map((id) => (
-                <span
-                  key={id}
-                  className={`chip${r.ready[id] ? ' chip-on' : ''}`}
-                  title={t.providers.runner.providerBy(name(id), readyText()[r.ready[id] ?? ''])}
-                >
-                  {r.ready[id] ? <CheckIcon size={12} /> : null}
-                  {t.providers.runner.providerBy(name(id), readyText()[r.ready[id] ?? ''])}
-                </span>
-              ))}
-            </div>
-            {!r.enabled && <p>{t.providers.runner.off}</p>}
-          </>
-        ) : (
-          <InstallRunner runner={r} info={info} install={install?.runner === r.id ? install : null} other={!!install?.running && install.runner !== r.id} onInstall={onInstall} />
-        )}
+        <strong>{title}</strong>
+        <p className="runner-about">{children}</p>
+        {r.path && !r.enabled && <p>{t.providers.status.off}</p>}
         {error && <p className="form-error">{error}</p>}
       </div>
-      <div className="runner-side">
+      <div className="ai-card-side">
         <span className={`badge ${status.tone}`}>{status.text}</span>
         <Switch
           checked={!!r.path && r.enabled}
           onChange={toggle}
           disabled={busy || !r.path}
-          label={r.path ? t.providers.runner.switchOn(r.name) : t.providers.runner.switchNotInstalled(r.name)}
+          label={r.path ? t.providers.status.switchOn(r.name) : t.providers.status.switchNotInstalled(r.name)}
           hideLabel
         />
       </div>
@@ -395,30 +281,154 @@ function RunnerRow({
   )
 }
 
-// InstallRunner installs runner r, which isn't installed, with a click: its
-// own installer runs on this computer, as the user that runs agents, and
-// the lines it writes show as it goes. install is r's install going on, or
-// its last; other says another runner installs now. The command that does
-// the same in a terminal is under it.
-function InstallRunner({
-  runner: r,
-  info,
-  install,
-  other,
-  onInstall,
-}: {
-  runner: RunnerInfo
-  info: Info
-  install: RunnerInstall | null
-  other: boolean
-  onInstall: (id: string) => Promise<void>
-}) {
+// Step is a numbered step of a runner's card: its title over what it
+// takes. A done one shows a check for its number.
+function Step({ n, done, title, children }: { n: number; done: boolean; title: string; children: ReactNode }) {
+  return (
+    <li className={done ? 'done' : undefined}>
+      <span className="step-dot">{done ? <CheckIcon size={13} /> : n}</span>
+      <div className="ai-step">
+        <strong>{title}</strong>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+// FamilyCard is the card of a runner of a provider of its own, Claude Code
+// or Codex: first install it, then choose how it pays, with a plan of
+// yours (its own sign-in) or the company's API key for the provider.
+function FamilyCard({ family: f, runner: r, page }: { family: ReturnType<typeof families>[number]; runner: RunnerInfo; page: Page }) {
+  const others = page.info.runners.filter((o) => o.id !== r.id && o.providers.includes(f.provider)).map((o) => o.name)
+  return (
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}`}>
+      <CardHead runner={r} page={page} letter={f.title[0]} tone={f.tone} title={f.title}>
+        {f.about}{' '}
+        <a href={f.url} target="_blank" rel="noreferrer">
+          {f.site} ↗
+        </a>
+      </CardHead>
+      <ol className="ai-steps">
+        <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
+          <InstallStep runner={r} page={page} />
+        </Step>
+        <Step n={2} done={!!r.ready[f.provider]} title={t.providers.steps.pay}>
+          <div className="pay-options">
+            <PlanOption runner={r} provider={f.provider} page={page} />
+            <div className={`pay-option${r.ready[f.provider] === 'key' ? ' in-use' : ''}`}>
+              <div className="pay-option-head">
+                <strong>{t.providers.key.title}</strong>
+                {r.ready[f.provider] === 'key' && <InUse />}
+              </div>
+              <p className="muted small">{t.providers.key.about(t.providers.or(others))}</p>
+              <ProviderSetting provider={f.provider} page={page} />
+            </div>
+          </div>
+          <p className="muted small">
+            {t.providers.family.both}
+            {r.providers.includes('ollama') && ` ${t.providers.family.codexLocal}`}
+          </p>
+        </Step>
+      </ol>
+    </div>
+  )
+}
+
+const InUse = () => (
+  <span className="chip chip-on">
+    <CheckIcon size={12} /> {t.providers.plan.inUse}
+  </span>
+)
+
+// OpenCodeCard is opencode's card: install it, then what it thinks with, a
+// row for each provider whose models it runs.
+function OpenCodeCard({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
+  const name = (id: string) => page.info.providers.find((p) => p.id === id)?.name ?? id
+  return (
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}`}>
+      <CardHead runner={r} page={page} letter="o" tone="violet" title={r.name}>
+        {t.providers.opencode.about}{' '}
+        <a href="https://opencode.ai" target="_blank" rel="noreferrer">
+          {/* i18n-ignore: a site */}
+          opencode.ai ↗
+        </a>
+      </CardHead>
+      <ol className="ai-steps">
+        <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
+          <InstallStep runner={r} page={page} />
+        </Step>
+        <Step n={2} done={Object.values(r.ready).some(Boolean)} title={t.providers.steps.thinksWith}>
+          <div className="rows">
+            {opencodeRows()
+              .filter((row) => r.providers.includes(row.id))
+              .map((row) => (
+                <OpenCodeProvider key={row.id} row={row} runner={r} page={page} />
+              ))}
+          </div>
+          {r.signed_in.length > 0 && <SignedIn runner={r} page={page} text={t.providers.opencode.signedIn(r.signed_in.map(name))} />}
+        </Step>
+      </ol>
+    </div>
+  )
+}
+
+// OpenCodeProvider is a provider in opencode's card: what opencode thinks
+// with for it now, and setting that up. Its ChatGPT sign-in is in OpenAI's.
+function OpenCodeProvider({ row, runner: r, page }: { row: ReturnType<typeof opencodeRows>[number]; runner: RunnerInfo; page: Page }) {
+  const p = page.provider(row.id)
+  const by = r.ready[row.id] ?? ''
+  const signsIn = r.path && r.sign_in?.provider === row.id && !r.signed_in.includes(row.id)
+  return (
+    <div className="row ai-provider-row">
+      <Tile letter={row.title[0]} tone={about()[row.id]?.tone ?? 'slate'} />
+      <div className="row-text">
+        <strong>
+          {row.title} <span className="muted small">{p?.name}</span>
+        </strong>
+        <p>{row.text}</p>
+        <ProviderSetting provider={row.id} page={page} quiet />
+        {row.id === 'ollama' && !p?.added && !by && (
+          <p>
+            {t.providers.opencode.getOllama(
+              <a href="https://ollama.com" target="_blank" rel="noreferrer">
+                {/* i18n-ignore: a site */}
+                ollama.com ↗
+              </a>,
+            )}
+          </p>
+        )}
+        {signsIn && <SignInRunner runner={r} page={page} />}
+      </div>
+      <span className={`chip${by ? ' chip-on' : ''}`}>
+        {by ? <CheckIcon size={12} /> : null}
+        {t.providers.opencode.by[by]}
+      </span>
+    </div>
+  )
+}
+
+// InstallStep is how runner r stands on this computer: installed, with its
+// version; or a button that installs it with a click (its own installer
+// runs, as the user that runs agents, and the lines it writes show as it
+// goes), with the command that does the same in a terminal under it.
+function InstallStep({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
+  const { info } = page
   const [error, setError] = useState('')
+  if (r.path) {
+    return (
+      <p className="muted small">
+        {t.providers.install.installed(r.version)}
+        {r.in_image && ` ${t.providers.install.inImage}`}
+      </p>
+    )
+  }
+  const install = page.install?.runner === r.id ? page.install : null
+  const other = !!page.install?.running && page.install.runner !== r.id
   const running = !!install?.running
   async function start() {
     setError('')
     try {
-      await onInstall(r.id)
+      await page.onInstall(r.id)
     } catch (err) {
       setError(errorText(err))
     }
@@ -427,11 +437,11 @@ function InstallRunner({
   return (
     <div className="runner-install">
       <div className="runner-install-head">
-        <button className="primary small-btn" onClick={start} disabled={running || other} title={other ? t.providers.runner.anotherInstalls : undefined}>
-          {running ? t.providers.runner.installing : t.providers.runner.installButton(r.name)}
+        <button className="primary small-btn" onClick={start} disabled={running || other} title={other ? t.providers.install.another : undefined}>
+          {running ? t.providers.install.installing : t.providers.install.button(r.name)}
         </button>
         <span className="muted small">
-          {running ? t.providers.runner.installingNote : info.docker ? t.providers.runner.installNoteDocker : t.providers.runner.installNote}
+          {running ? t.providers.install.installingNote : info.docker ? t.providers.install.noteDocker : t.providers.install.note}
         </span>
       </div>
       {failed && <p className="form-error">{failed}</p>}
@@ -440,21 +450,74 @@ function InstallRunner({
           {install.log.slice(-8).join('\n')}
         </pre>
       )}
-      <p className="muted small">
-        {info.docker && r.image_setting
-          ? t.providers.runner.orInImage(<code>{`${r.image_setting}=true docker compose up -d --build`}</code>) // i18n-ignore: commands
-          : t.providers.runner.orInTerminal(<code>{installCommand(info, r)}</code>, <strong>{t.providers.page.checkAgain}</strong>)}
-      </p>
+      <p className="muted small">{t.providers.install.orInTerminal(<code>{installCommand(info, r)}</code>, <strong>{t.providers.page.checkAgain}</strong>)}</p>
     </div>
   )
 }
 
-// SignInActions start a runner's sign-in (by its ID), pass it the code its
-// sign-in page showed, and cancel it.
-type SignInActions = {
-  start: (id: string) => Promise<void>
-  paste: (id: string, code: string) => Promise<void>
-  cancel: (id: string) => Promise<void>
+// PlanOption is paying with a plan of yours: runner r's own sign-in to
+// provider. Once r is installed, it signs it in with a click, or shows who
+// it is signed in as, with a button that signs it out.
+function PlanOption({ runner: r, provider, page }: { runner: RunnerInfo; provider: string; page: Page }) {
+  const plan = r.sign_in?.plan ?? ''
+  const signingIn = !!page.signIn?.running && page.signIn.runner === r.id
+  const inUse = r.ready[provider] === 'sign-in'
+  return (
+    <div className={`pay-option${inUse ? ' in-use' : ''}`}>
+      <div className="pay-option-head">
+        <strong>{t.providers.plan.title(plan)}</strong>
+        {inUse && <InUse />}
+      </div>
+      <p className="muted small">{t.providers.plan.about}</p>
+      {!r.path ? (
+        <p className="muted small">{t.providers.plan.installFirst(r.name)}</p>
+      ) : r.signed_in.includes(provider) && !signingIn ? (
+        <SignedIn
+          runner={r}
+          page={page}
+          text={r.account ? t.providers.plan.signedInAs(<strong>{r.account}</strong>) : t.providers.plan.signedInTo(r.signed_in.map((id) => page.info.providers.find((p) => p.id === id)?.name ?? id))}
+        />
+      ) : (
+        <SignInRunner runner={r} page={page} />
+      )}
+    </div>
+  )
+}
+
+// SignedIn says what runner r is signed in to by itself, with a button
+// that signs it out, once the person agrees, saying what its agents think
+// with after.
+function SignedIn({ runner: r, page, text }: { runner: RunnerInfo; page: Page; text: ReactNode }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const name = (id: string) => page.info.providers.find((p) => p.id === id)?.name ?? id
+  async function signOut() {
+    const account = r.account || r.signed_in.map(name).join(', ')
+    const lost = r.providers.filter((id) => r.ready[id] === 'sign-in').map(name)
+    const said = [t.providers.signOut.confirm(r.name, account), lost.length ? t.providers.signOut.thenNothing(lost) : t.providers.signOut.thenKeys]
+    if (!page.info.docker && !page.info.agent_user) said.push(t.providers.signOut.sameUser(r.name))
+    if (!confirm(said.join('\n\n'))) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.signOutRunner(r.id)
+    } catch (err) {
+      setError(errorText(err))
+    }
+    await Promise.resolve(page.onChanged(true))
+    setBusy(false)
+  }
+  return (
+    <div className="runner-signed-in">
+      <p>{text}</p>
+      {r.sign_in && (
+        <button className="ghost small-btn" onClick={signOut} disabled={busy}>
+          {busy ? t.providers.signOut.signingOut : t.providers.signOut.button}
+        </button>
+      )}
+      {error && <p className="form-error">{error}</p>}
+    </div>
+  )
 }
 
 // linkText is how the page shows url, a page to sign in on: its address, if
@@ -473,22 +536,12 @@ function linkText(url: string) {
 // runs on this computer, as the user that runs agents, and prints a page to
 // sign in on, which the person opens in their own browser. There they enter
 // the code the runner printed, or copy the code that page shows, to paste
-// here. signIn is r's sign-in going on, or its last; other says another
-// runner signs in now. The command that does the same in a terminal is
-// under it.
-function SignInRunner({
-  runner: r,
-  info,
-  signIn,
-  other,
-  actions,
-}: {
-  runner: RunnerInfo
-  info: Info
-  signIn: RunnerSignIn | null
-  other: boolean
-  actions: SignInActions
-}) {
+// here. One runner signs in at a time. The command that does the same in a
+// terminal is under it.
+function SignInRunner({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
+  const { info, signInActions: actions } = page
+  const signIn = page.signIn?.runner === r.id ? page.signIn : null
+  const other = !!page.signIn?.running && page.signIn.runner !== r.id
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
@@ -499,6 +552,12 @@ function SignInRunner({
     if (answer) setSent(false) // it answered
   }, [answer])
   const plan = r.sign_in?.plan ?? ''
+  const terminal = (
+    <p className="muted small">
+      {t.providers.install.orInTerminal(<code>{asAgentUser(info, signInCommand(info, r.id))}</code>, <strong>{t.providers.page.checkAgain}</strong>)}
+    </p>
+  )
+  if (!r.sign_in) return terminal
 
   async function act(f: () => Promise<void>) {
     setError('')
@@ -538,22 +597,12 @@ function SignInRunner({
               <li>
                 {t.providers.signIn.pasteStep}
                 <form className="sign-in-paste" onSubmit={paste}>
-                  <input
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    aria-label={t.providers.signIn.codeLabel}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  <input value={code} onChange={(e) => setCode(e.target.value)} aria-label={t.providers.signIn.codeLabel} autoComplete="off" spellCheck={false} />
                   <button className="primary small-btn" disabled={!code.trim() || sending || sent}>
                     {t.providers.signIn.send}
                   </button>
                 </form>
-                {sent ? (
-                  <p className="muted small">{t.providers.signIn.checking}</p>
-                ) : (
-                  answer && <p className="form-error">{answer}</p>
-                )}
+                {sent ? <p className="muted small">{t.providers.signIn.checking}</p> : answer && <p className="form-error">{answer}</p>}
               </li>
             ) : (
               signIn.code && (
@@ -565,7 +614,7 @@ function SignInRunner({
             )}
           </ol>
         )}
-        {!signIn.paste && r.sign_in?.provider === 'openai' && <p className="muted small">{t.providers.signIn.chatgptNote}</p>}
+        {!signIn.paste && r.sign_in.provider === 'openai' && <p className="muted small">{t.providers.signIn.chatgptNote}</p>}
         <div className="runner-install-head">
           <button className="ghost small-btn" onClick={() => act(() => actions.cancel(r.id))}>
             {t.common.cancel}
@@ -579,131 +628,101 @@ function SignInRunner({
   const failed = signIn?.error || error
   return (
     <div className="runner-install">
-      <p>{t.providers.runner.notSignedInYet}</p>
       <div className="runner-install-head">
-        <button
-          className="primary small-btn"
-          onClick={() => act(() => actions.start(r.id))}
-          disabled={other}
-          title={other ? t.providers.signIn.another : undefined}
-        >
+        <button className="primary small-btn" onClick={() => act(() => actions.start(r.id))} disabled={other} title={other ? t.providers.signIn.another : undefined}>
           {t.providers.signIn.button(plan)}
         </button>
         <span className="muted small">{t.providers.signIn.note(plan)}</span>
       </div>
       {failed && <p className="form-error">{failed}</p>}
-      <p className="muted small">
-        {t.providers.runner.orInTerminal(<code>{asAgentUser(info, signInCommand(info, r.id))}</code>, <strong>{t.providers.page.checkAgain}</strong>)}
-      </p>
+      {terminal}
     </div>
   )
 }
 
-// AddedProvider is an added provider: how it is set up, a check that it
-// works, and changing or removing it.
-function AddedProvider({
-  provider: p,
-  answering,
-  usedBy,
-  onChange,
-  onRemoved,
-}: {
-  provider: Provider
-  answering: boolean
-  usedBy: string
-  onChange: () => void
-  onRemoved: () => void
-}) {
+// ProviderSetting is the company's key for a provider, or for Ollama its
+// address: a button that adds it (quiet: not the page's main one); or how
+// it is set up, with a check that it works, and changing or removing it.
+function ProviderSetting({ provider: id, page, quiet = false }: { provider: string; page: Page; quiet?: boolean }) {
+  const p = page.provider(id)
   const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null)
   const [checking, setChecking] = useState(false)
-
+  if (!p) return null
+  if (!p.added) {
+    return (
+      <div>
+        <button className={`${quiet ? 'ghost' : 'primary'} small-btn`} onClick={() => page.edit(id)}>
+          {p.local ? t.providers.key.setAddress : t.providers.key.add}
+        </button>
+      </div>
+    )
+  }
   async function run() {
     setChecking(true)
     try {
-      const r = await api.models(p.id, true)
+      const r = await api.models(id, true)
       setCheck(r.error ? { ok: false, text: r.error } : { ok: true, text: t.providers.added.works(r.models.length) })
     } catch (err) {
       setCheck({ ok: false, text: errorText(err) })
     }
     setChecking(false)
   }
-
   async function remove() {
-    if (!confirm(t.providers.added.confirmRemove(p.name))) return
-    await api.removeProvider(p.id).catch(() => {})
-    onRemoved()
+    if (!p || !confirm(t.providers.added.confirmRemove(p.name))) return
+    await api.removeProvider(id).catch(() => {})
+    page.onRemoved()
   }
-
+  const answering = page.answering(id)
   return (
-    <div className="row">
-      <Tile p={p} />
-      <div className="row-text">
-        <strong>
-          {p.name}{' '}
-          {p.local && (
-            <span className={`badge ${answering ? 'done' : 'queued'}`}>{answering ? t.providers.added.answering : t.providers.added.notAnswering}</span>
-          )}
-        </strong>
-        <p className="clamp-1">
-          {p.local ? <code>{p.address}</code> : <code>{p.key_hint}</code>} · {t.providers.added.added(p.updated_by, ago(p.updated_at))}
-        </p>
-        <p>{t.providers.added.usedBy(usedBy)}</p>
-        {check && <p className={check.ok ? 'form-ok' : 'form-error'}>{check.text}</p>}
-      </div>
-      <div className="row-actions">
+    <div className="key-line">
+      <p>
+        {p.local ? <code>{p.address}</code> : <code>{p.key_hint}</code>}{' '}
+        {p.local && <span className={`badge ${answering ? 'done' : 'queued'}`}>{answering ? t.providers.added.answering : t.providers.added.notAnswering}</span>} ·{' '}
+        {t.providers.added.added(p.updated_by, ago(p.updated_at))}
+      </p>
+      <div className="key-line-actions">
         <button className="ghost small-btn" onClick={run} disabled={checking}>
           {checking ? t.common.checking : t.providers.added.check}
         </button>
-        <button className="ghost small-btn" onClick={onChange}>
+        <button className="ghost small-btn" onClick={() => page.edit(id)}>
           {p.local ? t.providers.added.changeAddress : t.providers.added.replaceKey}
         </button>
         <button className="ghost small-btn" onClick={remove}>
           {t.common.remove}
         </button>
       </div>
+      {check && <p className={check.ok ? 'form-ok' : 'form-error'}>{check.text}</p>}
     </div>
   )
 }
 
-// AddProvider adds an AI provider, or changes one (start), in steps:
-// choose the provider, give its key or address, which Swarble checks with
-// it, and see what it gives agents.
-function AddProvider({
-  providers,
-  start,
-  answering,
+// KeyDialog adds a provider's key, or for Ollama its address, or changes
+// it, in two steps: give it, which Swarble checks with the provider, and
+// see the models it gives agents. usedBy says which runners use it.
+function KeyDialog({
+  provider: p,
   usedBy,
   hasAgents,
   onSaved,
   onClose,
 }: {
-  providers: Provider[]
-  start?: string
-  answering: (id: string) => boolean
-  usedBy: (id: string) => string
+  provider: Provider
+  usedBy: string
   hasAgents: boolean
   onSaved: () => void
   onClose: () => void
 }) {
-  const [chosen, setChosen] = useState<Provider | undefined>(() => providers.find((p) => p.id === start))
-  const [value, setValue] = useState(() => (chosen?.local ? chosen.address : ''))
+  const [value, setValue] = useState(p.local ? p.address : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ text: string; canForce: boolean } | null>(null)
   const [done, setDone] = useState<{ provider: Provider; models: string[] } | null>(null)
 
-  function choose(p: Provider) {
-    setChosen(p)
-    setValue(p.local ? p.address : '')
-    setError(null)
-  }
-
   async function connect(e?: FormEvent, force = false) {
     e?.preventDefault()
-    if (!chosen) return
     setBusy(true)
     setError(null)
     try {
-      const r = await api.setProvider(chosen.id, chosen.local ? { address: value, force } : { key: value, force })
+      const r = await api.setProvider(p.id, p.local ? { address: value, force } : { key: value, force })
       setDone(r)
       onSaved()
     } catch (err) {
@@ -712,20 +731,14 @@ function AddProvider({
     setBusy(false)
   }
 
-  const step = done ? 3 : chosen ? 2 : 1
-  const info = chosen && about()[chosen.id]
-  const title = done
-    ? t.providers.add.isAdded(done.provider.name)
-    : chosen
-      ? chosen.added
-        ? t.providers.add.changing(chosen.name)
-        : t.providers.add.adding(chosen.name)
-      : t.providers.add.title
+  const step = done ? 2 : 1
+  const info = about()[p.id]
+  const title = done ? t.providers.add.isAdded(p.name) : p.added ? t.providers.add.changing(p.name) : t.providers.add.adding(p.name)
 
   return (
     <Dialog title={title} onClose={onClose} wide>
       <ol className="steps" aria-label={t.providers.add.steps}>
-        {[t.providers.add.stepProvider, chosen?.local ? t.providers.add.stepAddress : t.providers.add.apiKey, t.common.done].map((label, i) => (
+        {[p.local ? t.providers.add.stepAddress : t.providers.add.apiKey, t.common.done].map((label, i) => (
           <li key={label} aria-current={step === i + 1 ? 'step' : undefined} className={step > i + 1 ? 'done' : undefined}>
             <span className="step-dot">{step > i + 1 ? <CheckIcon size={13} /> : i + 1}</span>
             {label}
@@ -734,26 +747,9 @@ function AddProvider({
       </ol>
 
       {step === 1 && (
-        <div className="choices">
-          {providers.map((p) => (
-            <button key={p.id} type="button" className="choice" onClick={() => choose(p)}>
-              <Tile p={p} />
-              <span>
-                <strong>
-                  {p.name}
-                  {p.added ? ` · ${t.providers.add.isAddedMark}` : p.local && answering(p.id) ? ` · ${t.providers.add.foundMark}` : ''}
-                </strong>
-                <small>{about()[p.id]?.text}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {step === 2 && chosen && (
         <form className="form" onSubmit={connect}>
           <p className="muted">{info?.text}</p>
-          {chosen.local ? (
+          {p.local ? (
             <label className="field">
               <span>{t.providers.add.ollamaAddress}</span>
               <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="http://127.0.0.1:11434" required data-autofocus /* i18n-ignore: an address */ />
@@ -762,15 +758,7 @@ function AddProvider({
           ) : (
             <label className="field">
               <span>{t.providers.add.apiKey}</span>
-              <input
-                type="password"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder={t.providers.add.pasteKey(chosen.name)}
-                autoComplete="off"
-                required
-                data-autofocus
-              />
+              <input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t.providers.add.pasteKey(p.name)} autoComplete="off" required data-autofocus />
               <span className="field-help">
                 {t.providers.add.makeKey(
                   info?.keyWhere ?? '',
@@ -780,7 +768,7 @@ function AddProvider({
                     </a>
                   ),
                 )}
-                {chosen.has_key && ` ${t.providers.add.replacesKey(chosen.key_hint)}`}
+                {p.has_key && ` ${t.providers.add.replacesKey(p.key_hint)}`}
               </span>
             </label>
           )}
@@ -801,11 +789,6 @@ function AddProvider({
             </p>
           )}
           <div className="form-actions">
-            {!start && (
-              <button type="button" className="ghost push-left" onClick={() => setChosen(undefined)}>
-                {t.providers.add.back}
-              </button>
-            )}
             <button type="button" className="ghost" onClick={onClose}>
               {t.common.cancel}
             </button>
@@ -816,15 +799,11 @@ function AddProvider({
         </form>
       )}
 
-      {step === 3 && done && (
+      {step === 2 && done && (
         <div className="form">
           <p className="banner ok">
             <CheckIcon />
-            <span>
-              {done.models.length
-                ? t.providers.add.answered(done.provider.name, done.models.length, usedBy(done.provider.id))
-                : t.providers.add.savedUnchecked(usedBy(done.provider.id))}
-            </span>
+            <span>{done.models.length ? t.providers.add.answered(done.provider.name, done.models.length, usedBy) : t.providers.add.savedUnchecked(usedBy)}</span>
           </p>
           {done.models.length > 0 && (
             <div className="field">
@@ -840,16 +819,6 @@ function AddProvider({
             </div>
           )}
           <div className="form-actions">
-            <button
-              type="button"
-              className="ghost push-left"
-              onClick={() => {
-                setDone(null)
-                setChosen(undefined)
-              }}
-            >
-              {t.providers.add.addAnother}
-            </button>
             {hasAgents ? (
               <button className="primary" onClick={onClose}>
                 {t.common.done}

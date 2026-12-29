@@ -487,12 +487,9 @@ func (d *doctor) runners(ctx context.Context) {
 		{"Codex", "codex", d.c.Codex, codexLogin, codex},
 	} {
 		info, _ := models.RunnerByID(r.key)
-		// How to install it: in Docker, the image comes with it, unless
-		// it was built without it.
+		// How to install it. Swarble's Docker image comes with all three:
+		// one missing there is an image built some other way.
 		howTo := fmt.Sprintf("install it with Install on Settings → AI, or in a terminal (%s)", d.installCmd(info.InstallScript, info.InstallShell))
-		if d.docker && info.ImageSetting != "" {
-			howTo = fmt.Sprintf("build Swarble's image with it (%s=true docker compose up -d --build), or install it in the volume with Install on Settings → AI", info.ImageSetting)
-		}
 		path := r.rn.Path()
 		_, statErr := os.Stat(expand(r.setting))
 		switch {

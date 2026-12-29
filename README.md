@@ -156,11 +156,10 @@ curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | s
 git clone https://github.com/swarble/swarble && cd swarble && docker compose up -d --build
 ```
 
-The Docker image comes with all three runners, Claude Code, Codex and opencode, so an API key added in Settings → AI
-is all an agent needs ([leave one out](https://docs.swarble.com/operate/docker/#runners) if you like). install.sh asks
-whether to install Claude Code and Codex (on a server it always installs opencode), or installs them with
-`--with-claude` and `--with-codex`. Wherever Swarble runs, an admin can add a missing one later with a click:
-**Install** on Settings → AI.
+The Docker image always comes with all three runners, Claude Code, Codex and opencode, so an API key added in
+Settings → AI is all an agent needs. install.sh asks whether to install Claude Code and Codex (on a server it always
+installs opencode), or installs them with `--with-claude` and `--with-codex`. Wherever Swarble runs, an admin can add
+a missing one later with a click: **Install**, in the runner's card on Settings → AI.
 
 Then open Swarble and set it up right away: the first person to open a new Swarble becomes its owner. The
 [quick start](https://docs.swarble.com/start/quick-start/) walks through your first agent and first task, and the
@@ -186,8 +185,8 @@ Nothing. Swarble is MIT licensed. You pay only for the AI your agents use: your 
 <details>
 <summary><strong>Can I use my Claude or ChatGPT subscription?</strong></summary>
 
-Yes. On Settings → AI, press **Sign in with Claude** on Claude Code or **Sign in with ChatGPT** on Codex, and sign in
-in your browser. Agents then think with your plan. A terminal works too: `claude auth login` or `codex login`, as the
+Yes. On Settings → AI, press **Sign in with Claude** in the Claude card or **Sign in with ChatGPT** in the GPT card,
+and sign in in your browser. Agents then think with your plan. A terminal works too: `claude auth login` or `codex login`, as the
 user that runs agents.
 </details>
 
