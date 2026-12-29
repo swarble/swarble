@@ -27,6 +27,9 @@ export const updates = {
   /** version is the new release, in bold. */
   swarbleIsOut: (version: ReactNode) => <>Swarble {version} is out.</>,
   latestIs: (version: string) => `The latest release is ${version}.`,
+  /** base is the release this Swarble is built after, ahead how many changes after. */
+  builtAfter: (base: string, ahead: number) =>
+    ahead === 1 ? `Built from Swarble’s code, 1 change after ${base}.` : `Built from Swarble’s code, ${ahead} changes after ${base}.`,
   isLatest: 'This is the latest release.',
 
   // The dialog that installs the latest release.

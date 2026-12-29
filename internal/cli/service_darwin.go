@@ -19,6 +19,9 @@ import (
 
 const launchdLabel = "com.swarble.server"
 
+// updaterFolder is "" on a Mac, where Swarble replaces its own program.
+func updaterFolder(string) string { return "" }
+
 type launchd struct {
 	plist, log string
 }

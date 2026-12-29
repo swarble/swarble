@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -15,6 +16,28 @@ import (
 type systemd struct{}
 
 const systemdUnit = "/etc/systemd/system/swarble.service"
+
+// The swarble-update service, which install.sh makes beside Swarble's:
+// systemd starts it, as root, when Swarble asks it to install a release,
+// in the folder update in the data folder (see update.Request).
+const (
+	updaterPath    = "/etc/systemd/system/swarble-update.path"
+	updaterService = "/etc/systemd/system/swarble-update.service"
+)
+
+// updaterFolder returns the folder through which Swarble, with data folder
+// data, asks the swarble-update service to install a release; "" if there
+// is no such service.
+func updaterFolder(data string) string {
+	dir := filepath.Join(data, "update")
+	if _, err := os.Stat(updaterPath); err != nil {
+		return ""
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return dir
+}
 
 func newService() (service, error) { return systemd{}, nil }
 
@@ -43,8 +66,15 @@ func (systemd) uninstall() error {
 	if err := systemctl("disable", "--now", "swarble"); err != nil {
 		return err
 	}
-	if err := os.Remove(systemdUnit); err != nil && !os.IsNotExist(err) {
-		return err
+	if _, err := os.Stat(updaterPath); err == nil {
+		if err := systemctl("disable", "--now", "swarble-update.path"); err != nil {
+			return err
+		}
+	}
+	for _, f := range []string{systemdUnit, updaterPath, updaterService} {
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	return systemctl("daemon-reload")
 }

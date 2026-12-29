@@ -20,7 +20,9 @@ services:
     build:
       context: .
       args:
-        VERSION: ${SWARBLE_VERSION:-dev}
+        # The version Swarble says it is: what git describe says of the
+        # clone, unless this says (see the Dockerfile).
+        VERSION: ${SWARBLE_VERSION:-}
         # true to install Google Chrome, for agents allowed a browser (amd64 only)
         WITH_CHROME: ${SWARBLE_WITH_CHROME:-false}
     image: swarble:${SWARBLE_VERSION:-dev}
@@ -31,6 +33,10 @@ services:
       - "127.0.0.1:7700:7700"
     volumes:
       - swarble:/home/swarble
+    environment:
+      # This folder, the clone: Settings → Updates says to update Swarble
+      # here.
+      SWARBLE_CLONE: ${PWD:-}
     # Codex's sandbox (bubblewrap) makes a user namespace for each command,
     # which Docker's default seccomp profile doesn't allow. Codex reads files
     # with commands: without its sandbox, its agents can't work while

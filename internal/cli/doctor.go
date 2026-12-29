@@ -650,7 +650,26 @@ func (d *doctor) service(exe string, up bool) bool {
 	if d.run.bin != "" && exe != "" && !sameFile(d.run.bin, exe) {
 		d.note("Service", "it runs %s, not this swarble", d.run.bin)
 	}
+	if runtime.GOOS == "linux" {
+		d.updater()
+	}
 	return pid > 0
+}
+
+// updater checks the swarble-update service, which installs a release when
+// an admin asks for one in Settings → Updates, on a server.
+func (d *doctor) updater() {
+	if updaterFolder(d.c.dataDir()) == "" {
+		d.note("Updates", "Settings → Updates can't install a new release itself here: sudo swarble update does it. "+
+			"Running install.sh again once makes the service that lets it")
+		return
+	}
+	out, _ := exec.Command("systemctl", "is-active", "swarble-update.path").Output()
+	if strings.TrimSpace(string(out)) != "active" {
+		d.problem("Updates", "swarble-update.path isn't running, so Settings → Updates can't install a new release: sudo systemctl enable --now swarble-update.path")
+		return
+	}
+	d.ok("Updates", "Settings → Updates installs a new release itself, through the swarble-update service")
 }
 
 // address checks that Swarble answers where it serves, and is set up.

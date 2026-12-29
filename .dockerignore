@@ -1,5 +1,5 @@
 # What the image doesn't need: the image builds the web UI and the binary.
-.git
+# .git stays, for the version (git describe), in the build stage only.
 .github
 .vscode
 **/node_modules

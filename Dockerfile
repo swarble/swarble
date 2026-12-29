@@ -28,8 +28,13 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=${VERSION}" -o /out/swarble .
+# The version Swarble says it is, and compares with the latest release: the
+# release it is built from, or after (v0.1.0-rc.3-2-g429c24e, as git describe
+# says), unless VERSION says; dev without git.
+ARG VERSION
+RUN version="${VERSION:-$(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo dev)}" \
+    && echo "Swarble $version" \
+    && CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /out/swarble .
 
 # What runs. Node.js is there for the browser's MCP server (npx); git for
 # the code repositories; curl for the runners' installers; the rest for

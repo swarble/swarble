@@ -383,7 +383,10 @@ export type Access = {
 
 // What Swarble knows of its releases (GET /api/update), for admins.
 export type UpdateStatus = {
-  current: string // this Swarble's version: a release's tag, or dev
+  current: string // this Swarble's version: a release's tag, a build after one (v0.1.0-rc.3-2-g429c24e), or dev
+  release: boolean // current is a release's
+  base?: string // the release current is, or is built after
+  ahead?: number // how many changes current is built after base
   latest?: string // the latest release's tag, once a check found it
   notes?: string // the latest release's page: what changed
   available: boolean // latest is newer than current

@@ -82,6 +82,14 @@ type Host struct {
 	// MacApp is where Swarble for Mac says where it is (update.AppFile), on
 	// a Mac; "" elsewhere.
 	MacApp string
+	// Updater is the folder through which Swarble asks the swarble-update
+	// service to install a release (see update.Request), on a server whose
+	// install.sh made that service; "" elsewhere.
+	Updater string
+	// Clone is the folder of the clone of Swarble's repository that Docker
+	// Compose built Swarble's image in, as compose.yaml passes it; "" if it
+	// isn't known.
+	Clone string
 }
 
 // New returns the handler of the API, with the web UI in ui at every other

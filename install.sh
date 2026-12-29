@@ -36,8 +36,10 @@
 #   --with-claude   install Claude Code, Anthropic's agent tool, too
 #   --with-codex    install Codex, OpenAI's agent tool, too
 #
-# Running it again updates Swarble and the runners it installed; the data
-# stays.
+# Running it again updates Swarble and the runners it installed, and keeps
+# the domain it serves; the data stays. After it, an admin can install a new
+# release from Settings → Updates, through the swarble-update service it
+# makes.
 set -euo pipefail
 
 REPO=swarble/swarble
@@ -88,6 +90,17 @@ runs_codex() {
   help=$("$1" serve -h 2>&1) || true
   case "$help" in
     *"  -codex "*) return 0 ;;
+  esac
+  return 1
+}
+
+# updates_itself says whether the swarble at $1 installs a release when
+# Swarble asks it to, for the swarble-update service: a release from before
+# that has no update -request.
+updates_itself() {
+  help=$("$1" update -h 2>&1) || true
+  case "$help" in
+    *"  -request "*) return 0 ;;
   esac
   return 1
 }
@@ -183,6 +196,8 @@ install -d -o swarble -g swarble-agent -m 2750 "$DATA/agents"
 install -d -o swarble -g swarble-agent -m 2770 "$DATA/workspaces"
 install -d -o swarble -g swarble-agent -m 2770 "$DATA/files"
 install -d -o swarble -g swarble -m 0700 "$DATA/memory"
+# Where Swarble asks the swarble-update service to install a release.
+install -d -o swarble -g swarble -m 0700 "$DATA/update"
 
 say "Installing Swarble to $BIN"
 tmp=$(mktemp)
@@ -209,6 +224,11 @@ elif [ -x "$AGENT_HOME/.local/bin/codex" ] || wants "$with_codex" "$CODEX_QUESTI
     echo "Codex didn't install: agents can't run on it until it does. Try again later."
 fi
 
+# Run again without --domain, it keeps the domain the service serves.
+if [ -z "$domain" ] && [ -f "$UNIT" ]; then
+  domain=$(sed -n 's/.* -domain \([^ ]*\).*/\1/p' "$UNIT" | head -n 1)
+  [ -z "$domain" ] || echo "Swarble keeps serving $domain: --domain changes it."
+fi
 if [ -n "$domain" ]; then
   listen="-domain $domain"
   url="https://$domain"
@@ -250,8 +270,47 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# The swarble-update service, for Settings → Updates: Swarble may not
+# replace $BIN, so when it asks, by writing a file in $DATA/update, systemd
+# runs this as root. It installs the latest release, and nothing else.
+UPDATER=/etc/systemd/system/swarble-update
+if updates_itself "$BIN"; then
+  say "Writing the service that updates Swarble from Settings → Updates, $UPDATER.service"
+  cat > "$UPDATER.path" << EOF
+[Unit]
+Description=Swarble's requests to install a new release, from Settings → Updates
+
+[Path]
+PathExists=$DATA/update/request
+
+[Install]
+WantedBy=paths.target
+EOF
+  cat > "$UPDATER.service" << EOF
+[Unit]
+Description=Install the latest release of Swarble, as an admin asked in Settings → Updates
+
+[Service]
+Type=oneshot
+ExecStart=$BIN update -request $DATA/update
+TimeoutStartSec=15min
+ProtectSystem=strict
+ReadWritePaths=$(dirname "$BIN") $DATA/update
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+EOF
+else
+  # A release from before it: Swarble can't ask.
+  systemctl disable --now swarble-update.path > /dev/null 2>&1 || true
+  rm -f "$UPDATER.path" "$UPDATER.service"
+fi
 systemctl daemon-reload
 systemctl enable swarble > /dev/null 2>&1
+if [ -f "$UPDATER.path" ]; then
+  systemctl enable --now swarble-update.path > /dev/null 2>&1
+fi
 systemctl restart swarble
 
 say "Swarble is running at $url"

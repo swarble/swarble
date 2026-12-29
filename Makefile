@@ -42,5 +42,6 @@ mac: web
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath $(LDFLAGS) -o swarble-darwin-arm64 .
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath $(LDFLAGS) -o swarble-darwin-amd64 .
 
+# The image's version is what git describe says, unless VERSION is given.
 docker:
-	docker build --build-arg VERSION=$(VERSION) -t swarble:$(VERSION) .
+	docker build $(if $(filter-out file,$(origin VERSION)),--build-arg VERSION=$(VERSION)) -t swarble:$(VERSION) .

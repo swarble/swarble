@@ -240,27 +240,105 @@ func Platform() string {
 	return runtime.GOOS + "-" + arch
 }
 
-// release matches the version of a release, its tag: v0.1.0, say. make
-// builds the others, dev unless VERSION says.
-var release = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)`)
+// release matches the version of a release, its tag: v0.1.0, or a release
+// candidate before it, v0.1.0-rc.3. make builds the others, dev unless
+// VERSION says.
+var release = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$`)
+
+// described matches the version of a build from the code after a release,
+// as git describe says it: v0.1.0-rc.3-2-g429c24e is two changes after
+// v0.1.0-rc.3. Swarble's Docker image is built so (see the Dockerfile).
+var described = regexp.MustCompile(`^(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-(\d+)-g[0-9a-f]{4,}$`)
 
 // IsRelease reports whether version is a release's, not a development
 // build's.
 func IsRelease(version string) bool { return release.MatchString(version) }
 
-// Newer reports whether release a is newer than release b, by their
-// numbers.
+// Base returns the release version is, or is built after (see described);
+// "" for a development build that says none, such as dev.
+func Base(version string) string {
+	if IsRelease(version) {
+		return version
+	}
+	if m := described.FindStringSubmatch(version); m != nil && IsRelease(m[1]) {
+		return m[1]
+	}
+	return ""
+}
+
+// Ahead returns how many changes version is built after its Base: 0 for a
+// release.
+func Ahead(version string) int {
+	if m := described.FindStringSubmatch(version); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		return n
+	}
+	return 0
+}
+
+// Newer reports whether version a is newer than version b: by their numbers,
+// a release after its release candidates (v0.1.0 after v0.1.0-rc.3, which
+// comes after v0.1.0-rc.2), and a build from the code after the release it
+// is built on. A version with no Base is newer than none.
 func Newer(a, b string) bool {
-	ma, mb := release.FindStringSubmatch(a), release.FindStringSubmatch(b)
-	if ma == nil || mb == nil {
+	ba, bb := Base(a), Base(b)
+	if ba == "" || bb == "" {
 		return false
 	}
+	if c := compare(ba, bb); c != 0 {
+		return c > 0
+	}
+	return Ahead(a) > Ahead(b)
+}
+
+// compare orders releases a and b as semantic versions do: -1, 0 or 1.
+func compare(a, b string) int {
+	ma, mb := release.FindStringSubmatch(a), release.FindStringSubmatch(b)
 	for i := 1; i <= 3; i++ {
 		x, _ := strconv.Atoi(ma[i])
 		y, _ := strconv.Atoi(mb[i])
 		if x != y {
-			return x > y
+			return sign(x - y)
 		}
 	}
-	return false
+	pa, pb := ma[4], mb[4]
+	switch {
+	case pa == pb:
+		return 0
+	case pa == "": // the release itself, after its candidates
+		return 1
+	case pb == "":
+		return -1
+	}
+	xs, ys := strings.Split(pa, "."), strings.Split(pb, ".")
+	for i := 0; i < len(xs) && i < len(ys); i++ {
+		if xs[i] == ys[i] {
+			continue
+		}
+		x, errX := strconv.Atoi(xs[i])
+		y, errY := strconv.Atoi(ys[i])
+		switch {
+		case errX == nil && errY == nil:
+			return sign(x - y)
+		case errX == nil: // numbers before words
+			return -1
+		case errY == nil:
+			return 1
+		case xs[i] < ys[i]:
+			return -1
+		default:
+			return 1
+		}
+	}
+	return sign(len(xs) - len(ys))
+}
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
 }

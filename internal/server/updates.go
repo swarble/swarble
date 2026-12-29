@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -80,6 +81,9 @@ func (s *server) updateStatus(lang string, st update.State, on bool) updateStatu
 	out := updateStatus{State: st, Check: on}
 	_, out.App = s.macApp(lang)
 	switch {
+	case s.host.Docker && s.host.Clone != "":
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. Run this on the computer Docker runs on: it gets the latest code in your clone of Swarble’s repository and builds the image again. The data stays, in its volume.")
+		out.Command = "cd " + shellQuote(s.host.Clone) + " && git pull && docker compose up -d --build"
 	case s.host.Docker:
 		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. In the clone of Swarble’s repository, get the latest code and build the image again: the data stays, in its volume.")
 		out.Command = "git pull && docker compose up -d --build"
@@ -89,6 +93,9 @@ func (s *server) updateStatus(lang string, st update.State, on bool) updateStatu
 	case s.host.Program == "":
 		out.HowTo = i18n.Sprintf(lang, "Swarble can’t replace its own program here. Update it where it runs:")
 		out.Command = "swarble update"
+	case s.host.Updater != "":
+		// The swarble-update service installs it, as root.
+		out.CanInstall = true
 	default:
 		if err := update.CanReplace(s.host.Program); err != nil {
 			out.HowTo = i18n.Sprintf(lang, "Swarble may not replace its own program, %s, as the user it runs as. Update it on the computer it runs on:", s.host.Program)
@@ -182,7 +189,12 @@ func (s *server) installUpdate(c *gin.Context) {
 	// replaced whole, or not at all.
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
-	version, err := update.Install(ictx, status.Latest, s.host.Program)
+	var version string
+	if s.host.Updater != "" {
+		version, err = update.Request(ictx, s.host.Updater)
+	} else {
+		version, err = update.Install(ictx, status.Latest, s.host.Program)
+	}
 	if err != nil {
 		writeError(c, http.StatusBadGateway, "Couldn’t install Swarble %s: %s", status.Latest, i18n.Text(i18n.Language(ctx), err))
 		return
@@ -241,4 +253,12 @@ func (s *server) installAppUpdate(c *gin.Context) {
 		return
 	}
 	slog.Info("Mac app updated", "app", app.Path, "from", app.Version, "to", next.Version)
+}
+
+// shellQuote quotes s for a shell, as a command to copy says a folder.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

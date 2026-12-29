@@ -17,8 +17,12 @@ func updateCmd(b Build, args []string) error {
 		"and puts it in this swarble's place. If the background service runs, it restarts with it: the runs going stop, as on swarble restart. "+
 		"On a server, run it with sudo. In Docker, build the image again instead.")
 	force := fs.Bool("force", false, "install the latest release even if this is it, or a development build")
+	request := fs.String("request", "", "for the swarble-update service, which install.sh makes on a server: install the latest release because Swarble asked, in `folder`, and say what came of it there")
 	if err := noArgs(fs, args); err != nil {
 		return err
+	}
+	if *request != "" {
+		return updateOnRequest(b, *request)
 	}
 	if os.Getenv("SWARBLE_DOCKER") != "" {
 		return errors.New("Swarble runs in Docker here, and a new image updates it: in the clone of Swarble's repository, git pull, " +
@@ -36,6 +40,42 @@ func updateCmd(b Build, args []string) error {
 		return err
 	}
 	return restartUpdated(version, bin)
+}
+
+// updateOnRequest is the swarble-update service: it installs the latest
+// release, as root, because Swarble asked for it in folder dir (see
+// update.Request), and writes what came of it there. It doesn't restart
+// Swarble: Swarble does, once it reads that the new program is in place.
+func updateOnRequest(b Build, dir string) error {
+	if os.Geteuid() != 0 {
+		return errors.New("-request is for the swarble-update service, which runs as root")
+	}
+	if err := update.Take(dir); err != nil {
+		return err
+	}
+	res := update.Result{}
+	version, err := func() (string, error) {
+		if !update.IsRelease(b.Version) {
+			return "", fmt.Errorf("this swarble is a development build (%s): build it again from the code", b.Version)
+		}
+		bin, err := update.Program()
+		if err != nil {
+			return "", err
+		}
+		version, err := updateBinary(b.Version, bin, false)
+		if err == nil && version == "" {
+			err = fmt.Errorf("Swarble %s is the latest release", b.Version)
+		}
+		return version, err
+	}()
+	if err != nil {
+		res.Error = err.Error()
+	}
+	res.Version, res.At = version, time.Now()
+	if werr := update.WriteResult(dir, res); werr != nil {
+		return errors.Join(err, werr)
+	}
+	return err
 }
 
 // updateBinary puts the latest release for this computer in bin's place,

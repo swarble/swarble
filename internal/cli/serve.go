@@ -102,8 +102,10 @@ func serve(b Build, cfg Config) error {
 	restart := make(chan struct{}, 1)
 	// The program an update from the web UI replaces: none in Docker, where
 	// a new image updates Swarble.
-	docker, program := os.Getenv("SWARBLE_DOCKER") != "", ""
-	if !docker {
+	docker, program, clone := os.Getenv("SWARBLE_DOCKER") != "", "", ""
+	if docker {
+		clone = os.Getenv("SWARBLE_CLONE")
+	} else {
 		program, _ = update.Program()
 	}
 	// On a Mac, Swarble for Mac may run it, and says where it is there.
@@ -125,6 +127,8 @@ func serve(b Build, cfg Config) error {
 		Version:   b.Version,
 		Program:   program,
 		MacApp:    macApp,
+		Updater:   updaterFolder(data),
+		Clone:     clone,
 	})
 
 	servers, err := listen(cfg, data, handler)

@@ -14,12 +14,12 @@ import (
 )
 
 func TestReleases(t *testing.T) {
-	for _, v := range []string{"v0.1.0", "v1.20.3", "v0.2.0-rc1"} {
+	for _, v := range []string{"v0.1.0", "v1.20.3", "v0.2.0-rc1", "v0.1.0-rc.3"} {
 		if !IsRelease(v) {
 			t.Errorf("%s isn't a release", v)
 		}
 	}
-	for _, v := range []string{"dev", "", "0.1.0", "v0.1", "(devel)"} {
+	for _, v := range []string{"dev", "", "0.1.0", "v0.1", "(devel)", "v0.1.0-rc.3-2-g429c24e", "429c24e"} {
 		if IsRelease(v) {
 			t.Errorf("%s is a release", v)
 		}
@@ -33,11 +33,44 @@ func TestReleases(t *testing.T) {
 		{"v1.0.0", "v0.99.0", true},
 		{"v0.2.0", "v0.2.0", false},
 		{"v0.2.0-rc1", "v0.2.0", false},
+		{"v0.2.0", "v0.2.0-rc1", true},
 		{"v0.1.9", "v0.2.0", false},
 		{"dev", "v0.2.0", false},
+		{"v0.2.0", "dev", false},
+		{"v0.1.0-rc.3", "v0.1.0-rc.2", true},
+		{"v0.1.0-rc.10", "v0.1.0-rc.9", true},
+		{"v0.1.0-rc.2", "v0.1.0-rc.3", false},
+		{"v0.1.0", "v0.1.0-rc.3", true},
+		{"v0.1.0-rc.3", "v0.1.0", false},
+		{"v0.1.0-rc.3", "v0.1.0-beta.9", true},
+		{"v0.1.0-rc.1.1", "v0.1.0-rc.1", true},
+		// Builds from the code after a release.
+		{"v0.1.0-rc.4", "v0.1.0-rc.3-2-g429c24e", true},
+		{"v0.1.0-rc.3", "v0.1.0-rc.3-2-g429c24e", false},
+		{"v0.1.0-rc.3-2-g429c24e", "v0.1.0-rc.3", true},
+		{"v0.1.0-rc.3-3-gabcdef0", "v0.1.0-rc.3-2-g429c24e", true},
+		{"v0.1.0-rc.2", "v0.1.0-rc.3-2-g429c24e", false},
 	} {
 		if got := Newer(tc.a, tc.b); got != tc.want {
 			t.Errorf("Newer(%s, %s) = %v", tc.a, tc.b, got)
+		}
+	}
+}
+
+func TestBase(t *testing.T) {
+	for _, tc := range []struct {
+		v, base string
+		ahead   int
+	}{
+		{"v0.1.0", "v0.1.0", 0},
+		{"v0.1.0-rc.3", "v0.1.0-rc.3", 0},
+		{"v0.1.0-rc.3-2-g429c24e", "v0.1.0-rc.3", 2},
+		{"v1.2.3-14-gdeadbeef", "v1.2.3", 14},
+		{"dev", "", 0},
+		{"429c24e", "", 0},
+	} {
+		if base, ahead := Base(tc.v), Ahead(tc.v); base != tc.base || ahead != tc.ahead {
+			t.Errorf("%s: base %q, ahead %d", tc.v, base, ahead)
 		}
 	}
 }
@@ -97,6 +130,21 @@ func TestChecker(t *testing.T) {
 	if st := dev.State(ctx, false); st.Available || st.Latest == "" {
 		t.Errorf("a development build: %+v", st)
 	}
+	// A build from the code: newer releases than the one it is built after
+	// are updates.
+	tag = "v0.3.0-rc.2"
+	after := NewChecker("v0.3.0-rc.1-4-g429c24e")
+	after.latest = c.latest
+	if st := after.State(ctx, false); !st.Available || st.Release || st.Base != "v0.3.0-rc.1" || st.Ahead != 4 {
+		t.Errorf("a build after v0.3.0-rc.1: %+v", st)
+	}
+	tag = "v0.3.0-rc.1"
+	after = NewChecker("v0.3.0-rc.1-4-g429c24e")
+	after.latest = c.latest
+	if st := after.State(ctx, false); st.Available {
+		t.Errorf("a build after the latest: %+v", st)
+	}
+	tag = "v0.3.0"
 	// The latest is this one.
 	same := NewChecker("v0.3.0")
 	same.latest = c.latest

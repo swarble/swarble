@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/swarble/swarble/internal/runner"
 	"github.com/swarble/swarble/internal/update"
@@ -105,10 +106,55 @@ func TestUpdates(t *testing.T) {
 		}
 	}
 
+	// Docker, with the clone's folder known: the command goes there first.
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", Docker: true, Clone: "/home/ada/my swarble"})
+	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && st.Command != `cd '/home/ada/my swarble' && git pull && docker compose up -d --build` || !st.Available {
+		t.Errorf("docker, with its clone: %+v", st)
+	}
+	// A build from the code after a release candidate of the latest.
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.2.0-rc.1-3-g429c24e", Docker: true})
+	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && (!st.Available || st.Release || st.Base != "v0.2.0-rc.1" || st.Ahead != 3) {
+		t.Errorf("a build after v0.2.0-rc.1: %+v", st)
+	}
+
+	// On a server, the swarble-update service installs it, as root: Swarble
+	// asks through a folder, and restarts once the service says it's done.
+	updater := t.TempDir()
+	serve := func(res update.Result) chan bool {
+		took := make(chan bool, 1)
+		go func() {
+			for range 100 {
+				if _, err := os.Stat(filepath.Join(updater, "request")); err == nil {
+					update.Take(updater)
+					update.WriteResult(updater, res)
+					took <- true
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			took <- false
+		}()
+		return took
+	}
+	restarts = 0
+	host = Host{Version: "v0.1.0", Program: "/nowhere/swarble", Updater: updater, Restart: func() { restarts++ }}
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, host)
+	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && (!st.CanInstall || st.Command != "") {
+		t.Fatalf("a server with the service: %+v", st)
+	}
+	took := serve(update.Result{Version: "v0.2.0"})
+	if w := o.do(o.admin, "POST", "/api/update", "", &answer); w.Code != http.StatusAccepted || answer.To != "v0.2.0" || !<-took || restarts != 1 {
+		t.Fatalf("install through the service: status %d, %+v, %d restarts: %s", w.Code, answer, restarts, w.Body)
+	}
+	took = serve(update.Result{Error: "couldn't download it"})
+	if w := o.do(o.admin, "POST", "/api/update", "", nil); w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "couldn't download it") || !<-took || restarts != 1 {
+		t.Fatalf("a failed install through the service: status %d, %d restarts: %s", w.Code, restarts, w.Body)
+	}
+
 	var info struct {
 		Version string `json:"version"`
 	}
-	if o.do(o.member, "GET", "/api/info", "", &info); info.Version != "dev" {
+	if o.do(o.member, "GET", "/api/info", "", &info); info.Version != "v0.1.0" {
 		t.Errorf("info's version %q", info.Version)
 	}
 }

@@ -64,7 +64,7 @@ export function Updates({ onStatus }: { onStatus: (s: UpdateStatus) => void }) {
             </div>
             {status.available ? (
               <span className="badge update-new">{t.updates.isOut(status.latest ?? '')}</span>
-            ) : status.latest && status.latest === status.current ? (
+            ) : status.latest && status.latest === status.base ? (
               <span className="badge update-latest">{t.updates.upToDate}</span>
             ) : null}
           </div>
@@ -78,7 +78,7 @@ export function Updates({ onStatus }: { onStatus: (s: UpdateStatus) => void }) {
               </button>
             </div>
           )}
-          {!status.can_install && status.how_to && (status.available || !/^v\d/.test(status.current)) && (
+          {!status.can_install && status.how_to && (status.available || !status.base) && (
             <div className="update-howto">
               <p className="small">{status.how_to}</p>
               {status.command && <CopyField value={status.command} label={t.updates.command} />}
@@ -128,25 +128,22 @@ function UpdateLine({ status }: { status: UpdateStatus }) {
       {t.updates.whatsNew} <ExternalIcon size={12} />
     </a>
   )
+  // A build from the code after a release says which.
+  const built = !status.release && status.base ? <>{t.updates.builtAfter(status.base, status.ahead ?? 0)} </> : null
   if (status.available) {
     return (
       <p className="banner info">
         <span>
+          {built}
           {t.updates.swarbleIsOut(<strong>{status.latest}</strong>)} {notes}
         </span>
       </p>
     )
   }
-  if (!/^v\d/.test(status.current)) {
-    return (
-      <p className="muted small">
-        {t.updates.latestIs(status.latest)} {notes}
-      </p>
-    )
-  }
   return (
     <p className="muted small">
-      {status.current === status.latest ? t.updates.isLatest : t.updates.latestIs(status.latest)} {notes}
+      {built}
+      {status.release && status.current === status.latest ? t.updates.isLatest : t.updates.latestIs(status.latest)} {notes}
     </p>
   )
 }

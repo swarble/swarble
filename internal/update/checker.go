@@ -25,9 +25,16 @@ const (
 
 // State is what Swarble knows of its releases, for the web UI.
 type State struct {
-	// Current is this swarble's version: a release's tag, or dev for a
-	// development build.
+	// Current is this swarble's version: a release's tag, a build from the
+	// code after one (v0.1.0-rc.3-2-g429c24e), or dev for a development
+	// build.
 	Current string `json:"current"`
+	// Release is true when Current is a release's.
+	Release bool `json:"release"`
+	// Base is the release Current is, or is built after; "" for dev.
+	Base string `json:"base,omitempty"`
+	// Ahead is how many changes Current is built after Base.
+	Ahead int `json:"ahead,omitempty"`
 	// Latest is the latest release's tag, once a check found it.
 	Latest string `json:"latest,omitempty"`
 	// Notes is the address of the latest release's page: what changed.
@@ -117,8 +124,8 @@ func (c *Checker) Cached(ctx context.Context) State {
 // The caller holds mu.
 func (c *Checker) said(lang string) State {
 	st := c.state
-	st.Current = c.current
-	st.Available = st.Latest != "" && IsRelease(c.current) && Newer(st.Latest, c.current)
+	st.Current, st.Release, st.Base, st.Ahead = c.current, IsRelease(c.current), Base(c.current), Ahead(c.current)
+	st.Available = st.Latest != "" && Newer(st.Latest, c.current)
 	if c.failed != nil {
 		st.Error = i18n.Text(lang, c.failed)
 	}
