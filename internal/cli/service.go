@@ -166,7 +166,7 @@ func binFolder() string { return filepath.Join(home(), ".local", "bin") }
 
 func installCmd(b Build, args []string) error {
 	fs := flags("install", "Usage: swarble install [flags]\n\nOn a Mac: puts the swarble command in "+binFolder()+", runs Swarble as a background service that starts when you log in, "+
-		"and opens it in the browser. If it isn't set up yet, it asks whether to set it up here, in the terminal. Run it again to update it.\n\n"+
+		"links it into a folder your terminal looks in (/usr/local/bin, or Homebrew's), and opens it in the browser. If it isn't set up yet, it asks whether to set it up here, in the terminal. Run it again to update it.\n\n"+
 		"On a Linux server, install.sh installs Swarble.")
 	noOpen := fs.Bool("no-open", false, "don't open it in the browser")
 	if err := noArgs(fs, args); err != nil {
@@ -194,7 +194,12 @@ func install(b Build, c Config, askSetup, open bool) error {
 		return err
 	}
 	fmt.Printf("Swarble runs in the background now, and starts whenever you log in.\n  The swarble command: %s\n  The service: %s\n  Its log: %s\n", bin, svc.file(), svc.logFile())
-	if !onPath(filepath.Dir(bin)) {
+	if runtime.GOOS == "darwin" {
+		// So that swarble works when typed, in this terminal too.
+		if err := typeable(bin, askSetup && newPrompter().terminal); err != nil {
+			fmt.Printf("  Typing swarble in a terminal may not find it: %v. Add %s to your PATH.\n", err, filepath.Dir(bin))
+		}
+	} else if !onPath(filepath.Dir(bin)) {
 		fmt.Printf("\n%s isn't on your PATH: add it, to type swarble in a new terminal:\n  echo 'export PATH=\"%s:$PATH\"' >> ~/.zshrc\n", filepath.Dir(bin), filepath.Dir(bin))
 	}
 	state, err := waitUp(c, 20*time.Second)

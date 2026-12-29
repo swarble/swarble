@@ -980,6 +980,59 @@ code {
   width: min(620px, 100%);
 }
 
+/* Setup's AI step: what agents think with, four to pick from, then its
+   steps, as on Settings → AI. */
+.setup-ai {
+  display: grid;
+  gap: 18px;
+}
+
+.setup-ai-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.setup-ai-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.setup-ai-choice.is-picked {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-bg);
+}
+
+.setup-ai-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-ai-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.setup-ai-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setup-ai-choice small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
 .gate-card .logo {
   width: 44px;
   height: 44px;

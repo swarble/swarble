@@ -75,6 +75,10 @@ func (s *server) getUpdate(c *gin.Context) {
 	c.JSON(http.StatusOK, s.updateStatus(i18n.Language(ctx), st, on))
 }
 
+// dockerUpdate builds Swarble's image again, with the latest release's
+// swarble and the runners' latest versions, and starts it.
+const dockerUpdate = "docker compose build --pull && docker compose up -d"
+
 // updateStatus adds to st whether Swarble can install a release itself
 // here, and if it can't, how to, in language lang.
 func (s *server) updateStatus(lang string, st update.State, on bool) updateStatus {
@@ -82,11 +86,11 @@ func (s *server) updateStatus(lang string, st update.State, on bool) updateStatu
 	_, out.App = s.macApp(lang)
 	switch {
 	case s.host.Docker && s.host.Clone != "":
-		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. Run this on the computer Docker runs on: it gets the latest code in your clone of Swarble’s repository and builds the image again. The data stays, in its volume.")
-		out.Command = "cd " + shellQuote(s.host.Clone) + " && git pull && docker compose up -d --build"
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. Run this on the computer Docker runs on: it builds the image again with the latest release of Swarble, downloaded from GitHub, and starts it. The data stays, in its volume.")
+		out.Command = "cd " + shellQuote(s.host.Clone) + " && " + dockerUpdate
 	case s.host.Docker:
-		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. In the clone of Swarble’s repository, get the latest code and build the image again: the data stays, in its volume.")
-		out.Command = "git pull && docker compose up -d --build"
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. In the folder of Swarble’s compose.yaml, build the image again with the latest release of Swarble, downloaded from GitHub, and start it: the data stays, in its volume.")
+		out.Command = dockerUpdate
 	case !update.IsRelease(st.Current):
 		out.HowTo = i18n.Sprintf(lang, "This Swarble is a development build, made from the code. Get the latest code and build it again.")
 		out.Command = "git pull && make"

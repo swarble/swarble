@@ -25,9 +25,14 @@ To work on the UI with hot reload, run Swarble, then `npm run dev` in `web/`: Vi
 | `make install` | builds, then installs it on this Mac as a background service, as install.sh does |
 | `make test` | `go vet`, the Go tests, the UI's type check, and `npm run i18n:check` (see Languages) |
 | `make linux`, `make mac` | `swarble-linux-amd64`, `swarble-linux-arm64`, `swarble-darwin-arm64` and `swarble-darwin-amd64` |
-| `make docker` | the Docker image, `swarble:$(VERSION)` |
+| `make docker` | the Docker image, `swarble:$(VERSION)`, with the web UI and `swarble` built from this folder |
 
 `VERSION` names a build (`swarble version`): `dev` unless you set it.
+
+`docker compose build` puts a release's `swarble` in the image, downloaded from GitHub: the latest, or the one
+`SWARBLE_VERSION` names. To try a change in Docker, `make docker` passes the build argument `SWARBLE_FROM=source`
+instead, and the version inside is what `git describe` says, unless `VERSION` is set. Compose runs that image when
+told its tag, without `--build`: `SWARBLE_VERSION=dev docker compose up -d`.
 
 ## How the code is laid out
 
@@ -38,7 +43,7 @@ add its own model, store and handler files rather than growing shared ones.
 | Path | |
 | --- | --- |
 | `main.go` | the binary: the web UI and templates it carries, then `internal/cli` |
-| `internal/cli` | the `swarble` command. `cli.go` lists the commands; `config.go` keeps the settings; `serve.go` runs the server (flags, startup, HTTP or HTTPS, shutdown), and `restart.go` starts it again; `setup.go` and `password.go` set it up and let someone back in; `doctor.go` checks the computer, and `update.go` puts the latest release in place (with `internal/update`); `service.go` installs, starts and stops the background service, with `service_darwin.go` (launchd) and `service_linux.go` (systemd); `status.go` says how it is and opens it |
+| `internal/cli` | the `swarble` command. `cli.go` lists the commands; `config.go` keeps the settings; `serve.go` runs the server (flags, startup, HTTP or HTTPS, shutdown), and `restart.go` starts it again; `setup.go` and `password.go` set it up and let someone back in; `doctor.go` checks the computer, and `update.go` puts the latest release in place (with `internal/update`); `service.go` installs, starts and stops the background service, with `service_darwin.go` (launchd) and `service_linux.go` (systemd), and `command.go` makes `swarble` a command a Mac's terminals find (a link in `/usr/local/bin` or Homebrew's folder, or else a line in the shell's profile); `status.go` says how it is and opens it |
 | `internal/i18n` | the server's words in the company's language: `i18n.go` says a message (`Sprintf`, `Errorf`, `Text`) in the language of the request, from the catalogs in `locales/` (see Languages) |
 | `internal/update` | Swarble's releases: `update.go` finds the latest one on GitHub and puts it in this swarble's place, for `swarble update` and the web UI; `checker.go` remembers the latest, for Settings → Updates (at most a check a day, nothing sent about the installation); `macapp.go` knows which Swarble for Mac goes with this swarble (`MacApp`), and puts it in place of an older app |
 | `internal/models` | the data every part shares: `Agent`, `Skill`, `Template`, `Tool`, `Access`, `RunnerInfo`, `Provider`, `Secret`, `Repository`, `Integration`, `User` (with the roles), `Org`, `Invite`, `Run`, `Question`, `Message`, `Unread`, `Schedule`, `Event`, `MemoryFile`, `AgentMemory`, `MemoryBudget`, `MemoryHit`, `NoteVersion`, `Librarian`, `Suggestion`, `Rules`, `File` |
@@ -51,7 +56,7 @@ add its own model, store and handler files rather than growing shared ones.
 | `web/` | the UI: React, TypeScript, Vite. `App.tsx` is the routes and the sidebar, then a file per page (`Home.tsx` and `Post.tsx`, with `PostCard.tsx` the card of a post they share, `Questions.tsx` agents' questions, and `Runs.tsx` the box that posts a task or a message, `OfficePage.tsx`, `Schedules.tsx`, `NewAgent.tsx`, `AgentPage.tsx`, `Settings.tsx` and its sections, with `Integrations.tsx`, `IntegrationForms.tsx` and `IntegrationMarks.tsx` the integrations'); `cron.ts` turns a schedule's form into its cron expression and back; `AgentFields.tsx` has the parts of an agent's form, and `FacePicker.tsx` its face and color; `Restart.tsx` restarts Swarble, and `Updates.tsx` is Settings → Updates; `office/` is the office view, its room, furniture, people and their strolls, and its sounds (`sounds.ts`), and `AgentCard.tsx` the card an agent's click opens, `PersonCard.tsx` a person's; `roles.ts` says what each role may do, and `peopleContext.ts` holds the people and the person signed in; `i18n/` has the UI's words (see Languages); `modules/` has the modules' pages, a folder each, with `contract.ts` what they are given and give (their pages, their group of the main menu, their tab of an agent's page) and `index.ts` their list, and `ModuleSettings.tsx` is Settings → Modules |
 | `templates/` | the agent templates: none ships in this version, so a new agent starts blank. A folder added here (see [`templates/README.md`](templates/README.md)) brings the new-agent gallery back; `internal/store/testdata/templates` holds the tests' |
 | `install.sh` | installs Swarble on a Mac, or on a Linux server |
-| `Dockerfile`, `compose.yaml` | Swarble's Docker image, with Claude Code, Codex and opencode in it, and how to run it (see the docs' Docker page) |
+| `Dockerfile`, `compose.yaml` | Swarble's Docker image and how to run it (see the docs' Docker page): a release's `swarble` (`SWARBLE_FROM=release`, the default) or one built from this folder (`SWARBLE_FROM=source`), then Claude Code, Codex and opencode, installed after it so that a new release brings their new versions |
 
 ## Languages
 
@@ -108,7 +113,9 @@ macOS, and publish a release with the four binaries. That is the whole release:
 
 - `install.sh` downloads the latest release's binary for the computer it runs on;
 - `swarble update` and Settings → Updates find the latest release the same way (GitHub's `releases/latest`), so every
-  Swarble with the update check on sees the new version within a day, and its admins can install it with one click.
+  Swarble with the update check on sees the new version within a day, and its admins can install it with one click;
+- the Docker image downloads the latest release's Linux binary each time it is built, so `docker compose build --pull`
+  picks the new one up.
 
 Write what changed in the release's notes on GitHub: Settings → Updates links to them as "What's new".
 

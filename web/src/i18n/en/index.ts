@@ -14,6 +14,7 @@ import { artifacts } from './artifacts'
 import { auth } from './auth'
 import { companyFiles } from './companyFiles'
 import { facePicker } from './facePicker'
+import { firstAgent } from './firstAgent'
 import { files } from './files'
 import { home } from './home'
 import { integrationForms } from './integrationForms'
@@ -65,6 +66,7 @@ export const en = {
   auth,
   companyFiles,
   facePicker,
+  firstAgent,
   files,
   home,
   integrationForms,

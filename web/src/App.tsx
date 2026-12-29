@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { api, signedOut, type Agent, type Info, type Language, type State, type UpdateStatus, type User } from './api'
 import { browserLanguage, setLanguage, t } from './i18n'
 import { MeContext, PeopleContext } from './peopleContext'
+import { useInfo } from './useInfo'
 import { PersonCard, PersonCardContext } from './PersonCard'
 import { can, roleName } from './roles'
 import { AgentPage, agentTabs, type AgentTab } from './AgentPage'
@@ -160,7 +161,7 @@ export default function App() {
     if (next !== undefined) go(next)
   }
   if (state.setup_needed)
-    return <Setup languages={state.languages} language={browserLanguage(state.languages.map((l) => l.code))} onDone={(user) => signedIn(user, '#/settings/ai')} />
+    return <Setup languages={state.languages} language={browserLanguage(state.languages.map((l) => l.code))} onDone={(user) => signedIn(user, '#/office')} />
   if (!state.user) {
     if (route.page === 'join') return <Join token={route.token} onDone={(user) => signedIn(user, '#/')} />
     return <SignIn company={state.company} onDone={(user) => signedIn(user)} />
@@ -216,7 +217,8 @@ function Shell({
   onReset: () => void
 }) {
   const [agents, setAgents] = useState<Agent[] | null>(null)
-  const [info, setInfo] = useState<Info | null>(null)
+  // What an agent can run on and do (see useInfo).
+  const [info, reloadInfo] = useInfo()
   const [people, setPeople] = useState<User[]>([])
   // The person whose card is open, and where it points.
   const [personCard, setPersonCard] = useState<{ id: number; anchor: DOMRect } | null>(null)
@@ -237,28 +239,6 @@ function Shell({
       ),
     [],
   )
-  // What an agent can run on and do. A runner not checked lately is checked
-  // in the background, and says checking: ask again until it is done. An
-  // answer to an older question never replaces a newer one.
-  const infoAsk = useRef({ asked: 0, shown: 0, timer: 0 })
-  const reloadInfo = useCallback((fresh = false) => {
-    const load = (fresh: boolean): Promise<void> => {
-      const ask = infoAsk.current
-      const n = ++ask.asked
-      return api.info(fresh).then(
-        (i) => {
-          if (n < ask.shown) return
-          ask.shown = n
-          setInfo(i)
-          window.clearTimeout(ask.timer)
-          if (i.runners.some((r) => r.checking)) ask.timer = window.setTimeout(() => load(false), 700)
-        },
-        () => {},
-      )
-    }
-    return load(fresh)
-  }, [])
-  useEffect(() => () => window.clearTimeout(infoAsk.current.timer), [])
   // The people of the office, for their faces and names: read again when someone's profile changes.
   const reloadPeople = useCallback(() => api.users().then(setPeople, () => {}), [])
   useEffect(() => {

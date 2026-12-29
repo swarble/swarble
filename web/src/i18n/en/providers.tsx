@@ -88,15 +88,14 @@ export const providers = {
     off: 'Turned off: its agents wait until it is on again.',
     /** runner is the runner's name: the switch's label. */
     switchOn: (runner: string) => `${runner} on`,
-    switchNotInstalled: (runner: string) => `${runner} isn’t installed`,
-    switchNotReady: (runner: string) => `${runner} has nothing to think with yet`,
+    switchSetUp: (runner: string) => `Set up ${runner}`,
   },
 
   // Installing a runner: the first step.
   install: {
     /** version is the version installed, '' if it said none. */
     installed: (version: string) => (version ? `Installed: ${version}.` : 'Installed.'),
-    inImage: 'It comes with Swarble’s Docker image: building the image again updates it.',
+    inImage: 'It comes with Swarble’s Docker image: updating Swarble updates it.',
     /** runner is the runner's name: the button that installs it. */
     button: (runner: string) => `Install ${runner}`,
     installing: 'Installing…',
@@ -123,6 +122,19 @@ export const providers = {
     signedInAs: (account: ReactNode) => <>Signed in as {account}.</>,
     signedInTo: (providers: string[]) => `Signed in to ${providers.join(', ')}.`,
     inUse: 'In use',
+  },
+
+  // Setup's AI step: a simpler Settings → AI.
+  setup: {
+    pick: 'What your agents think with',
+    claude: { title: 'Claude', about: 'Anthropic’s models, through Claude Code.' },
+    gpt: { title: 'GPT', about: 'OpenAI’s models, through Codex.' },
+    gemini: { title: 'Gemini', about: 'Google’s models, through opencode.' },
+    local: { title: 'Local models', about: 'Open models on a computer of yours, through Ollama.' },
+    key: 'Add the company’s API key',
+    address: 'Set the address of Ollama',
+    skip: 'Skip for now',
+    next: 'Next',
   },
 
   // Choosing how a runner pays: one of two.

@@ -164,7 +164,7 @@ func TestUpdateRefuses(t *testing.T) {
 		t.Errorf("a development build: %v", err)
 	}
 	t.Setenv("SWARBLE_DOCKER", "1")
-	if err := updateCmd(Build{Version: "v0.1.0"}, nil); err == nil || !strings.Contains(err.Error(), "docker compose up -d --build") {
+	if err := updateCmd(Build{Version: "v0.1.0"}, nil); err == nil || !strings.Contains(err.Error(), "docker compose build --pull && docker compose up -d") {
 		t.Errorf("in Docker: %v", err)
 	}
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { api, type Language, type Role, type User } from './api'
+import { FirstAgent } from './FirstAgent'
+import { SetupAI, type Thinks } from './Providers'
+import { useInfo } from './useInfo'
 import { setLanguage, t } from './i18n'
 import { AlertIcon, CheckIcon, Logo } from './icons'
 import { roleWithArticle } from './roles'
@@ -45,16 +48,25 @@ function useForm<T extends Record<string, string>>(initial: T) {
 }
 
 // Setup sets up a new Swarble, in steps: the company (its name, and its
-// language, which the page turns to as soon as it is picked), then its
-// owner's admin account. The last step, AI, is Settings → AI, where the
-// owner lands once signed in.
+// language, which the page turns to as soon as it is picked); its owner's
+// admin account, which signs them in; what agents think with, a simpler
+// Settings → AI; and the first agent, the office manager, whose name and
+// face the owner picks. The last two can be skipped. onDone opens the
+// office.
 export function Setup({ languages, language, onDone }: { languages: Language[]; language: string; onDone: (u: User) => void }) {
   const { form, setForm, field, saving, error, send } = useForm({ company: '', language, name: '', email: '', password: '' })
-  const [step, setStep] = useState<1 | 2>(1)
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
+  // The owner, once the admin account is made; and what agents can run on.
+  const [owner, setOwner] = useState<User | null>(null)
+  const [info, reloadInfo] = useInfo()
+  const [thinks, setThinks] = useState<Thinks | null>(null)
+  useEffect(() => {
+    if (owner) reloadInfo()
+  }, [owner, reloadInfo])
   return (
     <Gate wide>
       <ol className="steps" aria-label={t.auth.steps}>
-        {[t.auth.stepCompany, t.auth.stepAdmin, t.auth.stepAI].map((label, i) => (
+        {[t.auth.stepCompany, t.auth.stepAdmin, t.auth.stepAI, t.auth.stepAgent].map((label, i) => (
           <li key={label} aria-current={step === i + 1 ? 'step' : undefined} className={step > i + 1 ? 'done' : undefined}>
             <span className="step-dot">{step > i + 1 ? <CheckIcon size={13} /> : i + 1}</span>
             {label}
@@ -91,8 +103,33 @@ export function Setup({ languages, language, onDone }: { languages: Language[]; 
             <button className="primary">{t.auth.next}</button>
           </div>
         </form>
+      ) : step === 3 ? (
+        <div className="form">
+          <header>
+            <h1>{t.auth.aiTitle}</h1>
+            <p className="muted">{t.auth.aiAbout}</p>
+          </header>
+          <SetupAI
+            info={info}
+            onChanged={reloadInfo}
+            onDone={(picked) => {
+              setThinks(picked)
+              setStep(4)
+            }}
+          />
+        </div>
+      ) : step === 4 ? (
+        <FirstAgent info={info} company={form.company} thinks={thinks} onDone={() => owner && onDone(owner)} />
       ) : (
-        <form className="form" onSubmit={(e) => send(e, async () => onDone((await api.setup(form)).user))}>
+        <form
+          className="form"
+          onSubmit={(e) =>
+            send(e, async () => {
+              setOwner((await api.setup(form)).user)
+              setStep(3)
+            })
+          }
+        >
           <header>
             <h1>{t.auth.adminTitle}</h1>
             <p className="muted">{t.auth.adminAbout(form.company)}</p>

@@ -12,8 +12,23 @@
 
 ARG GO_VERSION=1.25
 ARG NODE_VERSION=22
+# Where the swarble command comes from: release, the build of a release of
+# Swarble, from GitHub (SWARBLE_VERSION names one, like v0.1.0; the latest
+# by default); or source, built from this folder, to work on Swarble (make
+# docker).
+ARG SWARBLE_FROM=release
 
-# The web UI.
+# A release's swarble. The latest is always fetched, so that building the
+# image again finds a new one; a version named is fetched instead.
+FROM alpine:3 AS swarble-release
+ARG TARGETARCH
+ARG SWARBLE_VERSION=latest
+ADD --chmod=755 https://github.com/swarble/swarble/releases/latest/download/swarble-linux-${TARGETARCH} /latest/swarble
+RUN if [ "$SWARBLE_VERSION" = latest ]; then mv /latest/swarble /swarble; \
+    else wget -qO /swarble "https://github.com/swarble/swarble/releases/download/$SWARBLE_VERSION/swarble-linux-$TARGETARCH" && chmod 755 /swarble; fi \
+    && /swarble version
+
+# Or swarble built from this folder: first the web UI.
 FROM node:${NODE_VERSION}-bookworm-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -21,8 +36,8 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-# The swarble command. SQLite is pure Go: no cgo.
-FROM golang:${GO_VERSION}-bookworm AS build
+# Then the swarble command. SQLite is pure Go: no cgo.
+FROM golang:${GO_VERSION}-bookworm AS swarble-source
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -34,7 +49,10 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION
 RUN version="${VERSION:-$(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo dev)}" \
     && echo "Swarble $version" \
-    && CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /out/swarble .
+    && CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /swarble .
+
+# The one SWARBLE_FROM picks.
+FROM swarble-${SWARBLE_FROM} AS swarble
 
 # What runs. Node.js is there for the browser's MCP server (npx); git for
 # the code repositories; curl for the runners' installers; the rest for
@@ -43,6 +61,9 @@ FROM node:${NODE_VERSION}-bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client python3 ripgrep tini \
     && rm -rf /var/lib/apt/lists/*
+# Swarble. The runners come after it: a new release of Swarble brings their
+# new versions too.
+COPY --from=swarble /swarble /usr/local/bin/swarble
 
 # Claude Code and Codex, the runners of Anthropic and OpenAI, where every
 # user finds them, out of the volume. CLAUDE_VERSION and CODEX_VERSION pin a
@@ -71,7 +92,6 @@ RUN if [ "$WITH_CHROME" = "true" ]; then \
         npx -y playwright install --with-deps chrome && rm -rf /var/lib/apt/lists/* /root/.npm; \
     fi
 
-COPY --from=build /out/swarble /usr/local/bin/swarble
 
 # Swarble, and the agents, run as swarble: a user of the container's own.
 RUN useradd --create-home --shell /bin/bash swarble

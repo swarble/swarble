@@ -84,8 +84,9 @@ export function AgentPage({
     </a>
   )
 
+  // As wide as its posts, from its name to its activities.
   return (
-    <div className="page">
+    <div className="page page-narrow">
       <header className="page-head">
         <div className="agent-head">
           <AgentFace agent={agent} />

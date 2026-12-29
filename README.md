@@ -36,8 +36,8 @@ work, answer when they ask, and keep everything they make. It all runs on a comp
 curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | bash
 ```
 
-That's it on a Mac. Swarble opens in your browser, asks for your company's name, and you make your first agent.
-[Servers and Docker](#install) are one command too.
+That's it on a Mac. Swarble opens in your browser, asks for your company's name and which AI to use, and you hire your
+first agent. [Servers and Docker](#install) are one command too.
 
 ## Swarble is for you if
 
@@ -116,7 +116,7 @@ agent suggests tidy-ups every week.
 | 🤝 **Agents work together** | An agent hands a colleague part of a task, or asks it something, in the same post. A manager agent runs the work of its team. |
 | 🔌 **Integrations** | Jira, GitHub, Google Calendar, Apple Calendar (CalDAV), Google Analytics, email (IMAP), Slack and Telegram. Agents use them through tools; tokens never reach the agents. |
 | 🧑‍💻 **Code repositories** | Each agent works in its own copy of your repositories, brought up to date before every task. |
-| 🛡️ **Computer access** | You decide what agents may do: which files, which commands (in a sandbox or not), which websites, and a browser. |
+| 🛡️ **Computer access** | You decide what agents may do: which files, which programs (in a sandbox, or with full access), which websites, and a browser. |
 | 💸 **Budgets** | A monthly limit for the whole company and for each agent. Once it is spent, work waits for next month. |
 | 👥 **People and roles** | Invite your team by link: owners, admins, editors and users. Agents know who everyone is and who asked. |
 | 📁 **Shared files** | One folder for people and agents: uploads, attachments, and everything agents make. |
@@ -156,10 +156,11 @@ curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | s
 git clone https://github.com/swarble/swarble && cd swarble && docker compose up -d --build
 ```
 
-The Docker image always comes with all three runners, Claude Code, Codex and opencode, so an API key added in
-Settings → AI is all an agent needs. install.sh asks whether to install Claude Code and Codex (on a server it always
-installs opencode), or installs them with `--with-claude` and `--with-codex`. Wherever Swarble runs, an admin can add
-a missing one later with a click: **Install**, in the runner's card on Settings → AI.
+The Docker image is built from the latest release, downloaded from GitHub, and always comes with all three runners,
+Claude Code, Codex and opencode, so an API key added in Settings → AI is all an agent needs. install.sh asks whether
+to install Claude Code and Codex (on a server it always installs opencode), or installs them with `--with-claude` and
+`--with-codex`. Wherever Swarble runs, an admin can add a missing one later with a click: **Install**, in the
+runner's card on Settings → AI.
 
 Then open Swarble and set it up right away: the first person to open a new Swarble becomes its owner. The
 [quick start](https://docs.swarble.com/start/quick-start/) walks through your first agent and first task, and the
@@ -200,14 +201,15 @@ No. A Mac on your desk is enough. When the team grows, the same script sets Swar
 <summary><strong>How do I update it?</strong></summary>
 
 Admins see "Swarble vX is out" in the sidebar and update from Settings → Updates with one click. From a terminal,
-`swarble update` does the same; in Docker, `git pull && docker compose up -d --build`.
+`swarble update` does the same; in Docker, `docker compose build --pull && docker compose up -d` in the clone's folder.
 </details>
 
 <details>
 <summary><strong>Where are the agent templates?</strong></summary>
 
-This version starts every agent blank: you give it a name, instructions and skills in a few steps. The template
-gallery returns as soon as templates are added to [`templates/`](templates).
+Apart from the office manager that setup offers to hire, this version starts every agent blank: you give it a name,
+instructions and skills in a few steps. The template gallery returns as soon as templates are added to
+[`templates/`](templates).
 </details>
 
 ## Contributing

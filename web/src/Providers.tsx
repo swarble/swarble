@@ -133,81 +133,21 @@ type Page = {
 // Providers is the admins' section of AI: a card for each runner, how it
 // stands, and the steps to make it ready. Claude Code and Codex, the
 // runners of Anthropic and OpenAI, come first: install it, then pay with a
-// plan of yours or the company's API key. Then opencode, which runs every
-// provider's models with their keys, and open models on Ollama.
+// plan of yours or the company's API key. Then opencode, which runs
+// Gemini with the company's Google key, and open models on Ollama.
 export function Providers({ info, onChanged, hasAgents }: { info: Info | null; onChanged: (fresh?: boolean) => void; hasAgents: boolean }) {
-  const [providers, setProviders] = useState<Provider[]>([])
-  // The dialog open: the provider whose key or address it adds or changes.
-  const [editing, setEditing] = useState<string | null>(null)
+  const { page, dialog, error } = usePage(info, onChanged, hasAgents)
   const [checking, setChecking] = useState(false)
-  const [error, setError] = useState('')
-  const [install, setInstall] = useState<RunnerInstall | null>(null)
-  const [signIn, setSignIn] = useState<RunnerSignIn | null>(null)
-
-  const load = useCallback(() => api.providers().then(setProviders, (e: Error) => setError(e.message)), [])
-  useEffect(() => {
-    load()
-    api.runnerInstall().then(setInstall, () => {})
-    api.runnerSignIn().then(setSignIn, () => {})
-  }, [load])
-  // While a runner installs, ask how it goes each second; once it is done,
-  // check the runners again, which finds it.
-  useEffect(() => {
-    if (!install?.running) return
-    const timer = setTimeout(async () => {
-      const next = await api.runnerInstall().catch(() => install)
-      setInstall(next)
-      if (next && !next.running) onChanged(true)
-    }, 1000)
-    return () => clearTimeout(timer)
-  }, [install, onChanged])
-  // While a runner signs in, ask how it goes each second, as the person
-  // signs in on its page; once it is done, check the runners again.
-  useEffect(() => {
-    if (!signIn?.running) return
-    const timer = setTimeout(async () => {
-      const next = await api.runnerSignIn().catch(() => signIn)
-      setSignIn(next)
-      if (!next?.running) onChanged(true)
-    }, 1000)
-    return () => clearTimeout(timer)
-  }, [signIn, onChanged])
-
-  const changed = () => {
-    load()
-    onChanged()
-  }
   async function checkAgain() {
     setChecking(true)
     await Promise.resolve(onChanged(true))
     setTimeout(() => setChecking(false), 600)
   }
-  if (!info) return null
+  if (!page) return null
 
-  const page: Page = {
-    info,
-    install,
-    onInstall: async (id) => setInstall(await api.installRunner(id)),
-    signIn,
-    signInActions: {
-      start: async (id) => setSignIn(await api.signInRunner(id)),
-      paste: async (id, code) => setSignIn(await api.pasteSignInCode(id, code)),
-      cancel: async (id) => {
-        await api.cancelSignIn(id).catch(() => {})
-        setSignIn(null)
-      },
-    },
-    onChanged,
-    provider: (id) => providers.find((p) => p.id === id),
-    answering: (id) => !!info.providers.find((p) => p.id === id)?.ready,
-    usedBy: (id) => t.providers.or(info.runners.filter((r) => r.providers.includes(id)).map((r) => r.name)),
-    edit: setEditing,
-    onRemoved: changed,
-  }
-  const runner = (id: string) => info.runners.find((r) => r.id === id)
+  const runner = (id: string) => page.info.runners.find((r) => r.id === id)
   const opencode = runner('opencode')
-  const anyReady = info.runners.some((r) => Object.values(r.ready).some(Boolean))
-  const edited = editing ? page.provider(editing) : undefined
+  const anyReady = page.info.runners.some((r) => Object.values(r.ready).some(Boolean))
 
   return (
     <section className="settings-section">
@@ -242,17 +182,149 @@ export function Providers({ info, onChanged, hasAgents }: { info: Info | null; o
         </>
       )}
       <p className="muted small">{t.providers.page.keysNote}</p>
-
-      {edited && (
-        <KeyDialog
-          provider={edited}
-          usedBy={page.usedBy(edited.id)}
-          hasAgents={hasAgents}
-          onSaved={changed}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {dialog}
     </section>
+  )
+}
+
+// usePage is what the cards of Settings → AI share, and setup's AI step
+// (see Page): the company's providers; the install and the sign-in of a
+// runner going on, which it follows each second, checking the runners again
+// once each ends; and the dialog that adds a provider's key or address, or
+// changes it, while one is open. page is null until info is there.
+function usePage(info: Info | null, onChanged: (fresh?: boolean) => void, hasAgents: boolean) {
+  const [providers, setProviders] = useState<Provider[]>([])
+  // The dialog open: the provider whose key or address it adds or changes.
+  const [editing, setEditing] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [install, setInstall] = useState<RunnerInstall | null>(null)
+  const [signIn, setSignIn] = useState<RunnerSignIn | null>(null)
+
+  const load = useCallback(() => api.providers().then(setProviders, (e: Error) => setError(e.message)), [])
+  useEffect(() => {
+    load()
+    api.runnerInstall().then(setInstall, () => {})
+    api.runnerSignIn().then(setSignIn, () => {})
+  }, [load])
+  useEffect(() => {
+    if (!install?.running) return
+    const timer = setTimeout(async () => {
+      const next = await api.runnerInstall().catch(() => install)
+      setInstall(next)
+      if (next && !next.running) onChanged(true)
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [install, onChanged])
+  useEffect(() => {
+    if (!signIn?.running) return
+    const timer = setTimeout(async () => {
+      const next = await api.runnerSignIn().catch(() => signIn)
+      setSignIn(next)
+      if (!next?.running) onChanged(true)
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [signIn, onChanged])
+
+  const changed = () => {
+    load()
+    onChanged()
+  }
+  if (!info) return { page: null, dialog: null, error }
+  const page: Page = {
+    info,
+    install,
+    onInstall: async (id) => setInstall(await api.installRunner(id)),
+    signIn,
+    signInActions: {
+      start: async (id) => setSignIn(await api.signInRunner(id)),
+      paste: async (id, code) => setSignIn(await api.pasteSignInCode(id, code)),
+      cancel: async (id) => {
+        await api.cancelSignIn(id).catch(() => {})
+        setSignIn(null)
+      },
+    },
+    onChanged,
+    provider: (id) => providers.find((p) => p.id === id),
+    answering: (id) => !!info.providers.find((p) => p.id === id)?.ready,
+    usedBy: (id) => t.providers.or(info.runners.filter((r) => r.providers.includes(id)).map((r) => r.name)),
+    edit: setEditing,
+    onRemoved: changed,
+  }
+  const edited = editing ? page.provider(editing) : undefined
+  const dialog = edited ? (
+    <KeyDialog provider={edited} usedBy={page.usedBy(edited.id)} hasAgents={hasAgents} onSaved={changed} onClose={() => setEditing(null)} />
+  ) : null
+  return { page, dialog, error }
+}
+
+// What setup's AI step offers: what agents think with, the runner that
+// runs it, and its words.
+const setupChoices = () => [
+  { provider: 'anthropic', runner: 'claude', ...t.providers.setup.claude, letter: 'C', tone: 'amber', logo: ClaudeLogo as Logo | undefined },
+  { provider: 'openai', runner: 'codex', ...t.providers.setup.gpt, letter: 'G', tone: 'green', logo: undefined },
+  { provider: 'google', runner: 'opencode', ...t.providers.setup.gemini, letter: 'G', tone: 'blue', logo: GeminiLogo },
+  { provider: 'ollama', runner: 'opencode', ...t.providers.setup.local, letter: 'L', tone: 'slate', logo: OllamaLogo },
+]
+
+// Thinks is what an agent thinks with: a runner, and a provider it runs.
+export type Thinks = { runner: string; provider: string }
+
+// SetupAI is setup's AI step, a simpler Settings → AI: the owner picks what
+// agents think with, then sets it up as its card would. Its runner is
+// installed with a click if it isn't; then Claude and GPT pay with a plan
+// signed in to, or the company's API key, and Gemini takes a key, local
+// models an address. onDone says what was set up, or null to skip it.
+export function SetupAI({ info, onChanged, onDone }: { info: Info | null; onChanged: (fresh?: boolean) => void; onDone: (thinks: Thinks | null) => void }) {
+  const { page, dialog, error } = usePage(info, onChanged, false)
+  const [picked, setPicked] = useState('anthropic')
+  if (!page) return <p className="muted">{t.common.loading}</p>
+  const choices = setupChoices()
+  const c = choices.find((x) => x.provider === picked) ?? choices[0]
+  const r = page.info.runners.find((x) => x.id === c.runner)
+  const done = !!r?.ready[c.provider]
+  const s = t.providers.setup
+  return (
+    <div className="setup-ai">
+      <div className="setup-ai-choices" role="radiogroup" aria-label={s.pick}>
+        {choices.map((x) => (
+          <label key={x.provider} className={`setup-ai-choice${picked === x.provider ? ' is-picked' : ''}`}>
+            <input type="radio" name="setup-ai" checked={picked === x.provider} onChange={() => setPicked(x.provider)} />
+            <Tile letter={x.letter} tone={x.tone} logo={x.logo} />
+            <span>
+              <strong>{x.title}</strong>
+              <small>{x.about}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      {r && (
+        <ol className="ai-steps">
+          <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
+            <InstallStep runner={r} page={page} />
+          </Step>
+          {r.path &&
+            (r.sign_in?.provider === c.provider ? (
+              <Step n={2} done={done} title={t.providers.steps.pay}>
+                <PayChoice runner={r} provider={c.provider} others={[]} page={page} />
+              </Step>
+            ) : (
+              <Step n={2} done={done} title={c.provider === 'ollama' ? s.address : s.key}>
+                <ProviderSetting provider={c.provider} page={page} />
+              </Step>
+            ))}
+        </ol>
+      )}
+      {error && <p className="form-error">{error}</p>}
+      {dialog}
+      <div className="form-actions">
+        <button type="button" className="ghost" onClick={() => onDone(null)}>
+          {s.skip}
+        </button>
+        <button type="button" className="primary" disabled={!done} onClick={() => onDone({ runner: c.runner, provider: c.provider })}>
+          {s.next}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -274,43 +346,30 @@ const ready = (r: RunnerInfo) => Object.values(r.ready).some(Boolean)
 // the page asks again.
 const unchecked = (r: RunnerInfo) => r.checking && !r.version
 
-// openKey keeps, in this browser, the cards an admin opened or folded.
-const openKey = 'swarble.ai.open'
+// isOn says runner r's switch is on: its agents can run on it, as it is
+// installed, turned on, and has something to think with.
+const isOn = (r: RunnerInfo) => !!r.path && r.enabled && ready(r)
 
-// useOpen is whether runner r's card is open, and what opens or folds it.
-// A card the admin hasn't opened or folded is open while its runner needs
-// something, and folded once it is ready.
-function useOpen(r: RunnerInfo) {
-  const kept = () => {
-    try {
-      return JSON.parse(localStorage.getItem(openKey) ?? '{}') ?? {}
-    } catch {
-      return {}
-    }
-  }
-  const [open, setOpen] = useState<boolean>(() => {
-    const was = kept()[r.id]
-    return typeof was === 'boolean' ? was : statusOf(r).tone !== 'done'
-  })
-  const toggle = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem(openKey, JSON.stringify({ ...kept(), [r.id]: !open }))
-    } catch {
-      // storage unavailable: it lasts as long as the page
-    }
-  }
-  return [open, toggle] as const
+// useCard is how runner r's card shows: open or folded, and whether the
+// admin is setting it up. A card whose runner is on starts open, the
+// others folded. Turning the switch on for one that can't run yet opens it
+// to be set up, with the switch on meanwhile; until it has something to
+// think with, it is off and folded again the next time the page opens.
+function useCard(r: RunnerInfo) {
+  const [open, setOpen] = useState(() => isOn(r))
+  const [settingUp, setSettingUp] = useState(false)
+  return { open, toggle: () => setOpen(!open), setOpen, settingUp, setSettingUp }
 }
 
-// Fold is what a card shows: open, its steps; folded, only its head, with
-// the line its summary says.
-type Fold = { open: boolean; toggle: () => void; summary: string }
+// Fold is what a card shows (see useCard): open, its steps; folded, only
+// its head, with the line its summary says.
+type Fold = ReturnType<typeof useCard> & { summary: string }
 
 // CardHead is the head of a runner's card: what it is, how it stands, a
-// switch that turns it on or off, once it is installed, and a button that
-// folds the card or opens it, as a click on the head does. Folded, it says
-// the runner's line instead of what it is.
+// switch that turns it on or off, and a button that folds the card or opens
+// it, as a click on the head does. Folded, it says the runner's line
+// instead of what it is. Turned on, the card opens, to be set up if it
+// can't run yet.
 function CardHead({
   runner: r,
   page,
@@ -334,8 +393,15 @@ function CardHead({
   const [error, setError] = useState('')
   const status = statusOf(r)
   async function toggle(on: boolean) {
-    setBusy(true)
     setError('')
+    fold.setOpen(on)
+    fold.setSettingUp(on && !isOn(r))
+    // Swarble keeps only what an admin turned off: a runner is on until
+    // then, and runs once it has something to think with.
+    const turnOn = on && !!r.path && !r.enabled
+    const turnOff = !on && isOn(r)
+    if (!turnOn && !turnOff) return
+    setBusy(true)
     try {
       await api.setRunner(r.id, on)
       page.onChanged()
@@ -360,18 +426,12 @@ function CardHead({
       </div>
       <div className="ai-card-side">
         <span className={`badge ${status.tone}`}>{status.text}</span>
-        {/* On only when its agents can run on it: installed, on, with something to think with. */}
+        {/* On when its agents can run on it, or while it is being set up. */}
         <Switch
-          checked={!!r.path && r.enabled && ready(r)}
+          checked={isOn(r) || fold.settingUp}
           onChange={toggle}
-          disabled={busy || !r.path || !ready(r)}
-          label={
-            !r.path
-              ? t.providers.status.switchNotInstalled(r.name)
-              : !ready(r)
-                ? t.providers.status.switchNotReady(r.name)
-                : t.providers.status.switchOn(r.name)
-          }
+          disabled={busy}
+          label={isOn(r) ? t.providers.status.switchOn(r.name) : t.providers.status.switchSetUp(r.name)}
           hideLabel
         />
         <button
@@ -415,12 +475,12 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
 // yours (its own sign-in) or the company's API key for the provider.
 function FamilyCard({ family: f, runner: r, page }: { family: ReturnType<typeof families>[number]; runner: RunnerInfo; page: Page }) {
   const others = page.info.runners.filter((o) => o.id !== r.id && o.providers.includes(f.provider)).map((o) => o.name)
-  const [open, toggle] = useOpen(r)
+  const card = useCard(r)
   const s = t.providers.summary
   const by = r.ready[f.provider]
   const how = by === 'key' ? s.key : by === 'sign-in' ? s.plan(r.sign_in?.plan ?? '') : r.ready.ollama ? s.local : s.nothing
   return (
-    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${open ? '' : ' is-folded'}`}>
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${card.open ? '' : ' is-folded'}`}>
       <CardHead
         runner={r}
         page={page}
@@ -428,14 +488,14 @@ function FamilyCard({ family: f, runner: r, page }: { family: ReturnType<typeof 
         tone={f.tone}
         logo={logos[f.provider]}
         title={f.title}
-        fold={{ open, toggle, summary: runnerLine(r, how) }}
+        fold={{ ...card, summary: runnerLine(r, how) }}
       >
         {f.about}{' '}
         <a href={f.url} target="_blank" rel="noreferrer">
           {f.site} ↗
         </a>
       </CardHead>
-      {open && (
+      {card.open && (
         <ol className="ai-steps">
           <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
             <InstallStep runner={r} page={page} />
@@ -525,22 +585,22 @@ function PayChoice({ runner: r, provider, others, page }: { runner: RunnerInfo; 
 // row for each provider whose models it runs.
 function OpenCodeCard({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
   const name = (id: string) => page.info.providers.find((p) => p.id === id)?.name ?? id
-  const [open, toggle] = useOpen(r)
+  const card = useCard(r)
   const rows = opencodeRows().filter((row) => r.providers.includes(row.id))
   // Its own sign-ins to the providers it runs: one made in a terminal to
   // another provider isn't used.
   const own = r.signed_in.filter((id) => r.providers.includes(id))
   const how = t.providers.summary.thinksWith(rows.filter((row) => r.ready[row.id]).map((row) => row.title))
   return (
-    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${open ? '' : ' is-folded'}`}>
-      <CardHead runner={r} page={page} letter="o" tone="violet" logo={OpenCodeLogo} title={r.name} fold={{ open, toggle, summary: runnerLine(r, how) }}>
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${card.open ? '' : ' is-folded'}`}>
+      <CardHead runner={r} page={page} letter="o" tone="violet" logo={OpenCodeLogo} title={r.name} fold={{ ...card, summary: runnerLine(r, how) }}>
         {t.providers.opencode.about}{' '}
         <a href="https://opencode.ai" target="_blank" rel="noreferrer">
           {/* i18n-ignore: a site */}
           opencode.ai ↗
         </a>
       </CardHead>
-      {open && (
+      {card.open && (
         <ol className="ai-steps">
           <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
             <InstallStep runner={r} page={page} />

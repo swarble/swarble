@@ -7,6 +7,7 @@ export const auth = {
   stepCompany: 'Company',
   stepAdmin: 'Admin',
   stepAI: 'AI',
+  stepAgent: 'First agent',
   setupTitle: 'Set up Swarble',
   setupAbout: 'This server is new. Start with your company. Everything you enter stays on this server.',
   companyName: 'Company name',
@@ -24,6 +25,8 @@ export const auth = {
   /** company is the company's name, from the step before. */
   adminAbout: (company: string) => `You become the owner of ${company}: you invite your team, and run Swarble for them.`,
   createAdmin: 'Create the admin account',
+  aiTitle: 'Choose what your agents think with',
+  aiAbout: 'Pick the AI, then sign in with a plan of yours or add the company’s API key. You can add more later, in Settings → AI.',
 
   signIn: 'Sign in',
   signInTo: (company: string) => `Sign in to ${company}`,

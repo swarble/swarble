@@ -20,12 +20,12 @@ services:
     build:
       context: .
       args:
-        # The version Swarble says it is: what git describe says of the
-        # clone, unless this says (see the Dockerfile).
-        VERSION: ${SWARBLE_VERSION:-}
+        # The release of Swarble the image is built with, from GitHub: the
+        # latest, or one named, like v0.1.0 (see the Dockerfile).
+        SWARBLE_VERSION: ${SWARBLE_VERSION:-latest}
         # true to install Google Chrome, for agents allowed a browser (amd64 only)
         WITH_CHROME: ${SWARBLE_WITH_CHROME:-false}
-    image: swarble:${SWARBLE_VERSION:-dev}
+    image: swarble:${SWARBLE_VERSION:-latest}
     restart: unless-stopped
     # On this computer only. To reach it from elsewhere, put an HTTPS proxy
     # in front of it, or use HTTPS of Swarble's own, below.

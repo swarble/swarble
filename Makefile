@@ -7,7 +7,7 @@
 # make linux    build swarble-linux-amd64 and swarble-linux-arm64, for servers:
 #               install.sh --binary installs one
 # make mac      build swarble-darwin-arm64 and swarble-darwin-amd64
-# make docker   build the Docker image, swarble:$(VERSION) (compose.yaml runs it)
+# make docker   build the Docker image from the source, swarble:$(VERSION); compose.yaml runs one built from a release
 #
 # VERSION names the build (swarble version); a release sets it to its tag.
 
@@ -44,4 +44,4 @@ mac: web
 
 # The image's version is what git describe says, unless VERSION is given.
 docker:
-	docker build $(if $(filter-out file,$(origin VERSION)),--build-arg VERSION=$(VERSION)) -t swarble:$(VERSION) .
+	docker build --build-arg SWARBLE_FROM=source $(if $(filter-out file,$(origin VERSION)),--build-arg VERSION=$(VERSION)) -t swarble:$(VERSION) .

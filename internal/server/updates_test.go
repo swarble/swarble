@@ -108,7 +108,7 @@ func TestUpdates(t *testing.T) {
 
 	// Docker, with the clone's folder known: the command goes there first.
 	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", Docker: true, Clone: "/home/ada/my swarble"})
-	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && st.Command != `cd '/home/ada/my swarble' && git pull && docker compose up -d --build` || !st.Available {
+	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && st.Command != `cd '/home/ada/my swarble' && docker compose build --pull && docker compose up -d` || !st.Available {
 		t.Errorf("docker, with its clone: %+v", st)
 	}
 	// A build from the code after a release candidate of the latest.

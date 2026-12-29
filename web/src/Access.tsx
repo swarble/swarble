@@ -75,7 +75,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
             <h2 className="section-label" id="access-commands">
               {t.access.commands.title}
             </h2>
-            <Switch checked={form.commands} onChange={(on) => set({ commands: on })} label={t.access.commands.switch} hideLabel />
+            <Switch checked={form.commands} onChange={(on) => set({ commands: on })} label={form.commands ? t.access.allowed : t.access.notAllowed} />
           </div>
           <div className={`card form access-card${form.commands ? '' : ' is-off'}`}>
             <p className="muted small">
@@ -115,7 +115,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
             <h2 className="section-label" id="access-web">
               {t.access.web.title}
             </h2>
-            <Switch checked={form.web} onChange={(on) => set({ web: on })} label={t.access.web.switch} hideLabel />
+            <Switch checked={form.web} onChange={(on) => set({ web: on })} label={form.web ? t.access.allowed : t.access.notAllowed} />
           </div>
           <div className={`card form access-card${form.web ? '' : ' is-off'}`}>
             <p className="muted small">
@@ -137,7 +137,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
             <h2 className="section-label" id="access-browser">
               {t.access.browser.title}
             </h2>
-            <Switch checked={form.browser} onChange={(on) => set({ browser: on })} label={t.access.browser.switch} hideLabel />
+            <Switch checked={form.browser} onChange={(on) => set({ browser: on })} label={form.browser ? t.access.allowed : t.access.notAllowed} />
           </div>
           <div className={`card form access-card${form.browser ? '' : ' is-off'}`}>
             <p className="muted small">
