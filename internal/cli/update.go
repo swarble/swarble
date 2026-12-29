@@ -25,6 +25,10 @@ func updateCmd(b Build, args []string) error {
 		return updateOnRequest(b, *request)
 	}
 	if os.Getenv("SWARBLE_DOCKER") != "" {
+		if image := os.Getenv("SWARBLE_IMAGE"); image != "" {
+			return fmt.Errorf("Swarble runs in Docker here, from the image %s, and a newer image updates it: in the folder of its compose.yaml, "+
+				"docker compose pull && docker compose up -d pulls the latest and starts it. The data stays, in its volume", image)
+		}
 		return errors.New("Swarble runs in Docker here, and a new image updates it: in the folder of its compose.yaml, " +
 			"docker compose build --pull && docker compose up -d builds it with the latest release. The data stays, in its volume")
 	}

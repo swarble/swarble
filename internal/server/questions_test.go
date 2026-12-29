@@ -158,3 +158,43 @@ func TestUnread(t *testing.T) {
 		t.Fatalf("unread once all is read %+v", u)
 	}
 }
+
+// TestAttention: GET /api/attention lists what waits for the person signed
+// in, as Swarble for Mac's notifications say it, and how many for its badge.
+func TestAttention(t *testing.T) {
+	o := newOffice(t, testUI)
+	ctx := t.Context()
+	a, _ := o.st.CreateAgent(ctx, models.Agent{Name: "Writer", Runner: models.RunnerClaude, Provider: models.ProviderAnthropic}, "")
+	for _, text := range []string{"First draft.", "Second draft."} {
+		r, _ := o.st.CreateRun(ctx, models.Run{AgentID: a.ID, UserID: o.alex.ID, Prompt: "Draft it"})
+		finishAsking(t, o, r, text, nil)
+	}
+	r, _ := o.st.CreateRun(ctx, models.Run{AgentID: a.ID, UserID: o.alex.ID, Prompt: "Pick a title"})
+	finishAsking(t, o, r, "Which title?", []models.Question{{Title: "Which title?", About: "The newsletter's title."}})
+	type answer struct {
+		Badge int             `json:"badge"`
+		Items []attentionItem `json:"items"`
+	}
+	var got answer
+	if w := o.do(o.member, "GET", "/api/attention", "", &got); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if got.Badge != 4 || len(got.Items) != 2 {
+		t.Fatalf("attention %+v", got)
+	}
+	q, u := got.Items[0], got.Items[1]
+	if q.Title != "Writer asks everyone" || q.Body != "Which title?" || !strings.HasPrefix(q.ID, "question-") || !strings.HasPrefix(q.Link, "#/posts/") {
+		t.Errorf("question %+v", q)
+	}
+	if u.Title != "Writer replied 3 times" || u.ID != "unread-"+a.ID || u.Count != 3 || !strings.HasPrefix(u.Body, "First") {
+		t.Errorf("unread %+v", u)
+	}
+	// Once read, only the question waits; signed out, nothing.
+	o.do(o.member, "POST", "/api/reads", `{}`, nil)
+	if o.do(o.member, "GET", "/api/attention", "", &got); got.Badge != 1 || len(got.Items) != 1 {
+		t.Errorf("once read %+v", got)
+	}
+	if w := o.do("", "GET", "/api/attention", "", nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: status %d", w.Code)
+	}
+}

@@ -19,8 +19,9 @@ func uiHandler(ui fs.FS) gin.HandlerFunc {
 	files := http.FileServerFS(ui)
 	return func(c *gin.Context) {
 		// Its frames show only Swarble's own pages (artifacts'): one can't
-		// take itself, and what it shows, to another site.
-		c.Header("Content-Security-Policy", "frame-src 'self'")
+		// take itself, and what it shows, to another site. No plugins, no
+		// other base for its links, and no site may frame it.
+		c.Header("Content-Security-Policy", "frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		files.ServeHTTP(c.Writer, c.Request)
 	}
 }

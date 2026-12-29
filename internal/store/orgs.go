@@ -21,11 +21,9 @@ import (
 // memory, files and artifacts. So one can be backed up, reset or deleted
 // alone, and no query of one reaches another's data.
 //
-// Swarble serves the home organization only, for now: CreateOrg and OpenOrg
-// are what serving more takes from the store. The people named in an
+// Swarble serves the home organization only. The people named in an
 // organization's runs, schedules and the like are joined from its own
-// database's users, which only the home organization's has: serving another
-// one needs those names from the accounts.
+// database's users, which only the home organization's has.
 
 // OrgID returns the ID of the store's organization.
 func (s *Store) OrgID() string { return s.org }

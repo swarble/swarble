@@ -287,6 +287,9 @@ func codexHomeOf(job Job) string {
 // writeCodexSkills copies the agent's skills into the .agents/skills folder
 // of its workspace, in place of the last run's.
 func writeCodexSkills(job Job) error {
+	if _, err := ownFolder(job.Dir, filepath.Dir(codexSkillsFolder)); err != nil {
+		return err
+	}
 	dir := filepath.Join(job.Dir, codexSkillsFolder)
 	if err := os.RemoveAll(dir); err != nil {
 		return err

@@ -28,7 +28,7 @@ export type User = {
 }
 
 // An organization: an office of its own. Swarble serves its home
-// organization only, for now.
+// organization only.
 export type Org = { id: string; name: string; role: Role; created_at: number }
 
 // Something an agent asks the people, and waits for the answer to: a form,
@@ -88,6 +88,7 @@ export type Language = {
 // What the UI needs before anyone signs in.
 export type State = {
   setup_needed: boolean
+  setup_code?: boolean // setting it up from here takes the setup code: it isn't opened on the computer it runs on
   company: string
   language: string // the company's language, which the UI and the agents use: "en"
   languages: Language[] // the languages a company can pick
@@ -406,7 +407,7 @@ export type UpdateStatus = {
 export type MacAppStatus = {
   version: string // as a release names it: v0.1.0
   release: boolean // false for an app built in Xcode, which has no update
-  latest: string // the version that goes with this Swarble
+  latest: string // the newest app: the one the latest release carries
   notes: string // latest's release page: what changed
   available: boolean // latest is newer than version
   can_install: boolean // Swarble can put latest in the app's place
@@ -681,7 +682,8 @@ export const memoryURL = (name: string, download = false) => `/api/memory/${q(na
 
 export const api = {
   state: () => call<State>('GET', '/state'),
-  setup: (s: { company: string; language: string; name: string; email: string; password: string }) => call<{ user: User }>('POST', '/setup', s),
+  setup: (s: { company: string; language: string; name: string; email: string; password: string; setup_code: string }) =>
+    call<{ user: User }>('POST', '/setup', s),
   signIn: (email: string, password: string) => call<User>('POST', '/signin', { email, password }),
   signOut: () => call<void>('POST', '/signout'),
   invite: (token: string) => call<{ role: Role; invited_by: string; company: string }>('GET', `/join/${q(token)}`),

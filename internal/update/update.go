@@ -104,6 +104,10 @@ func Install(ctx context.Context, tag, bin string) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
+	// Nothing runs before it is checked.
+	if err := verifyProgram(ctx, tag, tmp.Name()); err != nil {
+		return "", err
+	}
 	version, err := VersionOf(ctx, tmp.Name())
 	if err != nil {
 		return "", i18n.Errorf("the swarble from %s doesn't run on this computer: %v", src, err)

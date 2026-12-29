@@ -101,7 +101,7 @@ func TestArtifacts(t *testing.T) {
 		}
 	}
 	// The web UI's frames show only Swarble's pages.
-	if w := o.do(o.member, "GET", "/", "", nil); w.Header().Get("Content-Security-Policy") != "frame-src 'self'" {
+	if w := o.do(o.member, "GET", "/", "", nil); !strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "frame-src 'self';") {
 		t.Errorf("the UI's CSP: %q", w.Header().Get("Content-Security-Policy"))
 	}
 

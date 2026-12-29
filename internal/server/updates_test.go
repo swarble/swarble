@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,6 +42,15 @@ func TestUpdates(t *testing.T) {
 		http.Redirect(w, r, "/download/v0.2.0/"+asset, http.StatusFound)
 	})
 	mux.HandleFunc("/download/v0.2.0/"+asset, func(w http.ResponseWriter, r *http.Request) { w.Write(program) })
+	sum := sha256.Sum256(program)
+	mux.HandleFunc("/download/v0.2.0/SHA256SUMS", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%x  %s\n", sum, asset)
+	})
+	// This test isn't signed by Swarble's Developer ID, as a release's
+	// swarble for macOS is.
+	oldSignature := update.VerifySignature
+	update.VerifySignature = func(context.Context, string, string) error { return nil }
+	defer func() { update.VerifySignature = oldSignature }()
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	old := update.Releases
@@ -111,6 +121,11 @@ func TestUpdates(t *testing.T) {
 	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && st.Command != `cd '/home/ada/my swarble' && docker compose build --pull && docker compose up -d` || !st.Available {
 		t.Errorf("docker, with its clone: %+v", st)
 	}
+	// The published image: pulling a newer one updates it.
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", Docker: true, Clone: "/home/ada/swarble", Image: "swarblehq/swarble"})
+	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && st.Command != `cd /home/ada/swarble && docker compose pull && docker compose up -d` || st.CanInstall || !strings.Contains(st.HowTo, "swarblehq/swarble") {
+		t.Errorf("docker, the published image: %+v", st)
+	}
 	// A build from the code after a release candidate of the latest.
 	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.2.0-rc.1-3-g429c24e", Docker: true})
 	if st = (updateStatus{}); o.do(o.admin, "GET", "/api/update?check=1", "", &st) != nil && (!st.Available || st.Release || st.Base != "v0.2.0-rc.1" || st.Ahead != 3) {
@@ -160,7 +175,8 @@ func TestUpdates(t *testing.T) {
 }
 
 // TestMacAppUpdates: where Swarble for Mac runs Swarble, GET /api/update
-// says whether the app that goes with this Swarble is newer than it.
+// says whether the newest app is newer than it: the one the latest
+// release's manifest names, or update.MacApp.
 func TestMacAppUpdates(t *testing.T) {
 	o := newOffice(t, testUI)
 	dir := t.TempDir()
@@ -175,7 +191,12 @@ func TestMacAppUpdates(t *testing.T) {
 	<key>SwarbleRelease</key><string>`+release+`</string>
 </dict></plist>`), 0o644)
 	}
-	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", MacApp: file})
+	newest := "" // the Mac app the latest release's manifest names
+	checker := update.NewCheckerWith("v0.1.0", func(context.Context, string) (string, error) { return "v0.1.0", nil }).
+		WithManifest(func(context.Context) (update.Manifest, error) {
+			return update.Manifest{Version: "v0.1.0", MacApp: newest}, nil
+		})
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", MacApp: file, Updates: checker})
 	get := func() *appStatus {
 		var st updateStatus
 		if w := o.do(o.admin, "GET", "/api/update", "", &st); w.Code != http.StatusOK {
@@ -192,7 +213,7 @@ func TestMacAppUpdates(t *testing.T) {
 		t.Errorf("no app: install: status %d", w.Code)
 	}
 
-	// An older app's release: the one that goes with this Swarble is out.
+	// An older app's release: the newest is out.
 	makeApp("0.0.1", "YES")
 	if a := get(); a == nil || a.Version != "v0.0.1" || a.Latest != update.MacApp || !a.Available || !a.CanInstall || a.Notes == "" {
 		t.Fatalf("an older app: %+v", a)
@@ -202,7 +223,7 @@ func TestMacAppUpdates(t *testing.T) {
 		t.Errorf("a member: status %d", w.Code)
 	}
 
-	// The app that goes with it, or one built in Xcode: nothing to install.
+	// The newest app, or one built in Xcode: nothing to install.
 	for _, v := range [][2]string{{strings.TrimPrefix(update.MacApp, "v"), "YES"}, {"0.0.1", "NO"}} {
 		makeApp(v[0], v[1])
 		if a := get(); a == nil || a.Available || a.CanInstall {
@@ -211,5 +232,22 @@ func TestMacAppUpdates(t *testing.T) {
 		if w := o.do(o.admin, "POST", "/api/update/app", "", nil); w.Code != http.StatusConflict {
 			t.Errorf("%v: install: status %d", v, w.Code)
 		}
+	}
+
+	// The latest release carries a newer app than this swarble knows of: it
+	// is the newest, once a check reads its manifest.
+	newest = "v0.3.0"
+	checker = update.NewCheckerWith("v0.1.0", func(context.Context, string) (string, error) { return "v0.1.0", nil }).
+		WithManifest(func(context.Context) (update.Manifest, error) {
+			return update.Manifest{Version: "v0.1.0", MacApp: newest}, nil
+		})
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", MacApp: file, Updates: checker})
+	makeApp(strings.TrimPrefix(update.MacApp, "v"), "YES")
+	var st updateStatus
+	if w := o.do(o.admin, "GET", "/api/update", "", &st); w.Code != http.StatusOK || st.MacApp != "v0.3.0" {
+		t.Fatalf("check: status %d, %+v", w.Code, st.State)
+	}
+	if a := get(); a == nil || a.Latest != "v0.3.0" || !a.Available || !a.CanInstall {
+		t.Errorf("a newer app in the latest release: %+v", a)
 	}
 }

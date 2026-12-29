@@ -19,7 +19,7 @@ const sessionCookie = "swarble_session"
 
 // orgHeader names the organization a request is for (see models.Org): its
 // ID. Without it, a request is for the home organization, the only one
-// Swarble serves for now.
+// Swarble serves.
 const orgHeader = "X-Swarble-Org"
 
 // signedIn lets through only requests from someone signed in who is a
@@ -124,6 +124,10 @@ func securityHeaders(c *gin.Context) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "same-origin")
+	// Over Swarble's own HTTPS (a domain's), browsers come back only so.
+	if c.Request.TLS != nil {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
 	c.Next()
 }
 

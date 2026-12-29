@@ -610,7 +610,7 @@ func (d *doctor) browser() {
 	case p == "":
 		d.ok("Browser", "Node.js (npx) and Google Chrome, for agents allowed a browser")
 	case d.docker:
-		d.note("Browser", "%s: SWARBLE_WITH_CHROME=true docker compose up -d --build puts it in the image", p)
+		d.note("Browser", "%s: an image built with WITH_CHROME=true has it (the build: lines in compose.yaml, amd64 only)", p)
 	default:
 		d.note("Browser", "agents can't use a browser: %s", p)
 	}
@@ -680,7 +680,7 @@ func (d *doctor) address(st state, up, running bool) {
 	url := d.c.url()
 	switch {
 	case up && st.SetupNeeded:
-		d.note("Address", "%s answers, but Swarble isn't set up yet, and whoever opens it first becomes its owner: set it up now (swarble setup, or open it)", url)
+		d.note("Address", "%s answers, but Swarble isn't set up yet: set it up now (swarble setup, or open it; from another computer, it asks for the setup code in its data folder)", url)
 	case up:
 		d.ok("Address", "%s answers: the Swarble of %s", url, st.Company)
 	case running:

@@ -201,3 +201,45 @@ func TestCanReplace(t *testing.T) {
 		t.Errorf("a folder it can't write in: %v", err)
 	}
 }
+
+// verifyProgram checks a download against its release's SHA256SUMS and
+// signature, and lets one through from a release made before there were.
+func TestVerifyProgram(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "swarble")
+	os.WriteFile(file, []byte("a program"), 0o755)
+	sum, _ := fileSHA256(file)
+	name := "swarble-" + Platform()
+	sums := map[string]string{
+		"/download/v0.2.0/SHA256SUMS": sum + "  " + name + "\n" + strings.Repeat("0", 64) + "  swarble-other\n",
+		"/download/v0.2.1/SHA256SUMS": strings.Repeat("0", 64) + "  " + name + "\n",
+		"/download/v0.2.2/SHA256SUMS": strings.Repeat("0", 64) + "  swarble-other\n",
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if body, ok := sums[r.URL.Path]; ok {
+			w.Write([]byte(body))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	old, oldSig := Releases, VerifySignature
+	Releases = srv.URL
+	signed := true
+	VerifySignature = func(context.Context, string, string) error {
+		if !signed {
+			return errors.New("not signed")
+		}
+		return nil
+	}
+	defer func() { Releases, VerifySignature = old, oldSig }()
+	ctx := context.Background()
+	for tag, ok := range map[string]bool{"v0.2.0": true, "v0.1.0-rc.6": true, "v0.2.1": false, "v0.2.2": false, "v0.2.3": false} {
+		if err := verifyProgram(ctx, tag, file); (err == nil) != ok {
+			t.Errorf("%s: %v", tag, err)
+		}
+	}
+	signed = false
+	if err := verifyProgram(ctx, "v0.2.0", file); err == nil {
+		t.Error("an unsigned program passed")
+	}
+}

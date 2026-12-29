@@ -1,9 +1,13 @@
 package server
 
 import (
+	"crypto/subtle"
 	"errors"
+	"net"
 	"net/http"
+	"os"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 
@@ -39,6 +43,7 @@ func (s *server) state(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"setup_needed": needed,
+		"setup_code":   needed && s.needsSetupCode(c),
 		"company":      company,
 		"language":     language.Code,
 		"languages":    models.Languages,
@@ -72,11 +77,26 @@ func (in *newUserInput) read(c *gin.Context) (models.User, bool) {
 func (s *server) setup(c *gin.Context) {
 	var in struct {
 		newUserInput
-		Company  string `json:"company"`
-		Language string `json:"language"`
+		Company   string `json:"company"`
+		Language  string `json:"language"`
+		SetupCode string `json:"setup_code"`
 	}
 	if !readJSON(c, &in) {
 		return
+	}
+	// Whoever sets up a new Swarble owns it: from elsewhere than its own
+	// computer, only someone who can read its log or its data folder.
+	if s.needsSetupCode(c) {
+		addr := c.ClientIP()
+		if s.signIns.blocked(addr) {
+			writeError(c, http.StatusTooManyRequests, "Too many tries. Wait 15 minutes, then try again.")
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(normalCode(in.SetupCode)), []byte(normalCode(s.host.SetupCode))) != 1 {
+			s.signIns.fail(addr)
+			writeError(c, http.StatusForbidden, "The setup code isn’t right. Swarble wrote it in its log when it started, and in the file setup-code in its data folder.")
+			return
+		}
 	}
 	// There is no company's language yet: setup answers in the one picked.
 	if l, ok := models.LanguageOf(in.Language); ok {
@@ -103,6 +123,9 @@ func (s *server) setup(c *gin.Context) {
 	if err != nil {
 		fail(c, err)
 		return
+	}
+	if s.host.SetupCodeFile != "" {
+		os.Remove(s.host.SetupCodeFile)
 	}
 	token, err := s.store.CreateSession(c.Request.Context(), u.ID)
 	if err != nil {
@@ -209,4 +232,43 @@ func (s *server) startSession(c *gin.Context, status int, u models.User) {
 	}
 	setSessionCookie(c, token)
 	c.JSON(status, u)
+}
+
+// needsSetupCode reports whether setting up Swarble from the request of c
+// takes the setup code: it does unless the request comes from a browser on
+// the computer Swarble runs on.
+func (s *server) needsSetupCode(c *gin.Context) bool {
+	return s.host.SetupCode != "" && !fromThisComputer(c.Request)
+}
+
+// fromThisComputer reports whether r comes from the computer Swarble runs
+// on, to its local address: from a loopback address, for a loopback name.
+// One through a proxy, or for a domain, doesn't; nor does one a page
+// elsewhere makes by pointing a name of its own at this computer.
+func fromThisComputer(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+		return false
+	}
+	name := r.Host
+	if h, _, err := net.SplitHostPort(name); err == nil {
+		name = h
+	}
+	name = strings.Trim(name, "[]")
+	if strings.EqualFold(name, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(name)
+	return ip != nil && ip.IsLoopback()
+}
+
+// normalCode is a setup code as Swarble compares it: upper case, without
+// the spaces and dashes people type in it.
+func normalCode(code string) string {
+	return strings.Map(func(r rune) rune {
+		if r == ' ' || r == '-' {
+			return -1
+		}
+		return unicode.ToUpper(r)
+	}, code)
 }

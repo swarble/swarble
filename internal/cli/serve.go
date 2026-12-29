@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -12,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -102,9 +106,12 @@ func serve(b Build, cfg Config) error {
 	restart := make(chan struct{}, 1)
 	// The program an update from the web UI replaces: none in Docker, where
 	// a new image updates Swarble.
-	docker, program, clone := os.Getenv("SWARBLE_DOCKER") != "", "", ""
+	docker, program, clone, image := os.Getenv("SWARBLE_DOCKER") != "", "", "", ""
 	if docker {
-		clone = os.Getenv("SWARBLE_CLONE")
+		// The folder of compose.yaml: SWARBLE_COMPOSE, or SWARBLE_CLONE in
+		// the compose.yaml of a clone that built its image.
+		clone = cmp.Or(os.Getenv("SWARBLE_COMPOSE"), os.Getenv("SWARBLE_CLONE"))
+		image = os.Getenv("SWARBLE_IMAGE")
 	} else {
 		program, _ = update.Program()
 	}
@@ -112,6 +119,13 @@ func serve(b Build, cfg Config) error {
 	macApp := ""
 	if runtime.GOOS == "darwin" {
 		macApp = update.AppFile()
+	}
+	// A new Swarble asks whoever sets it up from elsewhere than this
+	// computer for a code that only someone who can read its log or its
+	// data folder has.
+	setupCode, setupCodeFile, err := setupCode(ctx, st, data)
+	if err != nil {
+		return err
 	}
 	handler := server.New(st, queue, b.UI, server.Host{
 		Restart: func() {
@@ -129,6 +143,10 @@ func serve(b Build, cfg Config) error {
 		MacApp:    macApp,
 		Updater:   updaterFolder(data),
 		Clone:     clone,
+		Image:     image,
+
+		SetupCode:     setupCode,
+		SetupCodeFile: setupCodeFile,
 	})
 
 	servers, err := listen(cfg, data, handler)
@@ -152,8 +170,9 @@ func serve(b Build, cfg Config) error {
 	if needed, err := st.SetupNeeded(ctx); err != nil {
 		return err
 	} else if needed {
-		// Whoever opens it first sets it up, and is its owner.
-		slog.Info(fmt.Sprintf("Swarble isn't set up yet: open %s to set it up, or run swarble setup", url))
+		// Whoever sets it up is its owner: from elsewhere than this
+		// computer, with the setup code.
+		slog.Info(fmt.Sprintf("Swarble isn't set up yet: open %s to set it up, or run swarble setup. Opened from another computer, it asks for the setup code %s, which is also in %s.", url, setupCode, setupCodeFile))
 	}
 
 	errs := make(chan error, len(servers))
@@ -202,7 +221,7 @@ func listen(cfg Config, data string, handler http.Handler) ([]httpServer, error)
 		if err != nil {
 			return nil, err
 		}
-		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 		return []httpServer{{srv, func() error { return srv.Serve(ln) }}}, nil
 	}
 
@@ -222,10 +241,45 @@ func listen(cfg Config, data string, handler http.Handler) ([]httpServer, error)
 		tlsLn.Close()
 		return nil, fmt.Errorf("HTTPS needs port 80 too, for Let's Encrypt: %w", err)
 	}
-	secure := &http.Server{Handler: handler, TLSConfig: certs.TLSConfig(), ReadHeaderTimeout: 10 * time.Second}
+	secure := &http.Server{Handler: handler, TLSConfig: certs.TLSConfig(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	plain := &http.Server{Handler: certs.HTTPHandler(nil), ReadHeaderTimeout: 10 * time.Second}
 	return []httpServer{
 		{secure, func() error { return secure.ServeTLS(tlsLn, "", "") }},
 		{plain, func() error { return plain.Serve(httpLn) }},
 	}, nil
+}
+
+// setupCode returns the setup code of a Swarble not set up yet, and the
+// file in data that keeps it, which it makes the first time: ten letters
+// and digits that can't be mistaken for one another, as XXXXX-XXXXX. A
+// Swarble set up has none, and the file goes.
+func setupCode(ctx context.Context, st *store.Store, data string) (string, string, error) {
+	file := filepath.Join(data, "setup-code")
+	needed, err := st.SetupNeeded(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if !needed {
+		os.Remove(file)
+		return "", "", nil
+	}
+	if b, err := os.ReadFile(file); err == nil && len(strings.TrimSpace(string(b))) >= 10 {
+		return strings.TrimSpace(string(b)), file, nil
+	}
+	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	code := make([]byte, 0, 11)
+	for i := 0; i < 10; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(letters))))
+		if err != nil {
+			return "", "", err
+		}
+		if i == 5 {
+			code = append(code, '-')
+		}
+		code = append(code, letters[n.Int64()])
+	}
+	if err := os.WriteFile(file, append(code, '\n'), 0o600); err != nil {
+		return "", "", err
+	}
+	return string(code), file, nil
 }

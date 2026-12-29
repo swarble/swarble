@@ -44,6 +44,9 @@ type State struct {
 	// NoRelease is true when GitHub has no release of Swarble for this
 	// computer yet: nothing to update to, and nothing wrong.
 	NoRelease bool `json:"no_release,omitempty"`
+	// MacApp is the release whose Mac app the latest release carries: the
+	// newest app, once a check found it (see Manifest).
+	MacApp string `json:"mac_app,omitempty"`
 	// CheckedAt is when Swarble last asked; zero if it never has.
 	CheckedAt time.Time `json:"checked_at,omitzero"`
 	// Error says why the last check failed, in the language of whoever
@@ -61,6 +64,9 @@ type Checker struct {
 	plat    string
 	// latest finds the latest release: Latest, but tests give their own.
 	latest func(ctx context.Context, plat string) (string, error)
+	// manifest reads the latest release's manifest: LatestManifest; nil
+	// skips it.
+	manifest func(ctx context.Context) (Manifest, error)
 
 	// mu makes one check at a time: two people opening Swarble at once make
 	// one between them.
@@ -73,11 +79,13 @@ type Checker struct {
 
 // NewChecker returns a checker for this swarble, of version current.
 func NewChecker(current string) *Checker {
-	return NewCheckerWith(current, Latest)
+	c := NewCheckerWith(current, Latest)
+	c.manifest = LatestManifest
+	return c
 }
 
 // NewCheckerWith returns a checker that finds the latest release with
-// latest: tests give their own.
+// latest, and reads no manifest: tests give their own.
 func NewCheckerWith(current string, latest func(ctx context.Context, plat string) (string, error)) *Checker {
 	return &Checker{current: current, plat: Platform(), latest: latest}
 }
@@ -107,9 +115,23 @@ func (c *Checker) State(ctx context.Context, force bool) State {
 			c.failed = err
 		default:
 			c.state.Latest, c.state.Notes = tag, NotesURL(tag)
+			// The newest Mac app, as the latest release says; the last one
+			// found stays if it can't be read.
+			if c.manifest != nil {
+				if m, err := c.manifest(ctx); err == nil {
+					c.state.MacApp = m.MacApp
+				}
+			}
 		}
 	}
 	return c.said(i18n.Language(ctx))
+}
+
+// WithManifest makes c read the latest release's manifest with manifest:
+// tests give their own.
+func (c *Checker) WithManifest(manifest func(ctx context.Context) (Manifest, error)) *Checker {
+	c.manifest = manifest
+	return c
 }
 
 // Cached returns what Swarble knows of its releases without checking, as

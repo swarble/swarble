@@ -45,7 +45,7 @@ add its own model, store and handler files rather than growing shared ones.
 | `main.go` | the binary: the web UI and templates it carries, then `internal/cli` |
 | `internal/cli` | the `swarble` command. `cli.go` lists the commands; `config.go` keeps the settings; `serve.go` runs the server (flags, startup, HTTP or HTTPS, shutdown), and `restart.go` starts it again; `setup.go` and `password.go` set it up and let someone back in; `doctor.go` checks the computer, and `update.go` puts the latest release in place (with `internal/update`); `service.go` installs, starts and stops the background service, with `service_darwin.go` (launchd) and `service_linux.go` (systemd), and `command.go` makes `swarble` a command a Mac's terminals find (a link in `/usr/local/bin` or Homebrew's folder, or else a line in the shell's profile); `status.go` says how it is and opens it |
 | `internal/i18n` | the server's words in the company's language: `i18n.go` says a message (`Sprintf`, `Errorf`, `Text`) in the language of the request, from the catalogs in `locales/` (see Languages) |
-| `internal/update` | Swarble's releases: `update.go` finds the latest one on GitHub and puts it in this swarble's place, for `swarble update` and the web UI; `checker.go` remembers the latest, for Settings → Updates (at most a check a day, nothing sent about the installation); `macapp.go` knows which Swarble for Mac goes with this swarble (`MacApp`), and puts it in place of an older app |
+| `internal/update` | Swarble's releases: `update.go` finds the latest one on GitHub and puts it in this swarble's place, for `swarble update` and the web UI; `checker.go` remembers the latest, for Settings → Updates (at most a check a day, nothing sent about the installation); `manifest.go` reads the latest release's `release.json`, which names the newest Swarble for Mac; `macapp.go` puts that app in place of an older one (also `swarble update-app`); `verify.go` checks a download against the release's `SHA256SUMS`, and on a Mac its Developer ID signature |
 | `internal/models` | the data every part shares: `Agent`, `Skill`, `Template`, `Tool`, `Access`, `RunnerInfo`, `Provider`, `Secret`, `Repository`, `Integration`, `User` (with the roles), `Org`, `Invite`, `Run`, `Question`, `Message`, `Unread`, `Schedule`, `Event`, `MemoryFile`, `AgentMemory`, `MemoryBudget`, `MemoryHit`, `NoteVersion`, `Librarian`, `Suggestion`, `Rules`, `File` |
 | `internal/store` | where the data is kept. `store.go` opens it, and encrypts what must be; `agents.go`, `skills.go`, `templates.go`, `memory.go`, `agentmemory.go` and `workspaces.go` read and write files (`files.go` their Markdown); `users.go`, `sessions.go`, `invites.go`, `orgs.go` (the accounts, in the home organization's database, and the organizations), `setup.go`, `questions.go`, `messages.go`, `reads.go`, `rules.go`, `providers.go`, `secrets.go`, `repositories.go`, `integrations.go`, `access.go`, `runners.go`, `schedules.go`, `runs.go`, `events.go` and `librarian.go` use SQLite (pure Go, no server), whose tables `migrations.go` builds; `modules.go` builds the modules' tables and keeps which modules are on; `search.go` is the search of the memory and the posts, in an index of its own (`index.db`); `data.go` sizes the data folder and backs it up; `reset.go` deletes it all |
 | `internal/runner` | running agents. `runner.go` is the `Runner` interface and what runs share, with what an agent is told; `queue.go` starts queued runs, one at a time per agent, and gathers what each needs; `schedules.go` queues the runs of the schedules that are due; `claude.go`, `opencode.go` and `codex.go` are the three runners; `status.go` checks how each stands and what it is signed in to; `repos.go` keeps the agents' copies of the code repositories; `browser.go` is the browser; `account.go` is the user that runs agents; `briefing.go` decides what of the memory an agent is told, in its budget; `handoffs.go` and `memorytools.go` are Swarble's own tools for runs, passing work, and searching the memory and remembering; `librarian.go` is the librarian's runs and tools; `modules.go` builds the modules' tables, gives them what they use of Swarble, serves their tools to runs and tells them when a run ends |
@@ -108,31 +108,28 @@ description and a category).
 
 ## Releases
 
-Pushing a tag like `v0.1.0` has GitHub Actions (`.github/workflows/release.yml`) test Swarble, build it for Linux and
-macOS, and publish a release with the four binaries. That is the whole release:
+A release is an annotated tag on `main`, like `v0.1.2`, whose message is the release notes: what changed, for the
+people who run Swarble. Settings → Updates links to them as "What's new". Pushing it has GitHub Actions
+(`.github/workflows/release.yml`):
 
-- `install.sh` downloads the latest release's binary for the computer it runs on;
-- `swarble update` and Settings → Updates find the latest release the same way (GitHub's `releases/latest`), so every
-  Swarble with the update check on sees the new version within a day, and its admins can install it with one click;
-- the Docker image downloads the latest release's Linux binary each time it is built, so `docker compose build --pull`
-  picks the new one up.
+1. test Swarble, and build it for Linux and macOS, with read-only access;
+2. make the release on GitHub as a draft, with the four programs, `SHA256SUMS`, the Mac app of the latest release,
+   and `release.json`, which names the release that app came with;
+3. build the Docker image from the code at the tag, for amd64 and arm64, and push it to Docker Hub as
+   `swarblehq/swarble:<version>` (and `:<major>.<minor>` and `:latest`, unless it is a release candidate). The
+   repository's secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` let it.
 
-Write what changed in the release's notes on GitHub: Settings → Updates links to them as "What's new".
+Then, on a Mac with Swarble's Developer ID certificate, in the apple repository:
 
-### Releases with a new Mac app
+- `make sign-swarble TAG=<tag>` signs swarble for macOS with the Developer ID and notarizes it. Swarble, the Mac app
+  and install.sh install only a swarble for macOS signed so, and only a program `SHA256SUMS` lists.
+- If the release changes the Mac app: `make version V=<version>` (committed), then `make release TAG=<tag>` and
+  `make publish TAG=<tag>`, which add `Swarble.dmg` and `Swarble.zip` and name the app in `release.json`.
+- Publish the draft: `gh release edit <tag> --draft=false --latest`.
 
-Swarble for Mac carries no swarble: it downloads the latest release the first time it opens, and after that swarble
-updates itself, so most releases leave the app alone. A release that changes the app also ships it, and the app takes that release's version:
-
-1. In the release's commit, set `MacApp` in `internal/update/macapp.go` to the release's tag. Every swarble of that
-   release, and of later ones until the next new app, offers that app in Settings → Updates to a Mac whose app is older.
-2. Push the tag. The workflow publishes the release as usual.
-3. In the apple repository, `make release TAG=<tag>` builds the app, signs it with the Developer ID and notarizes
-   it; `make publish TAG=<tag>` adds `Swarble.zip` (what swarble installs) and
-   `Swarble.dmg` (what people download) to the release. Until then, Settings → Updates says the app isn't there yet.
-
-A release that doesn't change the app copies `Swarble.zip` and `Swarble.dmg` from the release `MacApp` names, so
-`releases/latest/download/Swarble.dmg` is always the app to download.
+After that, `install.sh`, `swarble update`, Settings → Updates and the Mac app find the new release, and
+`https://swarble.com/download/<file>` sends to its files. Swarble for Mac carries no swarble: it downloads the latest
+release the first time it opens, so most releases leave the app alone, and every release carries the newest app.
 
 ## Documentation
 

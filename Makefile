@@ -7,7 +7,7 @@
 # make linux    build swarble-linux-amd64 and swarble-linux-arm64, for servers:
 #               install.sh --binary installs one
 # make mac      build swarble-darwin-arm64 and swarble-darwin-amd64
-# make docker   build the Docker image from the source, swarble:$(VERSION); compose.yaml runs one built from a release
+# make docker   build the Docker image from the source, swarble:$(VERSION); compose.yaml runs the published swarblehq/swarble
 #
 # VERSION names the build (swarble version); a release sets it to its tag.
 
@@ -20,7 +20,7 @@ all: web
 	go build $(LDFLAGS) -o swarble .
 
 web:
-	cd web && npm install --no-audit --no-fund && npm run build
+	cd web && npm ci --no-audit --no-fund && npm run build
 
 run: web
 	go run . serve
@@ -31,7 +31,7 @@ install: all
 test:
 	go vet ./...
 	go test ./...
-	cd web && npm install --no-audit --no-fund && npm run typecheck && npm run i18n:check
+	cd web && npm ci --no-audit --no-fund && npm run typecheck && npm run i18n:check
 
 # SQLite is pure Go, so Swarble cross-compiles without cgo.
 linux: web

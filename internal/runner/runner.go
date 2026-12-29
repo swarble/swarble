@@ -121,7 +121,10 @@ const StateFolder = ".swarble"
 // state returns the path of name in the job's StateFolder, making the
 // folder if it is new.
 func (j Job) state(name string) (string, error) {
-	dir := filepath.Join(j.Dir, StateFolder)
+	dir, err := ownFolder(j.Dir, StateFolder)
+	if err != nil {
+		return "", err
+	}
 	if err := os.Mkdir(dir, 0o770); err == nil {
 		// As the workspace: what the user that runs agents makes in it,
 		// Swarble may read and delete.
@@ -132,6 +135,20 @@ func (j Job) state(name string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, name), nil
+}
+
+// ownFolder returns the path of name in the workspace dir, where Swarble
+// keeps a folder of its own. What an agent put in its place that isn't a
+// folder, as a link to another agent's, goes first: what Swarble writes
+// there stays in this workspace.
+func ownFolder(dir, name string) (string, error) {
+	path := filepath.Join(dir, name)
+	if fi, err := os.Lstat(path); err == nil && (fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir()) {
+		if err := os.Remove(path); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 // aPath is a path a run must keep out of: a file, or a folder with

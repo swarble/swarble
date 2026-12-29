@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +42,17 @@ func serveReleases(t *testing.T, latest string, program http.HandlerFunc) *int {
 		downloads++
 		program(w, r)
 	})
+	// Its SHA256SUMS lists what program serves.
+	mux.HandleFunc("/download/"+latest+"/SHA256SUMS", func(w http.ResponseWriter, r *http.Request) {
+		served := httptest.NewRecorder()
+		program(served, r)
+		fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(served.Body.Bytes()), asset)
+	})
+	// This test isn't signed by Swarble's Developer ID, as a release's
+	// swarble for macOS is.
+	oldSignature := update.VerifySignature
+	update.VerifySignature = func(context.Context, string, string) error { return nil }
+	t.Cleanup(func() { update.VerifySignature = oldSignature })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	old := update.Releases

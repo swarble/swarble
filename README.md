@@ -13,7 +13,9 @@
   <a href="https://swarble.com">Website</a> ·
   <a href="https://docs.swarble.com">Docs</a> ·
   <a href="https://docs.swarble.com/start/quick-start/">Quick start</a> ·
-  <a href="https://github.com/swarble/swarble/releases">Releases</a>
+  <a href="https://github.com/swarble/swarble/releases">Releases</a> ·
+  <a href="https://hub.docker.com/r/swarblehq/swarble">Docker Hub</a> ·
+  <a href="https://x.com/swarblehq">X</a>
 </p>
 
 <p align="center">
@@ -32,12 +34,9 @@
 Swarble turns AI agents into colleagues. Each one has a name, a face, a desk and a job. Give them tasks, watch them
 work, answer when they ask, and keep everything they make. It all runs on a computer you own, with the AI you choose.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | bash
-```
-
-That's it on a Mac. Swarble opens in your browser, asks for your company's name and which AI to use, and you hire your
-first agent. [Servers and Docker](#install) are one command too.
+**[Download Swarble for Mac](https://swarble.com/download/mac)** (macOS 14 or later, Apple silicon and Intel), drag it
+to Applications and open it. Swarble asks for your company's name and which AI to use, and you hire your first agent.
+[Servers and Docker](#install) are one command each.
 
 ## Swarble is for you if
 
@@ -53,7 +52,7 @@ first agent. [Servers and Docker](#install) are one command too.
 | | | |
 | :-- | :-- | :-- |
 | **1. Install it** | **2. Make your agents** | **3. Give them work** |
-| One command on a Mac, a Linux server or Docker. Invite your team by link. | A name, a face, instructions and skills. They think with Claude Code, Codex or opencode. | Post a task, click a skill, or put it on a schedule. Answer when they ask. |
+| The Mac app, one command on a Linux server, or Docker. Invite your team by link. | A name, a face, instructions and skills. They think with Claude Code, Codex or opencode. | Post a task, click a skill, or put it on a schedule. Answer when they ask. |
 
 ## A tour
 
@@ -101,14 +100,6 @@ agent suggests tidy-ups every week.
 
 <p align="center"><img src=".github/assets/memory.webp" alt="Settings, Memory: notes on brand voice, products, customers and shipping" width="100%"></p>
 
-### And on your phone
-
-<p align="center">
-  <img src=".github/assets/mobile-home.webp" alt="Home on a phone, with a question to answer in one tap" width="32%">
-  &nbsp;&nbsp;
-  <img src=".github/assets/mobile-office.webp" alt="The office on a phone" width="32%">
-</p>
-
 ## Everything else it does
 
 | | |
@@ -138,11 +129,9 @@ Each agent picks its runner and model. API keys are checked with the provider, t
 
 ## Install
 
-**On a Mac**, as yourself (no sudo):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | bash
-```
+**On a Mac**: [download Swarble for Mac](https://swarble.com/download/mac), drag it to Applications and open it. It
+runs Swarble in the background, shows it in its own window, notifies you when an agent asks or replies, and updates
+itself.
 
 **On a Linux server**, with a domain pointing at it and ports 80 and 443 open (HTTPS comes from Let's Encrypt):
 
@@ -150,19 +139,19 @@ curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/swarble/swarble/main/install.sh | sudo bash -s -- --domain swarble.example.com
 ```
 
-**In Docker**:
+**In Docker**, with the image [`swarblehq/swarble`](https://hub.docker.com/r/swarblehq/swarble) (amd64 and arm64):
 
 ```sh
-git clone https://github.com/swarble/swarble && cd swarble && docker compose up -d --build
+curl -fsSLO https://raw.githubusercontent.com/swarble/swarble/main/compose.yaml && docker compose up -d
 ```
 
-The Docker image is built from the latest release, downloaded from GitHub, and always comes with all three runners,
-Claude Code, Codex and opencode, so an API key added in Settings → AI is all an agent needs. install.sh asks whether
-to install Claude Code and Codex (on a server it always installs opencode), or installs them with `--with-claude` and
-`--with-codex`. Wherever Swarble runs, an admin can add a missing one later with a click: **Install**, in the
-runner's card on Settings → AI.
+Each release's image comes with all three runners, Claude Code, Codex and opencode, so an API key added in
+Settings → AI is all an agent needs. On a server, install.sh asks whether to install Claude Code and Codex (it always
+installs opencode), or installs them with `--with-claude` and `--with-codex`. Wherever Swarble runs, an admin adds a
+missing one with a click: **Install**, in the runner's card on Settings → AI.
 
-Then open Swarble and set it up right away: the first person to open a new Swarble becomes its owner. The
+Then open Swarble and set it up. Opened from another computer than its own, as on a server or in Docker, a new Swarble
+asks for its setup code: `sudo cat /var/lib/swarble/setup-code` on a server, `docker compose logs swarble` in Docker. The
 [quick start](https://docs.swarble.com/start/quick-start/) walks through your first agent and first task, and the
 [docs](https://docs.swarble.com) cover every setting.
 
@@ -201,15 +190,8 @@ No. A Mac on your desk is enough. When the team grows, the same script sets Swar
 <summary><strong>How do I update it?</strong></summary>
 
 Admins see "Swarble vX is out" in the sidebar and update from Settings → Updates with one click. From a terminal,
-`swarble update` does the same; in Docker, `docker compose build --pull && docker compose up -d` in the clone's folder.
-</details>
-
-<details>
-<summary><strong>Where are the agent templates?</strong></summary>
-
-Apart from the office manager that setup offers to hire, this version starts every agent blank: you give it a name,
-instructions and skills in a few steps. The template gallery returns as soon as templates are added to
-[`templates/`](templates).
+`swarble update` does the same; in Docker, `docker compose pull && docker compose up -d` in the folder of its
+`compose.yaml`.
 </details>
 
 ## Contributing

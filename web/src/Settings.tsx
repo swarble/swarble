@@ -189,7 +189,7 @@ function CompanySection({
               </div>
             </div>
           )}
-          <DataCard />
+          <DataCard owner={owner} />
           <section className="danger-zone" aria-labelledby="reset-heading">
             <h2 id="reset-heading">{t.settings.company.resetTitle}</h2>
             <p className="muted small">{t.settings.company.resetAbout}</p>
@@ -288,8 +288,8 @@ function BudgetCard({ admin }: { admin: boolean }) {
 const dataNames = (): Record<string, string> => t.settings.data.parts
 
 // DataCard shows where Swarble keeps everything, the room each part takes,
-// and downloads a backup of all of it.
-function DataCard() {
+// and, for the owner, downloads a backup of all of it.
+function DataCard({ owner }: { owner: boolean }) {
   const [data, setData] = useState<DataUsage | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -333,12 +333,14 @@ function DataCard() {
           </div>
           <div className="form-actions">
             <span className="muted small push-left">{t.settings.data.inAll(size(total))}</span>
-            <a className="ghost" href={backupURL} download>
-              <DownloadIcon /> {t.settings.data.download}
-            </a>
+            {owner && (
+              <a className="ghost" href={backupURL} download>
+                <DownloadIcon /> {t.settings.data.download}
+              </a>
+            )}
           </div>
           {/* i18n-ignore: a command and a file name, as typed */}
-          <p className="muted small">{t.settings.data.backupAbout(<code>swarble config set data</code>, <code>secret.key</code>)}</p>
+          {owner && <p className="muted small">{t.settings.data.backupAbout(<code>swarble config set data</code>, <code>secret.key</code>)}</p>}
         </>
       )}
     </div>

@@ -6,8 +6,8 @@ package models
 // home organization's, the first one made on the server, are the data
 // folder itself; another one's are in the data folder's orgs/<ID>/.
 //
-// Swarble serves its home organization only, for now: the rest is how the
-// data is laid out, so that more of them can come without changing it.
+// Swarble serves its home organization only; the rest is how the data is
+// laid out.
 // People sign in to the server, and are members of organizations, with a
 // role and a profile in each (see User).
 type Org struct {

@@ -177,7 +177,7 @@ func (s *server) listTemplates(c *gin.Context) {
 
 // organizations returns the organization the request is for, and those of
 // the person who asks that Swarble serves, with their role in each: the home
-// organization only, for now (see models.Org). A request names another one
+// organization only (see models.Org). A request names another one
 // with the X-Swarble-Org header.
 func (s *server) organizations(c *gin.Context) (models.Org, []models.Org, error) {
 	ctx := c.Request.Context()

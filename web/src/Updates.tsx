@@ -17,7 +17,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 // restarts, where Swarble can replace its own program. Where it can't (in
 // Docker, a development build, or a program it may not write), it says the
 // command that does it. On a Mac whose app runs Swarble, a second card says
-// whether Swarble for Mac is the one that goes with this Swarble (MacAppCard).
+// whether Swarble for Mac is the newest (MacAppCard).
 export function Updates({ onStatus }: { onStatus: (s: UpdateStatus) => void }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null)
   const [checking, setChecking] = useState(false)
@@ -226,8 +226,9 @@ function InstallDialog({ status, onClose }: { status: UpdateStatus; onClose: () 
 }
 
 // MacAppCard is Swarble for Mac on the Updates page: the app's version, and
-// whether the one that goes with this Swarble is newer. A release of Swarble
-// brings a new app only when the app changed; its version is that release's.
+// whether a newer one is out: the one the latest release carries. A release
+// of Swarble brings a new app only when the app changed; its version is that
+// release's.
 // Swarble puts it in place itself where the app's folder takes files, and
 // otherwise links to its disk image.
 function MacAppCard({ app }: { app: MacAppStatus }) {

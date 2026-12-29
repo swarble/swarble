@@ -47,14 +47,28 @@ function useForm<T extends Record<string, string>>(initial: T) {
   return { form, setForm, field, saving, error, send }
 }
 
+// codeShape is what a setup code looks like: ten letters and digits.
+const codeShape = 'XXXXX-XXXXX' // i18n-ignore
+
 // Setup sets up a new Swarble, in steps: the company (its name, and its
 // language, which the page turns to as soon as it is picked); its owner's
 // admin account, which signs them in; what agents think with, a simpler
 // Settings → AI; and the first agent, the office manager, whose name and
 // face the owner picks. The last two can be skipped. onDone opens the
-// office.
-export function Setup({ languages, language, onDone }: { languages: Language[]; language: string; onDone: (u: User) => void }) {
-  const { form, setForm, field, saving, error, send } = useForm({ company: '', language, name: '', email: '', password: '' })
+// office. askCode asks for the setup code with the admin account: Swarble
+// isn't opened on the computer it runs on.
+export function Setup({
+  languages,
+  language,
+  askCode,
+  onDone,
+}: {
+  languages: Language[]
+  language: string
+  askCode: boolean
+  onDone: (u: User) => void
+}) {
+  const { form, setForm, field, saving, error, send } = useForm({ company: '', language, name: '', email: '', password: '', setup_code: '' })
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   // The owner, once the admin account is made; and what agents can run on.
   const [owner, setOwner] = useState<User | null>(null)
@@ -134,9 +148,16 @@ export function Setup({ languages, language, onDone }: { languages: Language[]; 
             <h1>{t.auth.adminTitle}</h1>
             <p className="muted">{t.auth.adminAbout(form.company)}</p>
           </header>
+          {askCode && (
+            <label className="field">
+              <span>{t.auth.setupCode}</span>
+              <input {...field('setup_code')} autoComplete="off" spellCheck={false} placeholder={codeShape} required autoFocus />
+              <span className="field-help">{t.auth.setupCodeHelp}</span>
+            </label>
+          )}
           <label className="field">
             <span>{t.auth.yourName}</span>
-            <input {...field('name')} autoComplete="name" required autoFocus />
+            <input {...field('name')} autoComplete="name" required autoFocus={!askCode} />
           </label>
           <label className="field">
             <span>{t.auth.email}</span>

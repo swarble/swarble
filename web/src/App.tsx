@@ -161,7 +161,14 @@ export default function App() {
     if (next !== undefined) go(next)
   }
   if (state.setup_needed)
-    return <Setup languages={state.languages} language={browserLanguage(state.languages.map((l) => l.code))} onDone={(user) => signedIn(user, '#/office')} />
+    return (
+      <Setup
+        languages={state.languages}
+        language={browserLanguage(state.languages.map((l) => l.code))}
+        askCode={!!state.setup_code}
+        onDone={(user) => signedIn(user, '#/office')}
+      />
+    )
   if (!state.user) {
     if (route.page === 'join') return <Join token={route.token} onDone={(user) => signedIn(user, '#/')} />
     return <SignIn company={state.company} onDone={(user) => signedIn(user)} />

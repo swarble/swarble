@@ -19,29 +19,30 @@ import (
 )
 
 // This file is about Swarble for Mac, the app that runs Swarble on a Mac
-// (Swarble's apple repository): which of its versions goes with this
-// swarble, and how swarble puts that one in place of the app.
+// (Swarble's apple repository): which of its versions is the newest, and
+// how swarble puts that one in place of the app.
 //
 // The app carries no swarble: the first time it opens, it downloads the
 // latest release to ~/.local/bin, as install.sh does; from then on swarble
-// updates itself (update.go), and the app needs no new version for it. A release of Swarble
-// that changes the app has the app too, as Swarble.zip (what swarble
-// installs) and Swarble.dmg (what people download), and the app takes that
-// release's version: MacApp names it.
+// updates itself (update.go), and the app needs no new version for it. A
+// release of Swarble that changes the app has the app too, as Swarble.zip
+// (what swarble installs) and Swarble.dmg (what people download), and the
+// app takes that release's version. Each later release carries that app,
+// and names its release in its manifest (manifest.go): the latest release
+// names the newest app.
 
-// MacApp is the release of Swarble whose Mac app goes with this swarble:
-// the app of an older release is out of date. A release that brings a new
-// app sets MacApp to its own tag, in its own commit; the others leave it.
-// The release workflow copies that release's app into each later release,
-// so that the latest one always has an app to download.
+// MacApp is the release of the oldest Mac app this swarble knows of, for
+// a Swarble that can't read the latest release's manifest: the newest app
+// is the latest release's (NewestApp).
 const MacApp = "v0.1.0"
 
 // AppID is the app's bundle identifier, which its signature names.
 const AppID = "com.swarble"
 
 // appRequirement is what the signature of an app from a release must meet:
-// Swarble's, with a certificate Apple gave Swarble's team.
-const appRequirement = `anchor apple generic and identifier "` + AppID + `" and certificate leaf[subject.OU] = "6G7GLH94WF"`
+// Swarble's, with the Developer ID certificate Apple gave Swarble's team
+// (not one for development).
+const appRequirement = `anchor apple generic and identifier "` + AppID + `" and ` + developerID + ` and certificate leaf[subject.OU] = "` + Team + `"`
 
 // App is Swarble for Mac, as the app says where it is: each time it opens,
 // it writes its place and its process in AppFile.
@@ -126,9 +127,9 @@ func readInfo(path string) (appInfo, error) {
 	return info, nil
 }
 
-// Outdated reports whether a is older than the app that goes with this
-// swarble: a release's, of a version before MacApp.
-func (a *App) Outdated() bool { return a.Release && Newer(MacApp, a.Version) }
+// OutdatedFor reports whether a is older than newest, the newest app (see
+// NewestApp): a release's, of a version before it.
+func (a *App) OutdatedFor(newest string) bool { return a.Release && Newer(newest, a.Version) }
 
 // Running reports whether the app runs: its process is there, and is the
 // app's program.

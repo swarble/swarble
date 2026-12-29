@@ -43,7 +43,7 @@ type appStatus struct {
 	Version string `json:"version"` // as a release names it: v0.1.0
 	// Release is false for an app built in Xcode, which has no update.
 	Release bool `json:"release"`
-	// Latest is the version that goes with this Swarble: update.MacApp.
+	// Latest is the newest app: the latest release's (update.NewestApp).
 	Latest string `json:"latest"`
 	// Notes is the address of Latest's release page: what changed.
 	Notes     string `json:"notes"`
@@ -76,20 +76,30 @@ func (s *server) getUpdate(c *gin.Context) {
 }
 
 // dockerUpdate builds Swarble's image again, with the latest release's
-// swarble and the runners' latest versions, and starts it.
-const dockerUpdate = "docker compose build --pull && docker compose up -d"
+// swarble and the runners' latest versions, and starts it; dockerPull pulls
+// the latest published image, which has them, and starts it.
+const (
+	dockerUpdate = "docker compose build --pull && docker compose up -d"
+	dockerPull   = "docker compose pull && docker compose up -d"
+)
 
 // updateStatus adds to st whether Swarble can install a release itself
 // here, and if it can't, how to, in language lang.
 func (s *server) updateStatus(lang string, st update.State, on bool) updateStatus {
 	out := updateStatus{State: st, Check: on}
-	_, out.App = s.macApp(lang)
+	_, out.App = s.macApp(lang, st)
 	switch {
+	case s.host.Docker && s.host.Image != "":
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, from the image %s on Docker Hub, and a newer image updates it. Run this on the computer Docker runs on, in the folder of Swarble’s compose.yaml: it pulls the latest image, with the latest Claude Code, Codex and opencode, and starts it. The data stays, in its volume.", s.host.Image)
+		out.Command = dockerPull
+		if s.host.Clone != "" {
+			out.Command = "cd " + shellQuote(s.host.Clone) + " && " + dockerPull
+		}
 	case s.host.Docker && s.host.Clone != "":
-		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. Run this on the computer Docker runs on: it builds the image again with the latest release of Swarble, downloaded from GitHub, and starts it. The data stays, in its volume.")
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, in an image built on this computer, and a new image updates it. Run this on the computer Docker runs on: it builds the image again, as its compose.yaml says (with the latest release, or from the code), and starts it. The data stays, in its volume.")
 		out.Command = "cd " + shellQuote(s.host.Clone) + " && " + dockerUpdate
 	case s.host.Docker:
-		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, and a new image updates it. In the folder of Swarble’s compose.yaml, build the image again with the latest release of Swarble, downloaded from GitHub, and start it: the data stays, in its volume.")
+		out.HowTo = i18n.Sprintf(lang, "Swarble runs in Docker here, in an image built on this computer, and a new image updates it. In the folder of Swarble’s compose.yaml, build the image again, as it says (with the latest release, or from the code), and start it: the data stays, in its volume.")
 		out.Command = dockerUpdate
 	case !update.IsRelease(st.Current):
 		out.HowTo = i18n.Sprintf(lang, "This Swarble is a development build, made from the code. Get the latest code and build it again.")
@@ -115,9 +125,10 @@ func (s *server) updateStatus(lang string, st update.State, on bool) updateStatu
 }
 
 // macApp returns Swarble for Mac, and how it stands, in language lang; nil
-// if the app doesn't run this Swarble. Its version is the app's own (see
-// update.MacApp): nothing is asked of GitHub.
-func (s *server) macApp(lang string) (*update.App, *appStatus) {
+// if the app doesn't run this Swarble. Its version is the app's own; the
+// newest is the one st, the last check, found (update.NewestApp): nothing
+// is asked of GitHub.
+func (s *server) macApp(lang string, st update.State) (*update.App, *appStatus) {
 	if s.host.MacApp == "" {
 		return nil, nil
 	}
@@ -125,11 +136,12 @@ func (s *server) macApp(lang string) (*update.App, *appStatus) {
 	if app == nil {
 		return nil, nil
 	}
-	out := &appStatus{Version: app.Version, Release: app.Release, Latest: update.MacApp, Notes: update.NotesURL(update.MacApp), Available: app.Outdated()}
+	newest := update.NewestApp(st.MacApp)
+	out := &appStatus{Version: app.Version, Release: app.Release, Latest: newest, Notes: update.NotesURL(newest), Available: app.OutdatedFor(newest)}
 	if out.Available {
 		if err := app.CanReplace(); err != nil {
-			out.HowTo = i18n.Sprintf(lang, "Swarble can’t put the new app in place of this one: %s. Download Swarble for Mac %s instead, and drag it to Applications.", i18n.Text(lang, err), update.MacApp)
-			out.Download = update.AppDMG(update.MacApp)
+			out.HowTo = i18n.Sprintf(lang, "Swarble can’t put the new app in place of this one: %s. Download Swarble for Mac %s instead, and drag it to Applications.", i18n.Text(lang, err), newest)
+			out.Download = update.AppDMG(newest)
 		} else {
 			out.CanInstall = true
 		}
@@ -213,7 +225,7 @@ func (s *server) installUpdate(c *gin.Context) {
 }
 
 // installAppUpdate answers POST /api/update/app: it puts the Mac app that
-// goes with this Swarble (update.MacApp) in place of the one on this Mac. It
+// is the newest (update.NewestApp) in place of the one on this Mac. It
 // downloads the new app and checks its signature first, answers {from, to,
 // running}, and swaps the two after: an app that runs quits, and opens again
 // as the new one, a few seconds later, which restarts Swarble, as the app
@@ -222,13 +234,13 @@ func (s *server) installUpdate(c *gin.Context) {
 func (s *server) installAppUpdate(c *gin.Context) {
 	ctx := c.Request.Context()
 	lang := i18n.Language(ctx)
-	app, status := s.macApp(lang)
+	app, status := s.macApp(lang, s.updates.Cached(ctx))
 	switch {
 	case status == nil:
 		writeError(c, http.StatusNotFound, "Swarble for Mac doesn’t run this Swarble.")
 		return
 	case !status.Available:
-		writeError(c, http.StatusConflict, "Swarble for Mac %s is the one that goes with this Swarble.", status.Version)
+		writeError(c, http.StatusConflict, "Swarble for Mac %s is the newest.", status.Version)
 		return
 	case !status.CanInstall:
 		writeErr(c, http.StatusConflict, errors.New(status.HowTo)) // in the company's language already
@@ -243,9 +255,9 @@ func (s *server) installAppUpdate(c *gin.Context) {
 	// The download goes on if the person leaves the page, as Swarble's does.
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
-	next, err := update.PrepareApp(ictx, update.MacApp, app)
+	next, err := update.PrepareApp(ictx, status.Latest, app)
 	if err != nil {
-		writeError(c, http.StatusBadGateway, "Couldn’t install Swarble for Mac %s: %s", update.MacApp, i18n.Text(lang, err))
+		writeError(c, http.StatusBadGateway, "Couldn’t install Swarble for Mac %s: %s", status.Latest, i18n.Text(lang, err))
 		return
 	}
 	running := app.Running()

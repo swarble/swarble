@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -378,4 +379,49 @@ func asks(r models.Run) []models.Question {
 		return []models.Question{{}}
 	}
 	return nil
+}
+
+// TestSetupCode: a new Swarble with a setup code asks for it, unless it is
+// set up from the computer it runs on.
+func TestSetupCode(t *testing.T) {
+	o := newEmptyOffice(t, testUI)
+	file := filepath.Join(t.TempDir(), "setup-code")
+	os.WriteFile(file, []byte("ABCDE-FGHJK\n"), 0o600)
+	o.h = New(o.st, runner.NewQueue(o.st, nil, nil), testUI, Host{Version: "v0.1.0", SetupCode: "ABCDE-FGHJK", SetupCodeFile: file})
+	var state struct {
+		SetupCode bool `json:"setup_code"`
+	}
+	if o.do("", "GET", "/api/state", "", &state); !state.SetupCode {
+		t.Fatal("another computer isn't asked for the code")
+	}
+	body := func(code string) string {
+		return `{"company":"Acme","name":"Alex","email":"alex@example.com","password":"a long password","setup_code":"` + code + `"}`
+	}
+	for _, code := range []string{"", "ABCDE-FGHJX"} {
+		if w := o.do("", "POST", "/api/setup", body(code), nil); w.Code != http.StatusForbidden {
+			t.Errorf("code %q: status %d", code, w.Code)
+		}
+	}
+	// From this computer, for its local name: no code. Through a name that
+	// points at it, or a proxy for a domain: the code.
+	local := func(host string) int {
+		r := httptest.NewRequest("GET", "/api/state", nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:50000", host
+		w := httptest.NewRecorder()
+		o.h.ServeHTTP(w, r)
+		json.Unmarshal(w.Body.Bytes(), &state)
+		return w.Code
+	}
+	for host, asks := range map[string]bool{"localhost:7700": false, "127.0.0.1:7700": false, "[::1]:7700": false, "evil.example:7700": true, "swarble.example.com": true} {
+		if local(host); state.SetupCode != asks {
+			t.Errorf("%s: asks %v", host, state.SetupCode)
+		}
+	}
+	// The right code, typed loosely, sets it up, and its file goes.
+	if w := o.do("", "POST", "/api/setup", body("abcde fghjk"), nil); w.Code != http.StatusCreated {
+		t.Fatalf("the right code: status %d: %s", w.Code, w.Body)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("the code's file stays: %v", err)
+	}
 }

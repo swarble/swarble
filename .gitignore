@@ -16,3 +16,9 @@
 /web/public/artifact-lib/chart.umd.js
 
 .DS_Store
+
+# Notes for AI assistants stay on the computer that has them.
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/

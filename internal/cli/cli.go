@@ -65,6 +65,7 @@ func init() {
 			{"config", "[set <key> <value>]", "show or change how Swarble runs: its address, data folder and runners", configCmd},
 			{"password", "<email>", "give someone a new password, as an admin who forgot theirs", passwordCmd},
 			{"update", "[-force]", "put the latest release of Swarble in this one's place, and restart the service", updateCmd},
+			{"update-app", "", "put the newest Swarble for Mac in place of the one on this Mac", updateAppCmd},
 			{"uninstall", "", "remove the background service; the data stays", uninstallCmd},
 			{"version", "", "print Swarble's version", versionCmd},
 			{"help", "", "list these commands", helpCmd},

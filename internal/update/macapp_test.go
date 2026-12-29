@@ -78,21 +78,21 @@ func TestFindApp(t *testing.T) {
 	makeApp(t, app, "0.0.9", "YES")
 	writeAppFile(t, file, app, 0)
 	a := FindApp(file)
-	if a == nil || a.Path != app || a.Version != "v0.0.9" || !a.Release || !a.Outdated() || a.Running() {
+	if a == nil || a.Path != app || a.Version != "v0.0.9" || !a.Release || !a.OutdatedFor(MacApp) || a.Running() {
 		t.Fatalf("found %+v", a)
 	}
 	if err := a.CanReplace(); err != nil {
 		t.Errorf("can't replace it: %v", err)
 	}
 
-	// The version that goes with this swarble, or one built in Xcode, is
+	// The newest version, or one built in Xcode, is
 	// up to date.
 	makeApp(t, app, strings.TrimPrefix(MacApp, "v"), "YES")
-	if a := FindApp(file); a == nil || a.Outdated() {
+	if a := FindApp(file); a == nil || a.OutdatedFor(MacApp) {
 		t.Errorf("the app of %s: %+v", MacApp, a)
 	}
 	makeApp(t, app, "0.0.1", "NO")
-	if a := FindApp(file); a == nil || a.Release || a.Outdated() {
+	if a := FindApp(file); a == nil || a.Release || a.OutdatedFor(MacApp) {
 		t.Errorf("a development build: %+v", a)
 	}
 
@@ -191,5 +191,19 @@ func TestAppUpdate(t *testing.T) {
 	entries, _ = os.ReadDir(filepath.Dir(app))
 	if len(entries) != 1 {
 		t.Errorf("left in Applications after failures: %v", entries)
+	}
+}
+
+// TestNewestApp: the latest release's app is the newest if it is newer
+// than the one this swarble knows of.
+func TestNewestApp(t *testing.T) {
+	for _, c := range [][2]string{{"", MacApp}, {"v0.0.1", MacApp}, {MacApp, MacApp}, {"v9.0.0", "v9.0.0"}, {"v9.0.0-rc.1", "v9.0.0-rc.1"}} {
+		if got := NewestApp(c[0]); got != c[1] {
+			t.Errorf("NewestApp(%q) = %q, want %q", c[0], got, c[1])
+		}
+	}
+	app := &App{Version: "v0.1.0", Release: true}
+	if !app.OutdatedFor("v0.2.0") || app.OutdatedFor("v0.1.0") || (&App{Version: "v0.1.0"}).OutdatedFor("v0.2.0") {
+		t.Error("OutdatedFor")
 	}
 }

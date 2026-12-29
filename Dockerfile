@@ -1,9 +1,12 @@
 # syntax=docker/dockerfile:1
 
 # Swarble in a container: the swarble command, with the web UI inside, and
-# the runners to run agents on: Claude Code, Codex and opencode.
+# the runners to run agents on: Claude Code, Codex and opencode. The release
+# workflow builds it from the code at each release, for amd64 and arm64, and
+# pushes it to Docker Hub as swarblehq/swarble; compose.yaml runs that one.
 #
 #   docker compose up -d        (see compose.yaml)
+#   make docker                 (builds it from this folder)
 #
 # Everything it keeps is in /home/swarble, a volume: Swarble's data folder
 # (~/.swarble) and the runners' sign-ins. All three runners are in the image,
@@ -28,16 +31,19 @@ RUN if [ "$SWARBLE_VERSION" = latest ]; then mv /latest/swarble /swarble; \
     else wget -qO /swarble "https://github.com/swarble/swarble/releases/download/$SWARBLE_VERSION/swarble-linux-$TARGETARCH" && chmod 755 /swarble; fi \
     && /swarble version
 
-# Or swarble built from this folder: first the web UI.
-FROM node:${NODE_VERSION}-bookworm-slim AS web
+# Or swarble built from this folder: first the web UI, which is the same for
+# every platform, so it is built once, on the builder's own.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-# Then the swarble command. SQLite is pure Go: no cgo.
-FROM golang:${GO_VERSION}-bookworm AS swarble-source
+# Then the swarble command, for the image's platform, built on the
+# builder's own. SQLite is pure Go: no cgo.
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS swarble-source
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -49,7 +55,7 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION
 RUN version="${VERSION:-$(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo dev)}" \
     && echo "Swarble $version" \
-    && CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /swarble .
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /swarble .
 
 # The one SWARBLE_FROM picks.
 FROM swarble-${SWARBLE_FROM} AS swarble
@@ -101,9 +107,13 @@ WORKDIR /home/swarble
 # exec commands. The runners update with the image, not by themselves. A
 # runner left out of the image and installed with Install on Settings → AI
 # goes in ~/.local/bin: it is on PATH after the image's, which come first.
+# SWARBLE_IMAGE names the published image this is, swarblehq/swarble, which
+# Settings → Updates says to pull; "" in one built elsewhere.
+ARG SWARBLE_IMAGE=""
 ENV HOME=/home/swarble \
     PATH=$PATH:/home/swarble/.local/bin \
     SWARBLE_DOCKER=1 \
+    SWARBLE_IMAGE=$SWARBLE_IMAGE \
     DISABLE_AUTOUPDATER=1 \
     OPENCODE_DISABLE_AUTOUPDATE=true
 VOLUME ["/home/swarble"]

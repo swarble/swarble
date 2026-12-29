@@ -54,9 +54,9 @@ export const updates = {
   app: {
     title: 'Swarble for Mac',
     devBuild: 'Built in Xcode',
-    /** latest is the app that goes with this Swarble, in bold. */
-    isOut: (latest: ReactNode) => <>Swarble for Mac {latest} goes with this Swarble.</>,
-    current: 'This is the app that goes with this Swarble.',
+    /** latest is the newest app, in bold. */
+    isOut: (latest: ReactNode) => <>Swarble for Mac {latest} is out.</>,
+    current: 'This is the newest Swarble for Mac.',
     dev: 'This app was built in Xcode, so it has no updates: build it again for a newer one.',
     updateButton: (version: string) => `Update the app to ${version}…`,
     download: (version: string) => `Download Swarble for Mac ${version}`,

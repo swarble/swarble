@@ -1,31 +1,29 @@
-# Swarble in Docker:
+# Swarble in Docker, from its image on Docker Hub, swarblehq/swarble:
 #
-#   docker compose up -d --build
+#   docker compose up -d
 #
-# Then open http://localhost:7700 and set it up right away: whoever opens a
-# new Swarble first becomes its owner. The image comes with the runners,
-# Claude Code, Codex and opencode, so an API key added in Settings → AI is
-# all an agent needs.
+# This file is all it needs: download it to a folder of its own, or use it
+# in a clone of Swarble. Then open http://localhost:7700 and set it up: it
+# asks for its setup code, which docker compose logs swarble shows. The image comes
+# with the runners, Claude Code, Codex and opencode, so an API key added in
+# Settings → AI is all an agent needs.
 #
 # Or sign a runner in to think with your Claude or ChatGPT plan, say:
 #
 #   docker compose exec swarble claude auth login
 #   docker compose exec swarble codex login --device-auth
 #
-# Everything Swarble keeps is in the swarble volume.
+# A new release is a new image. To update, in this folder:
+#
+#   docker compose pull && docker compose up -d
+#
+# Everything Swarble keeps is in the swarble volume, which stays.
 # https://docs.swarble.com/operate/docker/ has the rest.
 
 services:
   swarble:
-    build:
-      context: .
-      args:
-        # The release of Swarble the image is built with, from GitHub: the
-        # latest, or one named, like v0.1.0 (see the Dockerfile).
-        SWARBLE_VERSION: ${SWARBLE_VERSION:-latest}
-        # true to install Google Chrome, for agents allowed a browser (amd64 only)
-        WITH_CHROME: ${SWARBLE_WITH_CHROME:-false}
-    image: swarble:${SWARBLE_VERSION:-latest}
+    # The latest release, or one named, like 0.1.2.
+    image: swarblehq/swarble:${SWARBLE_VERSION:-latest}
     restart: unless-stopped
     # On this computer only. To reach it from elsewhere, put an HTTPS proxy
     # in front of it, or use HTTPS of Swarble's own, below.
@@ -34,9 +32,8 @@ services:
     volumes:
       - swarble:/home/swarble
     environment:
-      # This folder, the clone: Settings → Updates says to update Swarble
-      # here.
-      SWARBLE_CLONE: ${PWD:-}
+      # This folder: Settings → Updates says to update Swarble here.
+      SWARBLE_COMPOSE: ${PWD:-}
     # Codex's sandbox (bubblewrap) makes a user namespace for each command,
     # which Docker's default seccomp profile doesn't allow. Codex reads files
     # with commands: without its sandbox, its agents can't work while
@@ -59,6 +56,16 @@ services:
     #   - "443:443"
     # sysctls:
     #   - net.ipv4.ip_unprivileged_port_start=0
+
+    # To build the image from this folder instead (with Google Chrome, for
+    # agents allowed a browser, on amd64), use these in place of image:
+    #
+    # build:
+    #   context: .
+    #   args:
+    #     SWARBLE_FROM: source
+    #     WITH_CHROME: "true"
+    # image: swarble:local
 
 volumes:
   swarble:

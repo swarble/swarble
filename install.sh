@@ -55,7 +55,15 @@ with_claude=""
 with_codex=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --domain) domain="$2"; shift 2 ;;
+    --domain)
+      domain="$2"
+      # A name: it goes in the service's unit.
+      if ! printf '%s' "$domain" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then
+        echo "install.sh: --domain $domain isn't a domain name" >&2
+        exit 2
+      fi
+      shift 2
+      ;;
     --binary) binary="$2"; shift 2 ;;
     --version) version="$2"; shift 2 ;;
     --with-claude) with_claude=1; shift ;;
@@ -112,12 +120,32 @@ download() {
     install -m 0755 "$binary" "$2"
     return
   fi
-  if [ -n "$version" ]; then
-    url="https://github.com/$REPO/releases/download/$version/swarble-$1"
-  else
-    url="https://github.com/$REPO/releases/latest/download/swarble-$1"
+  tag="$version"
+  if [ -z "$tag" ]; then
+    # The latest release's tag, from where its download sends.
+    latest=$(curl --proto '=https' --tlsv1.2 -fsSI -o /dev/null -w '%{redirect_url}' "https://github.com/$REPO/releases/latest/download/swarble-$1") ||
+      fail "couldn't find the latest release of Swarble"
+    tag=$(printf '%s' "$latest" | sed -n 's|.*/releases/download/\([^/]*\)/.*|\1|p')
+    [ -n "$tag" ] || fail "couldn't find the latest release of Swarble"
   fi
-  curl -fsSL "$url" -o "$2" || fail "couldn't download $url"
+  base="https://github.com/$REPO/releases/download/$tag"
+  curl --proto '=https' --tlsv1.2 -fsSL "$base/swarble-$1" -o "$2" || fail "couldn't download $base/swarble-$1"
+  case "$tag" in
+    v0.1.0-rc.[1-6]) ;; # made before releases had SHA256SUMS and signed Mac programs
+    *)
+      # It is the one the release's SHA256SUMS lists, and on a Mac, signed by
+      # Swarble's Developer ID.
+      sums=$(curl --proto '=https' --tlsv1.2 -fsSL "$base/SHA256SUMS") || fail "couldn't download $base/SHA256SUMS"
+      want=$(printf '%s\n' "$sums" | awk -v f="swarble-$1" '$2 == f || $2 == "*" f { print $1 }')
+      [ -n "$want" ] || fail "release $tag's SHA256SUMS doesn't list swarble-$1"
+      if command -v sha256sum > /dev/null; then got=$(sha256sum "$2" | cut -d' ' -f1); else got=$(shasum -a 256 "$2" | cut -d' ' -f1); fi
+      [ "$got" = "$want" ] || fail "the swarble downloaded isn't the one release $tag's SHA256SUMS lists: try again"
+      if [ "$(uname -s)" = Darwin ]; then
+        codesign --verify --strict -R='anchor apple generic and identifier "swarble" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "6G7GLH94WF"' "$2" 2> /dev/null ||
+          fail "the swarble downloaded from release $tag isn't signed by Swarble"
+      fi
+      ;;
+  esac
   chmod 0755 "$2"
 }
 
@@ -314,7 +342,7 @@ fi
 systemctl restart swarble
 
 say "Swarble is running at $url"
-echo "Open it now and set it up: whoever opens a new Swarble first becomes its owner."
+echo "Open it now and set it up: it asks for its setup code, which only this server has: sudo cat $DATA/setup-code"
 echo "Or set it up here: sudo -u swarble $BIN setup -data $DATA"
 echo "Its log: journalctl -u swarble -f (swarble logs -f). Back it up by copying $DATA."
 for runner in claude codex; do

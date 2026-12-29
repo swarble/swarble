@@ -86,10 +86,19 @@ type Host struct {
 	// service to install a release (see update.Request), on a server whose
 	// install.sh made that service; "" elsewhere.
 	Updater string
-	// Clone is the folder of the clone of Swarble's repository that Docker
-	// Compose built Swarble's image in, as compose.yaml passes it; "" if it
+	// Clone is the folder of Swarble's compose.yaml, which Docker Compose
+	// runs Swarble's container from, as compose.yaml passes it; "" if it
 	// isn't known.
 	Clone string
+	// SetupCode is what someone setting up a new Swarble gives, unless they
+	// open it on the computer it runs on (fromThisComputer); "" asks for
+	// none. SetupCodeFile is where it is kept, which setting up removes.
+	SetupCode     string
+	SetupCodeFile string
+	// Image is the published image Swarble runs in, swarblehq/swarble,
+	// which a newer one pulled updates; "" in an image built from the code
+	// or a release (Clone's folder builds it again).
+	Image string
 }
 
 // New returns the handler of the API, with the web UI in ui at every other
@@ -131,6 +140,7 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	in.PUT("/me", s.updateMe)
 	in.GET("/users", s.listUsers)
 
+	in.GET("/attention", s.attention)
 	in.GET("/agents", s.listAgents)
 	in.GET("/agents/:id", s.getAgent)
 	in.GET("/agents/:id/memory", s.getAgentMemory)
@@ -265,7 +275,6 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	admin.PUT("/librarian", s.saveLibrarian)
 	admin.POST("/librarian/review", s.reviewMemory)
 	admin.GET("/data", s.getData)
-	admin.GET("/backup", s.getBackup)
 	admin.POST("/restart", s.restart)
 	admin.GET("/update", s.getUpdate)
 	admin.PUT("/update", s.saveUpdateCheck)
@@ -277,6 +286,9 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	// Owners only.
 	owner := in.Group("", atLeast(models.RoleOwner))
 	owner.POST("/reset", s.reset)
+	// A backup has everything, the key to the stored API keys and tokens
+	// with it: only the owner downloads one.
+	owner.GET("/backup", s.getBackup)
 
 	// The modules' own APIs, under /api/m/<ID>.
 	s.routeModules(in, admin)

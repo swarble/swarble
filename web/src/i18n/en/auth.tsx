@@ -9,6 +9,9 @@ export const auth = {
   stepAI: 'AI',
   stepAgent: 'First agent',
   setupTitle: 'Set up Swarble',
+  setupCode: 'Setup code',
+  setupCodeHelp:
+    'Swarble asks for it when it’s set up from another computer than its own. It wrote it in its log when it started, and in the file setup-code in its data folder: on a server, sudo cat /var/lib/swarble/setup-code; in Docker, docker compose logs swarble.',
   setupAbout: 'This server is new. Start with your company. Everything you enter stays on this server.',
   companyName: 'Company name',
   companyExample: 'e.g. Acme',

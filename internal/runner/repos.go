@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +66,43 @@ func tokenEnv(repos []Repo) []string {
 // for a password or a host key, since nobody is there to answer.
 var gitEnv = []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
 
+// gitGuard goes before every git command Swarble runs. A copy of a
+// repository is the agents': they may write in its .git, and Swarble's own
+// git, which runs outside their sandbox, must not run what they put there.
+// So no hooks, no file system monitor, and no ext:: remotes; safeGitKey
+// keeps out the other settings that run programs.
+var gitGuard = []string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"}
+
+// safeGitKey matches the settings of a copy's own .git/config that Swarble
+// brings it up to date with: those git itself, a clone, and people's
+// everyday commands write, none of which runs a program. A copy with
+// another (a filter, an include, a merge driver, url.insteadOf, a remote's
+// uploadpack…) is left as it is (unsafeGitKey).
+var safeGitKey = regexp.MustCompile(`(?i)^(` +
+	`core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|longpaths|sparsecheckout|sparsecheckoutcone)` +
+	`|remote\..+\.(url|pushurl|fetch|push|prune|prunetags|tagopt|mirror|skipdefaultupdate|skipfetchall)` +
+	`|branch\..+\.(remote|pushremote|merge|rebase|description)` +
+	`|user\.(name|email)|pull\.(rebase|ff)|push\.(default|autosetupremote)|fetch\.(prune|prunetags)` +
+	`|init\.defaultbranch|advice\..+|color\..+|gc\.auto|extensions\.(objectformat|partialclone|preciousobjects)` +
+	`|submodule\..+\.(url|active|branch)|lfs\..+` +
+	`)$`)
+
+// unsafeGitKey returns the first setting of the copy at dir's own config
+// that safeGitKey doesn't take; "" if there is none. Reading it runs
+// nothing.
+func unsafeGitKey(ctx context.Context, account *Account, dir string, env []string) (string, error) {
+	keys, err := git(ctx, account, dir, env, "config", "--local", "--no-includes", "--name-only", "--list")
+	if err != nil {
+		return "", err
+	}
+	for _, k := range strings.Split(keys, "\n") {
+		if k = strings.TrimSpace(k); k != "" && !safeGitKey.MatchString(k) {
+			return k, nil
+		}
+	}
+	return "", nil
+}
+
 // git runs git with args in dir, as account, with env added, and returns
 // what it wrote. Its error says what git said, or that there is no git (a
 // message of i18n's).
@@ -74,6 +112,7 @@ func git(ctx context.Context, account *Account, dir string, env []string, args .
 		return "", i18n.Errorf("git isn't installed on this computer")
 	}
 	name := exe
+	args = append(append([]string{}, gitGuard...), args...)
 	if account != nil {
 		name, args = account.wrap(exe, args)
 	}
@@ -134,6 +173,11 @@ func syncRepo(ctx context.Context, account *Account, code string, r Repo, env []
 		return "cloned now, on " + branch
 	}
 
+	if key, err := unsafeGitKey(ctx, account, dir, env); err != nil {
+		return "its git settings can't be read: " + err.Error()
+	} else if key != "" {
+		return "its .git/config has " + key + ", a setting that can run a program, which Swarble's own git doesn't do: left as it was. Remove it from .git/config to have the copy brought up to date"
+	}
 	step(i18n.Sprintf(i18n.Language(ctx), "Fetch %s/%s", models.CodeFolder, r.Name))
 	fetchErr := ""
 	if _, err := git(ctx, account, dir, env, "fetch", "--quiet", "--prune", "origin"); err != nil {
