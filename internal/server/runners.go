@@ -17,32 +17,64 @@ import (
 )
 
 // updateRunner answers PUT /api/runners/:id: it turns the runner on or off
-// ({enabled}) on this computer. Agents on a runner that is off don't run,
-// and say so. GET /api/info shows which are on. A runner that isn't
-// installed can't be turned on: install it first.
+// on this computer ({enabled}), or sets how it pays for its own provider's
+// models ({pays}: "key", the company's API key, or "plan", the plan its
+// own sign-in is to; see models.PaysWith), or both. Agents on a runner
+// that is off don't run, and say so. GET /api/info shows which are on, and
+// how each pays. A runner that isn't installed can't be turned on: install
+// it first.
 func (s *server) updateRunner(c *gin.Context) {
 	var in struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool   `json:"enabled"`
+		Pays    *string `json:"pays"`
 	}
 	if !readJSON(c, &in) {
 		return
 	}
-	id := c.Param("id")
+	ctx, id := c.Request.Context(), c.Param("id")
 	info, ok := models.RunnerByID(id)
 	if !ok {
 		writeError(c, http.StatusNotFound, "There is no runner %s.", id)
 		return
 	}
-	if in.Enabled && s.queue.Status(c.Request.Context(), id, false).Path == "" {
+	switch {
+	case in.Enabled == nil && in.Pays == nil:
+		writeError(c, http.StatusBadRequest, "Say what to change: enabled, or pays.")
+		return
+	case in.Pays != nil && info.SignIn == nil:
+		writeError(c, http.StatusBadRequest, "%s pays with the company's API keys only.", info.Name)
+		return
+	case in.Pays != nil && *in.Pays != models.PayKey && *in.Pays != models.PayPlan:
+		writeError(c, http.StatusBadRequest, "It pays with a key or a plan: pays is \"key\" or \"plan\".")
+		return
+	case in.Enabled != nil && *in.Enabled && s.queue.Status(ctx, id, false).Path == "":
 		writeError(c, http.StatusConflict, "%s isn't installed on this computer: install it, then turn it on.", info.Name)
 		return
 	}
-	if err := s.store.SetRunnerOn(c.Request.Context(), id, in.Enabled); err != nil {
+	if in.Enabled != nil {
+		if err := s.store.SetRunnerOn(ctx, id, *in.Enabled); err != nil {
+			fail(c, err)
+			return
+		}
+	}
+	if in.Pays != nil {
+		if err := s.store.SetRunnerPay(ctx, id, *in.Pays); err != nil {
+			fail(c, err)
+			return
+		}
+	}
+	on, err := s.store.RunnerOn(ctx, id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	pays, err := s.store.RunnersPay(ctx)
+	if err != nil {
 		fail(c, err)
 		return
 	}
 	s.queue.Wake() // runs waiting for it may start
-	c.JSON(http.StatusOK, gin.H{"id": id, "enabled": in.Enabled})
+	c.JSON(http.StatusOK, gin.H{"id": id, "enabled": on, "pays": pays[id]})
 }
 
 // runnerInstall is an install of a runner from Settings → AI, as GET

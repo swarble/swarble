@@ -23,7 +23,8 @@ func TestAgentValidate(t *testing.T) {
 			a.Title, a.Instructions, a.Model, a.Tools = "Content writer", "Short sentences.", "claude-opus-5-5", []string{"read", "web"}
 		}), true},
 		{"model with context size", with(func(a *Agent) { a.Model = "opus[1m]" }), true},
-		{"opencode with an OpenAI model", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerOpenCode, ProviderOpenAI, "gpt-5.2" }), true},
+		{"opencode with a Gemini model", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerOpenCode, ProviderGoogle, "gemini-2.5-pro" }), true},
+		{"opencode with an OpenAI model, which Codex runs", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerOpenCode, ProviderOpenAI, "gpt-5.2" }), false},
 		{"opencode with a local model", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerOpenCode, ProviderOllama, "qwen3:8b" }), true},
 		{"no name", with(func(a *Agent) { a.Name = "" }), false},
 		{"name too long", with(func(a *Agent) { a.Name = strings.Repeat("a", MaxAgentName+1) }), false},
@@ -33,7 +34,7 @@ func TestAgentValidate(t *testing.T) {
 		{"tool Swarble doesn't offer", with(func(a *Agent) { a.Tools = []string{"read", "CronCreate"} }), false},
 		{"runner Swarble doesn't know", with(func(a *Agent) { a.Runner = "aider" }), false},
 		{"Claude Code with an OpenAI model", with(func(a *Agent) { a.Provider = ProviderOpenAI }), false},
-		{"opencode without a model", with(func(a *Agent) { a.Runner, a.Provider = RunnerOpenCode, ProviderOpenAI }), false},
+		{"opencode without a model", with(func(a *Agent) { a.Runner, a.Provider = RunnerOpenCode, ProviderGoogle }), false},
 		{"Codex with OpenAI's default model", with(func(a *Agent) { a.Runner, a.Provider = RunnerCodex, ProviderOpenAI }), true},
 		{"Codex with a local model", with(func(a *Agent) { a.Runner, a.Provider, a.Model = RunnerCodex, ProviderOllama, "qwen3:8b" }), true},
 		{"Codex with a local provider and no model", with(func(a *Agent) { a.Runner, a.Provider = RunnerCodex, ProviderOllama }), false},

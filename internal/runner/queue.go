@@ -383,6 +383,11 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	if err != nil {
 		return Job{}, nil, integrations.Tools{}, i18n.Errorf("Its AI provider, %s, isn't one Swarble knows.", agent.Provider)
 	}
+	if !slices.Contains(info.Providers, provider.ID) {
+		// opencode ran Claude's and OpenAI's models before Claude Code and
+		// Codex took them.
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("%s doesn't run %s's models. An admin can have the agent think with another runner, in its settings.", info.Name, provider.Name)
+	}
 	access, err := q.store.Access(save)
 	if err != nil {
 		return Job{}, nil, integrations.Tools{}, err
@@ -390,19 +395,40 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	agent.Tools = access.ToolsOf(agent.Tools)
 	j := Job{Agent: agent, Provider: provider.ID, Address: provider.Address, Account: q.account, Access: access, MaxCost: maxCost}
 
-	// What it thinks with: the company's key for its provider, or else the
-	// runner's own sign-in on this computer.
+	// What it thinks with: the company's key for its provider, or the
+	// runner's own sign-in on this computer, as an admin chose it pays (see
+	// models.PaysWith).
 	if !provider.Local {
 		key, err := q.store.ProviderKey(save, provider.ID)
 		if err != nil {
 			return Job{}, nil, integrations.Tools{}, err
 		}
-		switch {
-		case key != "":
+		chose := ""
+		if info.SignIn != nil && info.SignIn.Provider == provider.ID {
+			pays, err := q.store.RunnersPay(save)
+			if err != nil {
+				return Job{}, nil, integrations.Tools{}, err
+			}
+			chose = pays[info.ID]
+		}
+		signedIn := chose != models.PayKey && key == "" || chose == models.PayPlan
+		if signedIn {
+			signedIn = slices.Contains(q.Status(save, rn.ID(), false).SignedIn, provider.ID)
+		}
+		switch models.PaysWith(chose, key != "", signedIn) {
+		case "key":
 			j.Env = append(j.Env, provider.KeyEnv+"="+key)
-		case slices.Contains(q.Status(save, rn.ID(), false).SignedIn, provider.ID):
+		case "sign-in":
 			j.SignIn = true
 		default:
+			switch chose {
+			case models.PayKey:
+				return Job{}, nil, integrations.Tools{}, i18n.Errorf("%[2]s pays with the company's %[1]s API key, and there is none yet. "+
+					"An admin can add one, or have it pay with a plan, in Settings → AI.", provider.Name, info.Name)
+			case models.PayPlan:
+				return Job{}, nil, integrations.Tools{}, i18n.Errorf("%[1]s pays with a %[2]s plan, and isn't signed in to %[3]s on this computer. "+
+					"An admin can sign it in, or have it pay with the company's API key, in Settings → AI.", info.Name, info.SignIn.Plan, provider.Name)
+			}
 			return Job{}, nil, integrations.Tools{}, i18n.Errorf("There is no %[1]s API key yet, and %[2]s isn't signed in to %[1]s on this computer. "+
 				"An admin can add a key, or sign %[2]s in, in Settings → AI.", provider.Name, info.Name)
 		}

@@ -29,6 +29,9 @@ type Status struct {
 	Version  string   `json:"version"`   // e.g. "2.1.3"
 	SignedIn []string `json:"signed_in"` // the providers it is signed in to, e.g. ["anthropic"]
 	Account  string   `json:"account"`   // who it is signed in as, e.g. "Claude Max · ada@acme.com"
+	// Checking says a check of it is under way (see Queue.Known): the rest
+	// is what the one before found, or only Path if none did yet.
+	Checking bool `json:"checking"`
 }
 
 // statusAge is how long a runner's status is good for before it is checked
@@ -36,47 +39,139 @@ type Status struct {
 // one in a terminal shows within a minute, or at Check again.
 const statusAge = time.Minute
 
-// statusCache keeps the runners' statuses, as they were checked last.
+// statusCache keeps the runners' statuses, as they were checked last, and
+// the checks under way. A check runs on its own: it goes on when whoever
+// asked for it stops waiting, as a page that closes does, and what it finds
+// is kept for the next to ask.
 type statusCache struct {
 	mu      sync.Mutex
-	checked map[string]time.Time
 	status  map[string]Status
+	checked map[string]time.Time     // when the check that found status began
+	running map[string]chan struct{} // the checks under way, closed as each ends
+}
+
+func (c *statusCache) init() {
+	if c.status == nil {
+		c.status, c.checked, c.running = map[string]Status{}, map[string]time.Time{}, map[string]chan struct{}{}
+	}
 }
 
 // Statuses returns how each runner stands, checking those not checked
-// lately, or all of them if fresh. What a check says in words is in the
-// language of ctx (see i18n.Language).
+// lately, or all of them if fresh, side by side. What a check says in
+// words is in the language of ctx (see i18n.Language).
 func (q *Queue) Statuses(ctx context.Context, fresh bool) []Status {
+	out := make([]Status, len(models.Runners))
+	var wg sync.WaitGroup
+	for i, info := range models.Runners {
+		wg.Go(func() { out[i] = q.Status(ctx, info.ID, fresh) })
+	}
+	wg.Wait()
+	return out
+}
+
+// Status returns how runner id stands (see Statuses): as checked within
+// statusAge, or if fresh, by a check that began after it was asked. If ctx
+// ends first, it returns what is known.
+func (q *Queue) Status(ctx context.Context, id string, fresh bool) Status {
+	asked := time.Now()
+	c := &q.statuses
+	for {
+		c.mu.Lock()
+		c.init()
+		st, ok := c.status[id]
+		if ok && (fresh && !c.checked[id].Before(asked) || !fresh && time.Since(c.checked[id]) < statusAge) {
+			c.mu.Unlock()
+			return st
+		}
+		done := q.check(ctx, id)
+		c.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return q.known(id)
+		}
+	}
+}
+
+// Known returns how each runner stands as it was checked last, at once.
+// A runner not checked lately is checked in the background, and says
+// Checking until that ends; its Path is always today's.
+func (q *Queue) Known(ctx context.Context) []Status {
+	c := &q.statuses
+	c.mu.Lock()
+	c.init()
+	for _, info := range models.Runners {
+		path := ""
+		if rn := q.runners[info.ID]; rn != nil {
+			path = rn.Path()
+		}
+		st, ok := c.status[info.ID]
+		switch {
+		case path == "" && (!ok || st.Path != ""):
+			// Not installed: there is nothing to run.
+			c.status[info.ID], c.checked[info.ID] = Status{ID: info.ID, SignedIn: []string{}}, time.Now()
+		case path != "" && (!ok || st.Path != path || time.Since(c.checked[info.ID]) >= statusAge):
+			q.check(ctx, info.ID)
+		}
+	}
+	c.mu.Unlock()
 	out := make([]Status, 0, len(models.Runners))
 	for _, info := range models.Runners {
-		out = append(out, q.Status(ctx, info.ID, fresh))
+		out = append(out, q.known(info.ID))
 	}
 	return out
 }
 
-// Status returns how runner id stands (see Statuses).
-func (q *Queue) Status(ctx context.Context, id string, fresh bool) Status {
+// known returns runner id's status as it was checked last, with today's
+// Path, and whether a check of it is under way.
+func (q *Queue) known(id string) Status {
+	path := ""
+	if rn := q.runners[id]; rn != nil {
+		path = rn.Path()
+	}
 	c := &q.statuses
 	c.mu.Lock()
-	defer c.mu.Unlock() // one check at a time: they are quick, and rare
-	if c.status == nil {
-		c.status, c.checked = map[string]Status{}, map[string]time.Time{}
+	defer c.mu.Unlock()
+	c.init()
+	st := c.status[id]
+	if st.Path != path {
+		st = Status{} // it was installed, or removed, since
 	}
-	if st, ok := c.status[id]; ok && !fresh && time.Since(c.checked[id]) < statusAge {
-		return st
-	}
-	st := Status{ID: id, SignedIn: []string{}}
-	if rn := q.runners[id]; rn != nil && rn.Path() != "" {
-		st = rn.Check(ctx, q.account)
-		st.ID, st.Path = id, rn.Path()
-		if st.SignedIn == nil {
-			st.SignedIn = []string{}
-		}
-	}
-	if ctx.Err() == nil { // a check cut short says nothing of the runner
-		c.status[id], c.checked[id] = st, time.Now()
+	st.ID, st.Path, st.Checking = id, path, c.running[id] != nil
+	if st.SignedIn == nil {
+		st.SignedIn = []string{}
 	}
 	return st
+}
+
+// check starts a check of runner id, unless one is under way, and returns
+// a channel that closes when it ends. What it says in words is in the
+// language of ctx; it doesn't end with ctx. c.mu is held.
+func (q *Queue) check(ctx context.Context, id string) chan struct{} {
+	c := &q.statuses
+	if done, ok := c.running[id]; ok {
+		return done
+	}
+	done := make(chan struct{})
+	c.running[id] = done
+	began, lang := time.Now(), i18n.Language(ctx)
+	go func() {
+		defer close(done)
+		ctx := i18n.WithLanguage(context.Background(), func() string { return lang })
+		st := Status{ID: id, SignedIn: []string{}}
+		if rn := q.runners[id]; rn != nil && rn.Path() != "" {
+			st = rn.Check(ctx, q.account)
+			st.ID, st.Path = id, rn.Path()
+			if st.SignedIn == nil {
+				st.SignedIn = []string{}
+			}
+		}
+		c.mu.Lock()
+		c.status[id], c.checked[id] = st, began
+		delete(c.running, id)
+		c.mu.Unlock()
+	}()
+	return done
 }
 
 // probe runs exe with args as account, as a run would, and returns what it

@@ -524,6 +524,9 @@ func (d *doctor) runners(ctx context.Context) {
 		switch {
 		case st.Version == "":
 			d.problem(r.name, "%s doesn't run: %s --version fails", path, path)
+		case info.SignIn == nil:
+			// opencode: the company's keys, or Ollama, from Settings → AI.
+			d.ok(r.name, "%s at %s: its agents think with Gemini, with the company's Google key, or with open models on Ollama, as Settings → AI sets them up", st.Version, where)
 		case len(st.SignedIn) > 0:
 			d.ok(r.name, "%s at %s, signed in: %s", st.Version, where, st.Account)
 		default:

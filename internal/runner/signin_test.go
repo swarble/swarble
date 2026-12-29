@@ -145,10 +145,11 @@ echo "Successfully logged in"`)
 }
 
 func TestSignInFails(t *testing.T) {
-	// As opencode prints it: the code first, each line behind a step's mark.
+	// The code first, each line behind a step's mark, as opencode printed
+	// it when it signed in to ChatGPT.
 	path, _ := signInTool(t, `printf '┌  Connect an integration\n│\n●  Enter code: LJGV-4NHBU\n│\n●  https://auth.openai.com/codex/device\n│\n■  The code expired before it was entered\n│\n└  Failed\n'
 exit 1`)
-	info, _ := models.RunnerByID(models.RunnerOpenCode)
+	info, _ := models.RunnerByID(models.RunnerCodex)
 	s, err := StartSignIn(context.Background(), info, path, nil)
 	if err != nil {
 		t.Fatal(err)

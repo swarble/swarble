@@ -16,7 +16,8 @@ func TestAgents(t *testing.T) {
 		"model that is a flag":        `{"name":"Writer","model":"--dangerously-skip-permissions"}`,
 		"tool it can't be given":      `{"name":"Writer","tools":["read","RemoteTrigger"]}`,
 		"Claude Code with OpenAI":     `{"name":"Writer","runner":"claude","provider":"openai"}`,
-		"opencode without a model":    `{"name":"Writer","runner":"opencode","provider":"openai"}`,
+		"opencode without a model":    `{"name":"Writer","runner":"opencode","provider":"google"}`,
+		"opencode with OpenAI's model": `{"name":"Writer","runner":"opencode","provider":"openai","model":"gpt-5.2"}`,
 		"face that isn't one":         `{"name":"Writer","avatar":"../f01"}`,
 		"color that isn't one":        `{"name":"Writer","color":"chartreuse"}`,
 		"template that doesn't exist": `{"name":"Writer","template":"nothing"}`,
@@ -37,8 +38,8 @@ func TestAgents(t *testing.T) {
 	}
 
 	var reviewer models.Agent
-	body := `{"name":"Code Reviewer","template":"code-reviewer","runner":"opencode","provider":"openai","model":"gpt-5.2","tools":["read","write","run","web"]}`
-	if w := o.do(o.member, "POST", "/api/agents", body, &reviewer); w.Code != http.StatusCreated || len(reviewer.Skills) != 2 || reviewer.Model != "gpt-5.2" {
+	body := `{"name":"Code Reviewer","template":"code-reviewer","runner":"opencode","provider":"google","model":"gemini-2.5-pro","tools":["read","write","run","web"]}`
+	if w := o.do(o.member, "POST", "/api/agents", body, &reviewer); w.Code != http.StatusCreated || len(reviewer.Skills) != 2 || reviewer.Model != "gemini-2.5-pro" {
 		t.Fatalf("from a template: status %d: %s", w.Code, w.Body)
 	}
 

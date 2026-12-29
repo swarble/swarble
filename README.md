@@ -132,7 +132,7 @@ Swarble doesn't reinvent the agent. It runs proven ones, headless, and gives the
 | --- | --- |
 | [Claude Code](https://claude.com/claude-code) | Your Anthropic API key, or the Claude plan you sign it in with |
 | [Codex](https://developers.openai.com/codex) | Your OpenAI API key, or the ChatGPT plan you sign it in with, or open models on Ollama |
-| [opencode](https://opencode.ai) | OpenAI, Google or Anthropic keys, or open models on [Ollama](https://ollama.com) |
+| [opencode](https://opencode.ai) | Your Google API key, for Gemini, or open models on [Ollama](https://ollama.com) |
 
 Each agent picks its runner and model. API keys are checked with the provider, then kept encrypted on your machine.
 

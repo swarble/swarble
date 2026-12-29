@@ -135,6 +135,8 @@ func serve(b Build, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	// Check the runners now, so Settings → AI finds them checked.
+	queue.Known(ctx)
 	queueDone, botsDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		queue.Run(ctx)

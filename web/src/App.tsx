@@ -237,7 +237,28 @@ function Shell({
       ),
     [],
   )
-  const reloadInfo = useCallback((fresh = false) => api.info(fresh).then(setInfo, () => {}), [])
+  // What an agent can run on and do. A runner not checked lately is checked
+  // in the background, and says checking: ask again until it is done. An
+  // answer to an older question never replaces a newer one.
+  const infoAsk = useRef({ asked: 0, shown: 0, timer: 0 })
+  const reloadInfo = useCallback((fresh = false) => {
+    const load = (fresh: boolean): Promise<void> => {
+      const ask = infoAsk.current
+      const n = ++ask.asked
+      return api.info(fresh).then(
+        (i) => {
+          if (n < ask.shown) return
+          ask.shown = n
+          setInfo(i)
+          window.clearTimeout(ask.timer)
+          if (i.runners.some((r) => r.checking)) ask.timer = window.setTimeout(() => load(false), 700)
+        },
+        () => {},
+      )
+    }
+    return load(fresh)
+  }, [])
+  useEffect(() => () => window.clearTimeout(infoAsk.current.timer), [])
   // The people of the office, for their faces and names: read again when someone's profile changes.
   const reloadPeople = useCallback(() => api.users().then(setPeople, () => {}), [])
   useEffect(() => {

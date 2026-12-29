@@ -12,7 +12,10 @@ import (
 	"github.com/swarble/swarble/internal/models"
 )
 
-const openAIKey = "sk-proj-test-0123456789abcdef"
+const (
+	openAIKey = "sk-proj-test-0123456789abcdef"
+	googleKey = "AIza-test-0123456789abcdef"
+)
 
 const openCodeDone = `
 echo '{"type":"step_start","timestamp":1,"sessionID":"ses_1","part":{}}'
@@ -25,8 +28,8 @@ echo '{"type":"step_finish","timestamp":6,"sessionID":"ses_1","part":{"cost":0.0
 func TestOpenCodeRun(t *testing.T) {
 	ctx := context.Background()
 	st, q := start(t, NewOpenCode(fakeTool(t, "opencode", openCodeDone)))
-	st.SetProviderKey(ctx, models.ProviderOpenAI, openAIKey, 0)
-	analyst := models.Agent{Name: "Analyst", Instructions: "Numbers first.", Runner: models.RunnerOpenCode, Provider: models.ProviderOpenAI, Model: "gpt-5.2", Tools: []string{"read", "write"}}
+	st.SetProviderKey(ctx, models.ProviderGoogle, googleKey, 0)
+	analyst := models.Agent{Name: "Analyst", Instructions: "Numbers first.", Runner: models.RunnerOpenCode, Provider: models.ProviderGoogle, Model: "gemini-2.5-pro", Tools: []string{"read", "write"}}
 	a, _ := st.CreateAgent(ctx, analyst, "")
 	st.CreateSkill(ctx, a.ID, models.Skill{Name: "monthly-report", Description: "Writes the monthly report.", Instructions: "Totals first."})
 	os.WriteFile(filepath.Join(a.Folder, models.MCPFile), []byte(`{"mcpServers":{"github":{"command":"npx","args":["-y","github-mcp"],"env":{"TOKEN":"x"}},"docs":{"type":"http","url":"https://docs.example/mcp"}}}`), 0o644)
@@ -43,7 +46,7 @@ func TestOpenCodeRun(t *testing.T) {
 	}
 
 	args := readFile(t, a.Workspace, "args.txt")
-	for _, want := range []string{"run\n--standalone\n", "--format\njson\n", "--auto\n", "--model\nopenai/gpt-5.2\n"} {
+	for _, want := range []string{"run\n--standalone\n", "--format\njson\n", "--auto\n", "--model\ngoogle/gemini-2.5-pro\n"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("opencode's arguments lack %q:\n%s", want, args)
 		}
@@ -52,8 +55,8 @@ func TestOpenCodeRun(t *testing.T) {
 		t.Error("the task isn't on stdin")
 	}
 	env := readFile(t, a.Workspace, "env.txt")
-	if !strings.Contains(env, "OPENAI_API_KEY="+openAIKey+"\n") || strings.Contains(env, anthropicKey) {
-		t.Error("the run should get the OpenAI key, and only it")
+	if !strings.Contains(env, "GOOGLE_GENERATIVE_AI_API_KEY="+googleKey+"\n") || strings.Contains(env, anthropicKey) {
+		t.Error("the run should get the Google key, and only it")
 	}
 
 	// What opencode reads from the workspace.
@@ -107,8 +110,8 @@ func TestOpenCodeRun(t *testing.T) {
 			t.Errorf("opencode.json lacks %v: %v", want, config.Permissions)
 		}
 	}
-	if key := config.Providers["openai"]["settings"].(map[string]any)["apiKey"]; key != "{env:OPENAI_API_KEY}" {
-		t.Errorf("openai's key comes from %v", key)
+	if key := config.Providers["google"]["settings"].(map[string]any)["apiKey"]; key != "{env:GOOGLE_GENERATIVE_AI_API_KEY}" {
+		t.Errorf("google's key comes from %v", key)
 	}
 	servers := config.MCP["servers"]
 	if gh := servers["github"].(map[string]any); gh["type"] != "local" || len(gh["command"].([]any)) != 3 {
@@ -129,12 +132,12 @@ func TestOpenCodeRun(t *testing.T) {
 
 func TestOpenCodeError(t *testing.T) {
 	ctx := context.Background()
-	st, q := start(t, NewOpenCode(fakeTool(t, "opencode", `echo '{"type":"error","timestamp":1,"sessionID":"ses_2","error":{"type":"unknown","message":"Model not found: openai/gpt-9"}}'; exit 1`)))
-	st.SetProviderKey(ctx, models.ProviderOpenAI, openAIKey, 0)
-	a, _ := st.CreateAgent(ctx, models.Agent{Name: "Analyst", Runner: models.RunnerOpenCode, Provider: models.ProviderOpenAI, Model: "gpt-9"}, "")
+	st, q := start(t, NewOpenCode(fakeTool(t, "opencode", `echo '{"type":"error","timestamp":1,"sessionID":"ses_2","error":{"type":"unknown","message":"Model not found: google/gemini-9"}}'; exit 1`)))
+	st.SetProviderKey(ctx, models.ProviderGoogle, googleKey, 0)
+	a, _ := st.CreateAgent(ctx, models.Agent{Name: "Analyst", Runner: models.RunnerOpenCode, Provider: models.ProviderGoogle, Model: "gemini-9"}, "")
 	run, _ := st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "x"})
 	q.Wake()
-	if run = waitFor(t, st, run.ID, models.StatusFailed); run.Error != "Model not found: openai/gpt-9" {
+	if run = waitFor(t, st, run.ID, models.StatusFailed); run.Error != "Model not found: google/gemini-9" {
 		t.Fatalf("error %q", run.Error)
 	}
 }

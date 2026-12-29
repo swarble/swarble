@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, type Access as AccessSettings, type Info } from './api'
 import { t } from './i18n'
-import { AlertIcon } from './icons'
+import { AlertIcon, CheckIcon } from './icons'
 import { errorText, PageHead, Switch } from './ui'
 
 // list turns what an admin types, names apart by commas or spaces, into a
@@ -54,7 +54,9 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
             <label className="check">
               <input type="radio" name="files" checked={form.files === 'workspace'} onChange={() => set({ files: 'workspace' })} />
               <span>
-                <strong>{t.access.files.workspace}</strong>
+                <strong>
+                  {t.access.files.workspace} <span className="chip">{t.access.recommended}</span>
+                </strong>
                 <small>{t.access.files.workspaceAbout}</small>
               </span>
             </label>
@@ -85,7 +87,9 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
                 <label className="check">
                   <input type="radio" name="sandbox" checked={form.sandbox} onChange={() => set({ sandbox: true })} />
                   <span>
-                    <strong>{t.access.commands.sandbox}</strong>
+                    <strong>
+                      {t.access.commands.sandbox} <span className="chip">{t.access.recommended}</span>
+                    </strong>
                     <small>{t.access.commands.sandboxAbout}</small>
                   </span>
                 </label>
@@ -99,7 +103,7 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
                 <label className="field">
                   <span>{t.access.commands.only}</span>
                   <input value={only} onChange={(e) => (setOnly(e.target.value), setNotice(null))} placeholder={t.access.commands.onlyExample} />
-                  <span className="field-help">{t.access.commands.onlyHelp(info.agent_user)}</span>
+                  <span className="field-help">{t.access.commands.onlyHelp}</span>
                 </label>
               </>
             )}
@@ -155,6 +159,8 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
           </div>
         </section>
 
+        <RunnersTable info={info} />
+
         {notice && <p className={notice.ok ? 'form-ok' : 'form-error'}>{notice.text}</p>}
         <div className="form-actions">
           <button className="primary" disabled={busy}>
@@ -162,7 +168,52 @@ export function Access({ info, onChanged }: { info: Info; onChanged: () => void 
           </button>
         </div>
       </form>
-      <p className="muted small">{t.access.note(<code>swarble-agent</code>) /* i18n-ignore */}</p>
     </section>
+  )
+}
+
+// RunnersTable says, folded, how each runner keeps to what the page allows:
+// they don't all keep to all of it.
+function RunnersTable({ info }: { info: Info }) {
+  const r = t.access.runners
+  const yes = (
+    <span className="access-yes">
+      <CheckIcon size={13} /> {r.yes}
+    </span>
+  )
+  const name = (id: string) => info.runners.find((x) => x.id === id)?.name ?? id
+  const rows = [
+    { rule: r.sandbox, claude: yes, codex: yes, opencode: r.opencodeSandbox },
+    { rule: r.keys, claude: yes, codex: r.onServer, opencode: r.onServer },
+    { rule: r.programs, claude: yes, codex: r.codexPrograms, opencode: yes },
+    { rule: r.sites, claude: yes, codex: r.codexSites, opencode: yes },
+  ]
+  return (
+    <details className="card access-runners">
+      <summary>{r.title}</summary>
+      <div className="access-table-wrap">
+        <table className="access-table">
+          <thead>
+            <tr>
+              <th scope="col">{r.rule}</th>
+              <th scope="col">{name('claude')}</th>
+              <th scope="col">{name('codex')}</th>
+              <th scope="col">{name('opencode')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.rule}>
+                <th scope="row">{row.rule}</th>
+                <td>{row.claude}</td>
+                <td>{row.codex}</td>
+                <td>{row.opencode}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">{r.note(<code>swarble-agent</code>) /* i18n-ignore */}</p>
+    </details>
   )
 }

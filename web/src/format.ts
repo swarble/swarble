@@ -239,13 +239,20 @@ export function issuesOf(a: Agent, info: Info | null): Issue[] {
       t.format.installIt,
       another ? { href: `#/agents/${a.id}/edit`, label: t.format.thinkWithAnother(a.name) } : undefined,
     )
-  } else if (runner && provider && !runner.ready[provider.id]) {
-    blocked(
-      t.format.needsSetup,
-      provider.local ? t.format.noAnswer(provider.name) : t.format.nothingToThinkWith(runner.name, provider.name),
-      '#/settings/ai',
-      t.format.setUpAI,
-    )
+  } else if (runner && provider && !runner.providers.includes(provider.id)) {
+    // Its AGENT.md pairs them anyway: only its settings fix it.
+    blocked(t.format.needsSetup, t.format.notItsModels(runner.name, provider.name), `#/agents/${a.id}/edit`, t.format.changeThinksWith)
+  } else if (runner && provider && !runner.ready[provider.id] && !(runner.checking && !runner.version)) {
+    // What is missing: the way it pays, as an admin picked it, or both.
+    const own = runner.sign_in?.provider === provider.id
+    const text = provider.local
+      ? t.format.noAnswer(provider.name)
+      : own && runner.pays === 'plan'
+        ? t.format.planNotSignedIn(runner.name, runner.sign_in?.plan ?? '')
+        : own && runner.pays === 'key'
+          ? t.format.keyMissing(runner.name, provider.name)
+          : t.format.nothingToThinkWith(runner.name, provider.name)
+    blocked(t.format.needsSetup, text, '#/settings/ai', t.format.setUpAI)
   }
   if (overBudget(a)) {
     blocked(t.format.budgetUsedUp, t.format.budgetUsedUpText, `#/agents/${a.id}/edit`, t.format.raiseBudget)

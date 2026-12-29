@@ -88,3 +88,48 @@ func TestRunnerSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerPays(t *testing.T) {
+	o := newOffice(t, testUI)
+	type runner struct {
+		ID   string `json:"id"`
+		Pays string `json:"pays"`
+	}
+	pays := func() map[string]string {
+		var info struct{ Runners []runner }
+		o.do(o.member, "GET", "/api/info", "", &info)
+		out := map[string]string{}
+		for _, r := range info.Runners {
+			out[r.ID] = r.Pays
+		}
+		return out
+	}
+	// Until an admin chooses, it pays with the key if there is one, else
+	// with a plan; opencode has no plan.
+	if p := pays(); p["claude"] != "plan" || p["codex"] != "plan" || p["opencode"] != "" {
+		t.Fatalf("before: %v", p)
+	}
+	o.st.SetProviderKey(t.Context(), models.ProviderAnthropic, "sk-ant-test-0123456789abcdef", 0)
+	if p := pays(); p["claude"] != "key" {
+		t.Fatalf("with a key: %v", p)
+	}
+	if w := o.do(o.member, "PUT", "/api/runners/claude", `{"pays":"plan"}`, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("a member: status %d", w.Code)
+	}
+	for _, tc := range []struct {
+		runner, body string
+		want         int
+	}{
+		{"claude", `{}`, http.StatusBadRequest},
+		{"claude", `{"pays":"card"}`, http.StatusBadRequest},
+		{"opencode", `{"pays":"plan"}`, http.StatusBadRequest},
+		{"claude", `{"pays":"plan"}`, http.StatusOK},
+	} {
+		if w := o.do(o.admin, "PUT", "/api/runners/"+tc.runner, tc.body, nil); w.Code != tc.want {
+			t.Errorf("%s %s: status %d, want %d", tc.runner, tc.body, w.Code, tc.want)
+		}
+	}
+	if p := pays(); p["claude"] != "plan" {
+		t.Fatalf("after: %v", p)
+	}
+}

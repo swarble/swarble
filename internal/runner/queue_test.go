@@ -360,6 +360,57 @@ func TestClaudeSignedIn(t *testing.T) {
 	}
 }
 
+// A runner pays as an admin chose: with a plan, it leaves the company's key
+// alone, and says so when it isn't signed in; with the key, it takes it.
+func TestRunPaysAsChosen(t *testing.T) {
+	ctx := context.Background()
+	st, q := start(t, NewClaude(fakeTool(t, "claude", claudeDone)))
+	a, _ := st.CreateAgent(ctx, writer, "")
+	st.SetRunnerPay(ctx, models.RunnerClaude, models.PayPlan)
+	run, _ := st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "x"})
+	q.Wake()
+	if run = waitFor(t, st, run.ID, models.StatusFailed); !strings.Contains(run.Error, "Claude Code pays with a Claude plan, and isn't signed in to Anthropic") {
+		t.Errorf("with a plan and no sign-in: %q", run.Error)
+	}
+
+	st.SetRunnerPay(ctx, models.RunnerClaude, models.PayKey)
+	run, _ = st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "y"})
+	q.Wake()
+	waitFor(t, st, run.ID, models.StatusDone)
+	if env := readFile(t, a.Workspace, "env.txt"); !strings.Contains(env, "ANTHROPIC_API_KEY="+anthropicKey+"\n") {
+		t.Errorf("with the key, the run has the environment:\n%s", env)
+	}
+
+	st.RemoveProvider(ctx, models.ProviderAnthropic)
+	run, _ = st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "z"})
+	q.Wake()
+	if run = waitFor(t, st, run.ID, models.StatusFailed); !strings.Contains(run.Error, "Claude Code pays with the company's Anthropic API key, and there is none yet") {
+		t.Errorf("with the key, and none: %q", run.Error)
+	}
+
+	// A model of a provider its runner doesn't run.
+	b, _ := st.CreateAgent(ctx, models.Agent{Name: "Analyst", Runner: models.RunnerClaude, Provider: models.ProviderGoogle, Model: "gemini-2.5-pro"}, "")
+	run, _ = st.CreateRun(ctx, models.Run{AgentID: b.ID, Prompt: "x"})
+	q.Wake()
+	if run = waitFor(t, st, run.ID, models.StatusFailed); !strings.Contains(run.Error, "Claude Code doesn't run Google's models") {
+		t.Errorf("another provider's model: %q", run.Error)
+	}
+}
+
+// With a plan chosen and signed in to, a run leaves the company's key out.
+func TestRunPaysWithAPlan(t *testing.T) {
+	ctx := context.Background()
+	st, q := start(t, NewClaude(fakeTool(t, "claude", claudeSignedIn)))
+	st.SetRunnerPay(ctx, models.RunnerClaude, models.PayPlan)
+	a, _ := st.CreateAgent(ctx, writer, "")
+	run, _ := st.CreateRun(ctx, models.Run{AgentID: a.ID, Prompt: "x"})
+	q.Wake()
+	waitFor(t, st, run.ID, models.StatusDone)
+	if env := readFile(t, a.Workspace, "env.txt"); strings.Contains(env, "ANTHROPIC_API_KEY") {
+		t.Errorf("a run on a plan has the company's key:\n%s", env)
+	}
+}
+
 func TestRepositories(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git isn't installed")

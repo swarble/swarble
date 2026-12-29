@@ -2379,36 +2379,89 @@ a.chip:hover {
   min-width: 0;
 }
 
-/* The two ways a runner pays: a plan, the company's key. The one agents
-   use now has a green edge. */
-.pay-options {
+/* How a runner pays: one of two ways, picked like a radio. The way picked
+   opens, with what it takes. */
+.pay-choice {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
-.pay-option {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 12px 14px;
+.pay-choice-option {
   border: 1px solid var(--border);
   border-radius: 12px;
+  background: var(--surface);
 }
 
-.pay-option.in-use {
-  border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+.pay-choice-option.is-picked {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-bg);
 }
 
-.pay-option .runner-signed-in p {
+.pay-choice-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.pay-choice-head input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.pay-choice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pay-choice-text small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pay-choice-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px 40px;
+}
+
+.pay-choice-body .runner-signed-in p {
   font-size: 14px;
 }
 
-.pay-option-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* A folded runner card: its head only, which opens it. */
+.ai-card.is-folded {
+  gap: 0;
+}
+
+.ai-card-head {
+  cursor: pointer;
+}
+
+.ai-card-fold svg {
+  transition: transform 0.15s ease;
+}
+
+.ai-card-fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* A tile with a mark: the mark on the tile's color. */
+.tile.has-logo {
+  color: var(--text);
+}
+
+.tile.has-logo.tone-slate svg {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 
 .ai-provider-row {
@@ -2451,6 +2504,63 @@ a.chip:hover {
 
 .settings-group .section-head {
   min-height: 28px;
+}
+
+/* Computer access: how each runner keeps to it, a table that unfolds. */
+.access-runners {
+  display: grid;
+  gap: 12px;
+}
+
+.access-runners > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.access-table-wrap {
+  overflow-x: auto;
+}
+
+.access-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.access-table th,
+.access-table td {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.access-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.access-table tbody th {
+  font-weight: 600;
+}
+
+.access-table td {
+  color: var(--muted);
+}
+
+.access-yes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.check strong .chip {
+  margin-left: 4px;
+  vertical-align: 1px;
 }
 
 .access-card.is-off {

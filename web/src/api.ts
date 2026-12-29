@@ -329,6 +329,8 @@ export type RunnerInfo = {
   install_shell: string // bash or sh
   sign_in: RunnerSignInHow | null // how it signs in to a plan from Settings → AI; null if it can't
   in_image: boolean // it came with Swarble's Docker image, which updates it when it is built again
+  checking: boolean // a check of it is under way, in the background: the rest is what the one before found, if any
+  pays: '' | 'key' | 'plan' // how it pays for its own provider's models: the company's API key, or the plan its sign-in is to; '' if it has no plan
 }
 
 // How a runner signs in to a plan from Settings → AI.
@@ -781,6 +783,7 @@ export const api = {
 
   setModule: (id: string, on: boolean) => call<ModuleInfo>('PUT', `/modules/${q(id)}`, { on }),
   setRunner: (id: string, enabled: boolean) => call<{ id: string; enabled: boolean }>('PUT', `/runners/${id}`, { enabled }),
+  setRunnerPays: (id: string, pays: string) => call<{ id: string; pays: string }>('PUT', `/runners/${id}`, { pays }),
   runnerInstall: () => call<RunnerInstall | null>('GET', '/runners/install'),
   installRunner: (id: string) => call<RunnerInstall>('POST', `/runners/${id}/install`),
   runnerSignIn: () => call<RunnerSignIn | null>('GET', '/runners/sign-in'),

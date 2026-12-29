@@ -8,6 +8,28 @@ const (
 	RunnerCodex    = "codex"    // Codex, OpenAI's
 )
 
+// How a runner pays for its own provider's models, as an admin chooses it
+// in Settings → AI (see PaysWith): with the company's API key, or with a
+// plan of someone's, which the runner's own sign-in is to.
+const (
+	PayKey  = "key"
+	PayPlan = "plan"
+)
+
+// PaysWith returns what a run thinks with: "key" (the company's API key),
+// "sign-in" (the runner's own), or "" (nothing: it can't run). chose is
+// how an admin chose the runner pays for the provider, PayKey or PayPlan;
+// "" for either, which is the key if there is one, else the sign-in.
+func PaysWith(chose string, hasKey, signedIn bool) string {
+	switch {
+	case chose == PayKey && hasKey, chose == "" && hasKey:
+		return "key"
+	case chose == PayPlan && signedIn, chose == "" && signedIn:
+		return "sign-in"
+	}
+	return ""
+}
+
 // RunnerInfo is a runner, as people choose it for an agent, and how it is
 // installed: by its own installer, a script that its shell runs, fetched
 // as `curl -fsSL <InstallScript> | <InstallShell>`.
@@ -40,11 +62,10 @@ var Runners = []RunnerInfo{
 		SignIn: &RunnerSignIn{Args: []string{"auth", "login"}, Plan: "Claude", Provider: ProviderAnthropic, Paste: true},
 	},
 	{
-		ID: RunnerOpenCode, Name: "opencode", Providers: []string{ProviderOpenAI, ProviderGoogle, ProviderOllama, ProviderAnthropic},
+		// Claude's models run on Claude Code, and OpenAI's on Codex: opencode
+		// runs the others', with the company's keys (see Settings → AI).
+		ID: RunnerOpenCode, Name: "opencode", Providers: []string{ProviderGoogle, ProviderOllama},
 		InstallScript: "https://opencode.ai/v2/install", InstallShell: "bash",
-		// Its own sign-ins to Anthropic and Google take API keys, which
-		// the company adds in Settings → AI anyway.
-		SignIn: &RunnerSignIn{Args: []string{"auth", "login", "openai", "--method", "chatgpt-headless"}, Plan: "ChatGPT", Provider: ProviderOpenAI},
 	},
 	{
 		ID: RunnerCodex, Name: "Codex", Providers: []string{ProviderOpenAI, ProviderOllama},

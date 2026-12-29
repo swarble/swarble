@@ -55,6 +55,11 @@ export const format = {
   noAnswer: (provider: string) => `${provider} doesn't answer at its address.`,
   nothingToThinkWith: (runner: string, provider: string) =>
     `${runner} has nothing to think with: no ${provider} API key, and it isn't signed in to ${provider} on this computer.`,
+  /** plan is what the runner signs in with: "Claude" or "ChatGPT". */
+  planNotSignedIn: (runner: string, plan: string) => `${runner} pays with a ${plan} plan, and isn't signed in on this computer.`,
+  keyMissing: (runner: string, provider: string) => `${runner} pays with the company's ${provider} API key, and there is none yet.`,
+  notItsModels: (runner: string, provider: string) => `${runner} doesn't run ${provider}'s models.`,
+  changeThinksWith: 'Change what it thinks with',
   budgetUsedUp: 'Budget used up',
   budgetUsedUpText: 'It has used its budget for this month: it starts no run until next month.',
   raiseBudget: 'Raise its budget',

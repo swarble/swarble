@@ -28,6 +28,40 @@ func (s *Store) RunnerOn(ctx context.Context, id string) (bool, error) {
 	return !slices.Contains(off, id), err
 }
 
+// RunnersPay returns how the runners an admin chose a way for pay for
+// their own provider's models, models.PayKey or models.PayPlan, by their
+// IDs (see models.PaysWith).
+func (s *Store) RunnersPay(ctx context.Context) (map[string]string, error) {
+	value, err := s.setting(ctx, "runners_pay")
+	pays := map[string]string{}
+	if err != nil || value == "" {
+		return pays, err
+	}
+	if json.Unmarshal([]byte(value), &pays) != nil {
+		return map[string]string{}, nil // written by a newer Swarble: as if none chose
+	}
+	return pays, nil
+}
+
+// SetRunnerPay sets how runner id pays: models.PayKey, models.PayPlan, or
+// "" for the key if there is one, else its sign-in.
+func (s *Store) SetRunnerPay(ctx context.Context, id, pay string) error {
+	pays, err := s.RunnersPay(ctx)
+	if err != nil {
+		return err
+	}
+	if pay == "" {
+		delete(pays, id)
+	} else {
+		pays[id] = pay
+	}
+	data, err := json.Marshal(pays)
+	if err != nil {
+		return err
+	}
+	return setSetting(ctx, s.db, "runners_pay", string(data))
+}
+
 // SetRunnerOn turns runner id on or off.
 func (s *Store) SetRunnerOn(ctx context.Context, id string, on bool) error {
 	off, err := s.RunnersOff(ctx)

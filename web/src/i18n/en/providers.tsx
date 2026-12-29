@@ -4,13 +4,13 @@ import type { ReactNode } from 'react'
 // agent program on this computer that runs a provider's models: first
 // Claude Code and Codex, Anthropic's and OpenAI's own, each in two steps
 // (install it, then choose how it pays: a plan or the company's API key);
-// then opencode, which runs every provider's models, and local ones.
+// then opencode, which runs Gemini and local models.
 export const providers = {
   // What each AI provider is, and where an admin makes its key: the page of
   // its console.
   about: {
-    anthropic: 'Claude models. Agents use them with Claude Code or opencode.',
-    openai: 'GPT models. Agents use them with Codex or opencode.',
+    anthropic: 'Claude models. Agents use them with Claude Code.',
+    openai: 'GPT models. Agents use them with Codex.',
     google: 'Gemini models. Agents use them with opencode.',
     ollama: 'Open models on a computer of yours: no key, nothing to pay per run. Agents use them with opencode or Codex.',
   },
@@ -32,8 +32,27 @@ export const providers = {
     firstAgentLink: 'start your first agent',
     // The two groups of cards.
     own: 'Claude and GPT, with their own runners',
-    every: 'Every provider and local models, with opencode',
+    every: 'Gemini and local models, with opencode',
     keysNote: 'API keys are kept encrypted on this server. Set a spending limit for each one in the provider’s console.',
+    /** card is the card's title: the button that folds it, or opens it. */
+    fold: (card: string) => `Fold ${card}`,
+    unfold: (card: string) => `Open ${card}`,
+  },
+
+  // A folded card's line: the runner, and what it thinks with now.
+  summary: {
+    /** runner is the runner's name. */
+    notInstalled: (runner: string) => `${runner} isn’t installed yet.`,
+    /** runner is the runner's name and version, e.g. "Claude Code 2.1.358"; how, what follows. */
+    line: (runner: string, how: string) => `${runner} · ${how}`,
+    checking: 'checking it…',
+    key: 'pays with the company’s API key',
+    /** plan is what the runner signs in with: "Claude" or "ChatGPT". */
+    plan: (plan: string) => `pays with your ${plan} plan`,
+    local: 'runs open models on Ollama',
+    nothing: 'no plan or key yet',
+    /** providers are what opencode thinks with: "Gemini, Local models". */
+    thinksWith: (providers: string[]) => (providers.length ? `thinks with ${providers.join(', ')}` : 'nothing to think with yet'),
   },
 
   // The cards of Claude Code and Codex.
@@ -47,7 +66,6 @@ export const providers = {
       about: 'OpenAI’s models, through Codex, OpenAI’s own runner.',
     },
     // Under the two ways to pay.
-    both: 'With both, agents use the API key.',
     codexLocal: 'Codex also runs open models on Ollama: set it up under opencode, below.',
   },
 
@@ -64,11 +82,14 @@ export const providers = {
     notInstalled: 'Not installed',
     turnedOff: 'Turned off',
     ready: 'Ready',
-    needsPay: 'Needs a sign-in or a key',
+    needsPay: 'Needs a key or a local model',
+    needsSignIn: 'Needs a sign-in',
+    needsKey: 'Needs a key',
     off: 'Turned off: its agents wait until it is on again.',
     /** runner is the runner's name: the switch's label. */
     switchOn: (runner: string) => `${runner} on`,
     switchNotInstalled: (runner: string) => `${runner} isn’t installed`,
+    switchNotReady: (runner: string) => `${runner} has nothing to think with yet`,
   },
 
   // Installing a runner: the first step.
@@ -104,6 +125,14 @@ export const providers = {
     inUse: 'In use',
   },
 
+  // Choosing how a runner pays: one of two.
+  pays: {
+    /** what is the way that isn't picked: what it has already. */
+    signedIn: 'Signed in',
+    keyAdded: 'Key added',
+    notYet: 'Not set up yet',
+  },
+
   // Paying with the company's API key.
   key: {
     title: 'The company’s API key',
@@ -115,20 +144,12 @@ export const providers = {
 
   // opencode's card.
   opencode: {
-    about: 'An open-source runner for every provider’s models, and for open models on a computer of yours.',
+    about: 'An open-source runner for Google’s Gemini, and for open models on a computer of yours. Claude and GPT have their own runners, above.',
     // What it thinks with, a row for each provider.
     rows: {
-      anthropic: {
-        title: 'Claude',
-        text: 'With the company’s Anthropic key, the one Claude Code uses. A Claude plan doesn’t work here.',
-      },
-      openai: {
-        title: 'GPT',
-        text: 'With the company’s OpenAI key, the one Codex uses, or opencode’s own ChatGPT sign-in.',
-      },
       google: {
         title: 'Gemini',
-        text: 'With the company’s Google key. opencode is the only runner for Gemini.',
+        text: 'With the company’s Google key.',
       },
       ollama: {
         title: 'Local models',
@@ -186,7 +207,7 @@ export const providers = {
     thenKeys: 'Its agents go on thinking with the company’s keys.',
     /** providers are the providers that its agents think with by its sign-in. */
     thenNothing: (providers: string[]) =>
-      `Its agents then can’t think with ${providers.join(', ')} until it signs in again, or an admin adds a key for it.`,
+      `Its agents then can’t think with ${providers.join(', ')} until it signs in again, or an admin has it pay with the company’s API key.`,
     /** runner, as in confirm. */
     sameUser: (runner: string) => `Swarble runs agents as you on this computer, so this signs ${runner} out in your terminal too.`,
   },

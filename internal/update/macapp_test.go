@@ -38,13 +38,24 @@ func makeApp(t *testing.T, path, version, release string) {
 	if err := os.WriteFile(filepath.Join(path, "Contents", "Info.plist"), []byte(plist), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sleep, err := os.ReadFile("/bin/sleep")
-	if err != nil {
+	// Its program is a stand-in that never runs: a test that has it run
+	// starts /bin/sleep under its name (see runApp). macOS checks a program
+	// that runs from an app, and takes this one, signed as /bin/sleep, for
+	// a damaged Swarble.app, which it says in a dialog.
+	if err := os.WriteFile(filepath.Join(path, "Contents", "MacOS", "Swarble"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(path, "Contents", "MacOS", "Swarble"), sleep, 0o755); err != nil {
+}
+
+// runApp runs the app at path for a minute, as ps sees it: /bin/sleep,
+// under the name of the app's program, which is all Running checks.
+func runApp(t *testing.T, path string) *exec.Cmd {
+	t.Helper()
+	cmd := &exec.Cmd{Path: "/bin/sleep", Args: []string{filepath.Join(path, "Contents", "MacOS", "Swarble"), "60"}}
+	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	return cmd
 }
 
 // writeAppFile says, as the app does when it opens, that it is at path and
@@ -125,10 +136,7 @@ func TestAppUpdate(t *testing.T) {
 	// The app, 0.1.0, runs.
 	app := filepath.Join(dir, "Applications", "Swarble.app")
 	makeApp(t, app, "0.1.0", "YES")
-	cmd := exec.Command(filepath.Join(app, "Contents", "MacOS", "Swarble"), "60")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	cmd := runApp(t, app)
 	exited := make(chan struct{})
 	go func() { cmd.Wait(); close(exited) }()
 	defer cmd.Process.Kill()

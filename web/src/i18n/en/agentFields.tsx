@@ -49,7 +49,7 @@ export const agentFields = {
   /** provider is the provider's name, or "the provider"; opencode says the runner is opencode. */
   modelNameHelp: (provider: string, opencode: boolean) => `As ${provider} names it${opencode ? ', from opencode’s catalog' : ''}.`,
   runnerAbout:
-    'The runner is the agent tool that does the work. Claude Code runs Anthropic’s models; Codex runs OpenAI’s and Ollama’s; opencode runs models from OpenAI, Google, Ollama and Anthropic.',
+    'The runner is the agent tool that does the work. Claude Code runs Anthropic’s models; Codex runs OpenAI’s and Ollama’s; opencode runs Google’s and Ollama’s.',
   contextWindow: 'Context window',
   /** tokens is the window Swarble supposes the model has, written: "200,000". */
   contextWindowPlaceholder: (tokens: string) => `${tokens}, as Swarble supposes`,

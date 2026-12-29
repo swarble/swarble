@@ -27,6 +27,10 @@ type runnerJSON struct {
 	// InImage says it came with Swarble's Docker image, which updates it
 	// when it is built again; false for one installed in its volume.
 	InImage bool `json:"in_image"`
+	// Pays is how it pays for its own provider's models, the one its plan
+	// sign-in is to: models.PayKey or models.PayPlan, as an admin chose it,
+	// or else the key if there is one; "" for a runner with no plan.
+	Pays string `json:"pays"`
 }
 
 // providerJSON is an AI provider as GET /api/info shows it to everyone: not
@@ -41,7 +45,8 @@ type providerJSON struct {
 
 // info answers GET /api/info: what an agent can run on and do. The runners,
 // whether an admin turned each off, where each is installed and what it is
-// signed in to (?fresh=1 checks them again); the AI providers, and which are ready (Ollama is when it
+// signed in to, as checked last (one not checked lately is checked in the
+// background, and says checking; ?fresh=1 checks them all again first); the AI providers, and which are ready (Ollama is when it
 // answers); the tools an agent can be given, described in the company's
 // language; what agents may do on this computer; how to run a runner's
 // commands here: as the user that runs agents (agent_user, "" for
@@ -68,8 +73,19 @@ func (s *server) info(c *gin.Context) {
 			providers[i].Ready = err == nil
 		}
 	}
-	statuses := s.queue.Statuses(ctx, c.Query("fresh") == "1")
+	// The runners as they were checked last, at once, which those not
+	// checked lately say Checking for (the page asks again); or, if fresh,
+	// as they are now.
+	statuses := s.queue.Known(ctx)
+	if c.Query("fresh") == "1" {
+		statuses = s.queue.Statuses(ctx, true)
+	}
 	off, err := s.store.RunnersOff(ctx)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	pays, err := s.store.RunnersPay(ctx)
 	if err != nil {
 		fail(c, err)
 		return
@@ -82,14 +98,27 @@ func (s *server) info(c *gin.Context) {
 		}
 		for _, id := range r.Providers {
 			p := providers[slices.IndexFunc(providers, func(p providerJSON) bool { return p.ID == id })]
+			chose := ""
+			if r.SignIn != nil && r.SignIn.Provider == id {
+				chose = pays[r.ID]
+				runners[i].Pays = chose
+				if chose == "" {
+					runners[i].Pays = models.PayPlan
+					if p.HasKey {
+						runners[i].Pays = models.PayKey
+					}
+				}
+			}
 			switch {
 			case statuses[i].Path == "":
-			case p.Local && p.Ready:
-				runners[i].Ready[id] = "local"
-			case p.HasKey:
-				runners[i].Ready[id] = "key"
-			case slices.Contains(statuses[i].SignedIn, id):
-				runners[i].Ready[id] = "sign-in"
+			case p.Local:
+				if p.Ready {
+					runners[i].Ready[id] = "local"
+				}
+			default:
+				if by := models.PaysWith(chose, p.HasKey, slices.Contains(statuses[i].SignedIn, id)); by != "" {
+					runners[i].Ready[id] = by
+				}
 			}
 		}
 	}

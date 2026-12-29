@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api, ApiError, type Info, type Provider, type RunnerInfo, type RunnerInstall, type RunnerSignIn } from './api'
 import { ago } from './format'
 import { t } from './i18n'
-import { AlertIcon, CheckIcon, RefreshIcon } from './icons'
+import { AlertIcon, CheckIcon, ChevronIcon, RefreshIcon } from './icons'
+import { ClaudeLogo, GeminiLogo, OllamaLogo, OpenCodeLogo } from './logos'
 import { Dialog, errorText, PageHead, Switch } from './ui'
 
 // What the page says of each AI provider: what it is, the color of its
@@ -29,17 +30,36 @@ const about = (): Record<string, { text: string; tone: string; keyURL?: string; 
   ollama: { text: t.providers.about.ollama, tone: 'slate' },
 })
 
+// Logo is a provider's or runner's mark, for its tile.
+type Logo = (props: { size?: number }) => ReactNode
+
+// The marks of the providers that have one here (see logos.tsx).
+const logos: Record<string, Logo> = { anthropic: ClaudeLogo, google: GeminiLogo, ollama: OllamaLogo }
+
 // The runners of a provider of their own, a card each: the runner, the
 // provider whose models it runs, and its words.
 const families = () => [
-  { runner: 'claude', provider: 'anthropic', tone: 'amber', ...t.providers.family.claude, url: 'https://claude.com/claude-code', site: 'claude.com' },
-  { runner: 'codex', provider: 'openai', tone: 'green', ...t.providers.family.codex, url: 'https://developers.openai.com/codex', site: 'openai.com' },
+  {
+    runner: 'claude',
+    provider: 'anthropic',
+    tone: 'amber',
+    ...t.providers.family.claude,
+    url: 'https://claude.com/claude-code',
+    site: 'claude.com',
+  },
+  {
+    runner: 'codex',
+    provider: 'openai',
+    tone: 'green',
+    ...t.providers.family.codex,
+    url: 'https://developers.openai.com/codex',
+    site: 'openai.com',
+  },
 ]
 
-// The providers of opencode's card, in its order, with their words.
+// The providers of opencode's card, in its order, with their words: those
+// that have no runner of their own.
 const opencodeRows = () => [
-  { id: 'anthropic', ...t.providers.opencode.rows.anthropic },
-  { id: 'openai', ...t.providers.opencode.rows.openai },
   { id: 'google', ...t.providers.opencode.rows.google },
   { id: 'ollama', ...t.providers.opencode.rows.ollama },
 ]
@@ -75,7 +95,10 @@ function installCommand(info: Info, r: RunnerInfo) {
   return `curl -fsSL ${url} | ${info.agent_user ? `sudo -u ${info.agent_user} -H ` : ''}${r.install_shell}` // i18n-ignore
 }
 
-const Tile = ({ letter, tone }: { letter: string; tone: string }) => <span className={`tile tone-${tone}`}>{letter}</span>
+// Tile is a provider's or runner's square: its mark, or else its letter.
+const Tile = ({ letter, tone, logo: Mark }: { letter: string; tone: string; logo?: Logo }) => (
+  <span className={`tile tone-${tone}${Mark ? ' has-logo' : ''}`}>{Mark ? <Mark /> : letter}</span>
+)
 
 // SignInActions start a runner's sign-in (by its ID), pass it the code its
 // sign-in page showed, and cancel it.
@@ -238,12 +261,75 @@ function statusOf(r: RunnerInfo) {
   if (!r.path) return { tone: 'queued', text: t.providers.status.notInstalled }
   if (!r.enabled) return { tone: '', text: t.providers.status.turnedOff }
   if (Object.values(r.ready).some(Boolean)) return { tone: 'done', text: t.providers.status.ready }
-  return { tone: 'queued', text: t.providers.status.needsPay }
+  if (unchecked(r)) return { tone: '', text: t.common.checking }
+  const s = t.providers.status
+  return { tone: 'queued', text: r.pays === 'plan' ? s.needsSignIn : r.pays === 'key' ? s.needsKey : s.needsPay }
 }
 
-// CardHead is the head of a runner's card: what it is, how it stands, and
-// a switch that turns it on or off, once it is installed.
-function CardHead({ runner: r, page, letter, tone, title, children }: { runner: RunnerInfo; page: Page; letter: string; tone: string; title: string; children: ReactNode }) {
+// ready says runner r has something to think with: a run on it can start.
+const ready = (r: RunnerInfo) => Object.values(r.ready).some(Boolean)
+
+// unchecked says runner r's first check hasn't answered yet: what it is
+// signed in to is still unknown. Swarble checks it in the background, and
+// the page asks again.
+const unchecked = (r: RunnerInfo) => r.checking && !r.version
+
+// openKey keeps, in this browser, the cards an admin opened or folded.
+const openKey = 'swarble.ai.open'
+
+// useOpen is whether runner r's card is open, and what opens or folds it.
+// A card the admin hasn't opened or folded is open while its runner needs
+// something, and folded once it is ready.
+function useOpen(r: RunnerInfo) {
+  const kept = () => {
+    try {
+      return JSON.parse(localStorage.getItem(openKey) ?? '{}') ?? {}
+    } catch {
+      return {}
+    }
+  }
+  const [open, setOpen] = useState<boolean>(() => {
+    const was = kept()[r.id]
+    return typeof was === 'boolean' ? was : statusOf(r).tone !== 'done'
+  })
+  const toggle = () => {
+    setOpen(!open)
+    try {
+      localStorage.setItem(openKey, JSON.stringify({ ...kept(), [r.id]: !open }))
+    } catch {
+      // storage unavailable: it lasts as long as the page
+    }
+  }
+  return [open, toggle] as const
+}
+
+// Fold is what a card shows: open, its steps; folded, only its head, with
+// the line its summary says.
+type Fold = { open: boolean; toggle: () => void; summary: string }
+
+// CardHead is the head of a runner's card: what it is, how it stands, a
+// switch that turns it on or off, once it is installed, and a button that
+// folds the card or opens it, as a click on the head does. Folded, it says
+// the runner's line instead of what it is.
+function CardHead({
+  runner: r,
+  page,
+  letter,
+  tone,
+  logo,
+  title,
+  fold,
+  children,
+}: {
+  runner: RunnerInfo
+  page: Page
+  letter: string
+  tone: string
+  logo?: Logo
+  title: string
+  fold: Fold
+  children: ReactNode
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const status = statusOf(r)
@@ -258,27 +344,56 @@ function CardHead({ runner: r, page, letter, tone, title, children }: { runner: 
     }
     setBusy(false)
   }
+  // A click on the head folds the card, or opens it, unless it was on
+  // something of its own: a link, the switch.
+  const clicked = (e: React.MouseEvent) => {
+    if (!(e.target as HTMLElement).closest('a, button, input, label')) fold.toggle()
+  }
   return (
-    <div className="ai-card-head">
-      <Tile letter={letter} tone={r.path && r.enabled ? tone : 'slate'} />
+    <div className="ai-card-head" onClick={clicked}>
+      <Tile letter={letter} tone={r.path && r.enabled ? tone : 'slate'} logo={logo} />
       <div className="row-text">
         <strong>{title}</strong>
-        <p className="runner-about">{children}</p>
+        <p className="runner-about">{fold.open ? children : fold.summary}</p>
         {r.path && !r.enabled && <p>{t.providers.status.off}</p>}
         {error && <p className="form-error">{error}</p>}
       </div>
       <div className="ai-card-side">
         <span className={`badge ${status.tone}`}>{status.text}</span>
+        {/* On only when its agents can run on it: installed, on, with something to think with. */}
         <Switch
-          checked={!!r.path && r.enabled}
+          checked={!!r.path && r.enabled && ready(r)}
           onChange={toggle}
-          disabled={busy || !r.path}
-          label={r.path ? t.providers.status.switchOn(r.name) : t.providers.status.switchNotInstalled(r.name)}
+          disabled={busy || !r.path || !ready(r)}
+          label={
+            !r.path
+              ? t.providers.status.switchNotInstalled(r.name)
+              : !ready(r)
+                ? t.providers.status.switchNotReady(r.name)
+                : t.providers.status.switchOn(r.name)
+          }
           hideLabel
         />
+        <button
+          className="icon-btn ai-card-fold"
+          aria-expanded={fold.open}
+          aria-label={fold.open ? t.providers.page.fold(title) : t.providers.page.unfold(title)}
+          title={fold.open ? t.providers.page.fold(title) : t.providers.page.unfold(title)}
+          onClick={fold.toggle}
+        >
+          <ChevronIcon size={16} />
+        </button>
       </div>
     </div>
   )
+}
+
+// runnerLine is a folded card's line: the runner, with its version, and
+// how, what it thinks with now.
+function runnerLine(r: RunnerInfo, how: string) {
+  if (!r.path) return t.providers.summary.notInstalled(r.name)
+  const name = r.version ? `${r.name} ${r.version}` : r.name
+  return t.providers.summary.line(name, unchecked(r) ? t.providers.summary.checking : how)
 }
 
 // Step is a numbered step of a runner's card: its title over what it
@@ -300,74 +415,146 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
 // yours (its own sign-in) or the company's API key for the provider.
 function FamilyCard({ family: f, runner: r, page }: { family: ReturnType<typeof families>[number]; runner: RunnerInfo; page: Page }) {
   const others = page.info.runners.filter((o) => o.id !== r.id && o.providers.includes(f.provider)).map((o) => o.name)
+  const [open, toggle] = useOpen(r)
+  const s = t.providers.summary
+  const by = r.ready[f.provider]
+  const how = by === 'key' ? s.key : by === 'sign-in' ? s.plan(r.sign_in?.plan ?? '') : r.ready.ollama ? s.local : s.nothing
   return (
-    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}`}>
-      <CardHead runner={r} page={page} letter={f.title[0]} tone={f.tone} title={f.title}>
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${open ? '' : ' is-folded'}`}>
+      <CardHead
+        runner={r}
+        page={page}
+        letter={f.title[0]}
+        tone={f.tone}
+        logo={logos[f.provider]}
+        title={f.title}
+        fold={{ open, toggle, summary: runnerLine(r, how) }}
+      >
         {f.about}{' '}
         <a href={f.url} target="_blank" rel="noreferrer">
           {f.site} ↗
         </a>
       </CardHead>
-      <ol className="ai-steps">
-        <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
-          <InstallStep runner={r} page={page} />
-        </Step>
-        <Step n={2} done={!!r.ready[f.provider]} title={t.providers.steps.pay}>
-          <div className="pay-options">
-            <PlanOption runner={r} provider={f.provider} page={page} />
-            <div className={`pay-option${r.ready[f.provider] === 'key' ? ' in-use' : ''}`}>
-              <div className="pay-option-head">
-                <strong>{t.providers.key.title}</strong>
-                {r.ready[f.provider] === 'key' && <InUse />}
-              </div>
-              <p className="muted small">{t.providers.key.about(t.providers.or(others))}</p>
-              <ProviderSetting provider={f.provider} page={page} />
-            </div>
-          </div>
-          <p className="muted small">
-            {t.providers.family.both}
-            {r.providers.includes('ollama') && ` ${t.providers.family.codexLocal}`}
-          </p>
-        </Step>
-      </ol>
+      {open && (
+        <ol className="ai-steps">
+          <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
+            <InstallStep runner={r} page={page} />
+          </Step>
+          <Step n={2} done={!!r.ready[f.provider]} title={t.providers.steps.pay}>
+            <PayChoice runner={r} provider={f.provider} others={others} page={page} />
+            {r.providers.includes('ollama') && <p className="muted small">{t.providers.family.codexLocal}</p>}
+          </Step>
+        </ol>
+      )}
     </div>
   )
 }
 
-const InUse = () => (
-  <span className="chip chip-on">
-    <CheckIcon size={12} /> {t.providers.plan.inUse}
-  </span>
-)
+// PayChoice is how runner r pays for provider's models: one of two, picked
+// like a radio. A plan of yours is its own sign-in; the company's API key
+// is the provider's, which others may use too. The way picked opens with
+// what it takes, and a run pays that way only; the other says what it has
+// already, so picking it back is instant.
+function PayChoice({ runner: r, provider, others, page }: { runner: RunnerInfo; provider: string; others: string[]; page: Page }) {
+  // The way just picked shows at once, while Swarble saves it.
+  const [picking, setPicking] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const p = page.provider(provider)
+  const chosen = picking ?? r.pays
+  async function choose(pays: string) {
+    if (pays === chosen) return
+    setPicking(pays)
+    setError('')
+    try {
+      await api.setRunnerPays(r.id, pays)
+      await Promise.resolve(page.onChanged())
+    } catch (err) {
+      setError(errorText(err))
+    }
+    setPicking(null)
+  }
+  const ways = [
+    {
+      pays: 'plan',
+      title: t.providers.plan.title(r.sign_in?.plan ?? ''),
+      about: t.providers.plan.about,
+      has: r.signed_in.includes(provider) ? t.providers.pays.signedIn : '',
+      body: <PlanBody runner={r} provider={provider} page={page} />,
+    },
+    {
+      pays: 'key',
+      title: t.providers.key.title,
+      about: t.providers.key.about(t.providers.or(others)),
+      has: p?.added ? t.providers.pays.keyAdded : '',
+      body: <ProviderSetting provider={provider} page={page} />,
+    },
+  ]
+  return (
+    <div className="pay-choice" role="radiogroup" aria-label={t.providers.steps.pay}>
+      {ways.map((w) => {
+        const picked = chosen === w.pays
+        const using = picked && !picking && !!r.ready[provider]
+        return (
+          <div key={w.pays} className={`pay-choice-option${picked ? ' is-picked' : ''}`}>
+            <label className="pay-choice-head">
+              <input type="radio" name={`pays-${r.id}`} checked={picked} onChange={() => choose(w.pays)} disabled={!!picking} />
+              <span className="pay-choice-text">
+                <strong>{w.title}</strong>
+                <small>{w.about}</small>
+              </span>
+              {using ? (
+                <span className="chip chip-on">
+                  <CheckIcon size={12} /> {t.providers.plan.inUse}
+                </span>
+              ) : picked && !picking && !unchecked(r) ? (
+                <span className="chip">{t.providers.pays.notYet}</span>
+              ) : (
+                w.has && <span className="chip">{w.has}</span>
+              )}
+            </label>
+            {picked && <div className="pay-choice-body">{w.body}</div>}
+          </div>
+        )
+      })}
+      {error && <p className="form-error">{error}</p>}
+    </div>
+  )
+}
 
 // OpenCodeCard is opencode's card: install it, then what it thinks with, a
 // row for each provider whose models it runs.
 function OpenCodeCard({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
   const name = (id: string) => page.info.providers.find((p) => p.id === id)?.name ?? id
+  const [open, toggle] = useOpen(r)
+  const rows = opencodeRows().filter((row) => r.providers.includes(row.id))
+  // Its own sign-ins to the providers it runs: one made in a terminal to
+  // another provider isn't used.
+  const own = r.signed_in.filter((id) => r.providers.includes(id))
+  const how = t.providers.summary.thinksWith(rows.filter((row) => r.ready[row.id]).map((row) => row.title))
   return (
-    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}`}>
-      <CardHead runner={r} page={page} letter="o" tone="violet" title={r.name}>
+    <div className={`card ai-card${r.path && !r.enabled ? ' is-off' : ''}${open ? '' : ' is-folded'}`}>
+      <CardHead runner={r} page={page} letter="o" tone="violet" logo={OpenCodeLogo} title={r.name} fold={{ open, toggle, summary: runnerLine(r, how) }}>
         {t.providers.opencode.about}{' '}
         <a href="https://opencode.ai" target="_blank" rel="noreferrer">
           {/* i18n-ignore: a site */}
           opencode.ai ↗
         </a>
       </CardHead>
-      <ol className="ai-steps">
-        <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
-          <InstallStep runner={r} page={page} />
-        </Step>
-        <Step n={2} done={Object.values(r.ready).some(Boolean)} title={t.providers.steps.thinksWith}>
-          <div className="rows">
-            {opencodeRows()
-              .filter((row) => r.providers.includes(row.id))
-              .map((row) => (
+      {open && (
+        <ol className="ai-steps">
+          <Step n={1} done={!!r.path} title={t.providers.steps.install(r.name)}>
+            <InstallStep runner={r} page={page} />
+          </Step>
+          <Step n={2} done={Object.values(r.ready).some(Boolean)} title={t.providers.steps.thinksWith}>
+            <div className="rows">
+              {rows.map((row) => (
                 <OpenCodeProvider key={row.id} row={row} runner={r} page={page} />
               ))}
-          </div>
-          {r.signed_in.length > 0 && <SignedIn runner={r} page={page} text={t.providers.opencode.signedIn(r.signed_in.map(name))} />}
-        </Step>
-      </ol>
+            </div>
+            {own.length > 0 && <SignedIn runner={r} page={page} text={t.providers.opencode.signedIn(own.map(name))} />}
+          </Step>
+        </ol>
+      )}
     </div>
   )
 }
@@ -377,10 +564,10 @@ function OpenCodeCard({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
 function OpenCodeProvider({ row, runner: r, page }: { row: ReturnType<typeof opencodeRows>[number]; runner: RunnerInfo; page: Page }) {
   const p = page.provider(row.id)
   const by = r.ready[row.id] ?? ''
-  const signsIn = r.path && r.sign_in?.provider === row.id && !r.signed_in.includes(row.id)
+  const signsIn = r.path && !unchecked(r) && r.sign_in?.provider === row.id && !r.signed_in.includes(row.id)
   return (
     <div className="row ai-provider-row">
-      <Tile letter={row.title[0]} tone={about()[row.id]?.tone ?? 'slate'} />
+      <Tile letter={row.title[0]} tone={about()[row.id]?.tone ?? 'slate'} logo={logos[row.id]} />
       <div className="row-text">
         <strong>
           {row.title} <span className="muted small">{p?.name}</span>
@@ -455,22 +642,17 @@ function InstallStep({ runner: r, page }: { runner: RunnerInfo; page: Page }) {
   )
 }
 
-// PlanOption is paying with a plan of yours: runner r's own sign-in to
+// PlanBody is paying with a plan of yours: runner r's own sign-in to
 // provider. Once r is installed, it signs it in with a click, or shows who
 // it is signed in as, with a button that signs it out.
-function PlanOption({ runner: r, provider, page }: { runner: RunnerInfo; provider: string; page: Page }) {
-  const plan = r.sign_in?.plan ?? ''
+function PlanBody({ runner: r, provider, page }: { runner: RunnerInfo; provider: string; page: Page }) {
   const signingIn = !!page.signIn?.running && page.signIn.runner === r.id
-  const inUse = r.ready[provider] === 'sign-in'
   return (
-    <div className={`pay-option${inUse ? ' in-use' : ''}`}>
-      <div className="pay-option-head">
-        <strong>{t.providers.plan.title(plan)}</strong>
-        {inUse && <InUse />}
-      </div>
-      <p className="muted small">{t.providers.plan.about}</p>
+    <>
       {!r.path ? (
         <p className="muted small">{t.providers.plan.installFirst(r.name)}</p>
+      ) : unchecked(r) && !signingIn ? (
+        <p className="muted small">{t.common.checking}</p>
       ) : r.signed_in.includes(provider) && !signingIn ? (
         <SignedIn
           runner={r}
@@ -480,7 +662,7 @@ function PlanOption({ runner: r, provider, page }: { runner: RunnerInfo; provide
       ) : (
         <SignInRunner runner={r} page={page} />
       )}
-    </div>
+    </>
   )
 }
 
@@ -510,11 +692,10 @@ function SignedIn({ runner: r, page, text }: { runner: RunnerInfo; page: Page; t
   return (
     <div className="runner-signed-in">
       <p>{text}</p>
-      {r.sign_in && (
-        <button className="ghost small-btn" onClick={signOut} disabled={busy}>
-          {busy ? t.providers.signOut.signingOut : t.providers.signOut.button}
-        </button>
-      )}
+      {/* Every runner signs out by itself: opencode too, of what it keeps. */}
+      <button className="ghost small-btn" onClick={signOut} disabled={busy}>
+        {busy ? t.providers.signOut.signingOut : t.providers.signOut.button}
+      </button>
       {error && <p className="form-error">{error}</p>}
     </div>
   )
