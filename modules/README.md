@@ -9,7 +9,7 @@ Modules. Swarble's core stays the same whichever modules there are, and a module
 **Not shown to people yet.** Modules are kept and maintained here, and their tests run with the rest, but Swarble
 runs without them: Settings → Modules, the modules' pages, menus and tabs, their part of an agent's page, their API
 and their tools are all missing, and their tables aren't built. To work on them, start Swarble with
-`SWARBLE_MODULES=1` (`SWARBLE_MODULES=1 go run . serve`, or in the background service's environment), and turn one on
+`SWARBLE_MODULES=1` (`SWARBLE_MODULES=1 make run`, or in the background service's environment), and turn one on
 in Settings → Modules. Showing them to people is for a later version: then `modulesFor` in
 [`internal/cli/modules.go`](../internal/cli/modules.go) returns them all, and the documentation (docs.swarble.com) gets
 "What people will see" below. Until then, a module's migrations haven't shipped, and may still change; a data folder that ran with

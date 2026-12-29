@@ -12,16 +12,19 @@ opencode or Codex (`codex`).
 make run        # builds the web UI, then runs Swarble in this terminal (swarble serve)
 ```
 
-Open <http://localhost:7700> and set it up. On your own computer agents run as you, and Claude Code and Codex think
+Open <http://localhost:7711> and set it up. Its data is in `~/.swarble-dev`, apart from a Swarble you use on the same
+computer (`~/.swarble`, on :7700); `make run DEV_ADDR=127.0.0.1:7722 DEV_DATA=~/other` changes both. On your own computer agents run as you, and Claude Code and Codex think
 with the sign-in you have in them, if you have one (`claude auth login`, `codex login`). In VS Code, open the parent folder and press F5: it builds
-the UI, runs Swarble under the debugger and opens the browser.
+the UI, runs Swarble under the debugger, with the same address and data, and opens the browser.
 
-To work on the UI with hot reload, run Swarble, then `npm run dev` in `web/`: Vite sends `/api` to Swarble on :7700.
+To work on the UI with hot reload, `make run`, then `npm run dev` in `web/`: Vite sends `/api` to Swarble on :7711.
+
+Swarble for Mac stops every other `swarble` when it starts its own, so run this one again after opening the app.
 
 | Command | What it does |
 | --- | --- |
 | `make` | builds `./swarble`: one binary with the web UI and the templates inside |
-| `make run` | builds the UI, then `swarble serve` in this terminal |
+| `make run` | builds the UI, then `swarble serve` in this terminal, on :7711 with its data in `~/.swarble-dev` |
 | `make install` | builds, then installs it on this Mac as a background service, as install.sh does |
 | `make test` | `go vet`, the Go tests, the UI's type check, and `npm run i18n:check` (see Languages) |
 | `make linux`, `make mac` | `swarble-linux-amd64`, `swarble-linux-arm64`, `swarble-darwin-arm64` and `swarble-darwin-amd64` |

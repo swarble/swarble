@@ -1,5 +1,7 @@
 # make          build the web UI and ./swarble, with the UI and templates inside
-# make run      build the web UI and run Swarble in this terminal (swarble serve)
+# make run      build the web UI and run Swarble in this terminal (swarble serve),
+#               at http://localhost:7711 with its data in ~/.swarble-dev, apart
+#               from the Swarble you use (DEV_ADDR and DEV_DATA change them)
 # make install  build, then install swarble on this Mac: the swarble command in
 #               ~/.local/bin, and a background service (swarble install)
 # make test     go vet, the Go tests, the UI's type check, and the check that
@@ -12,6 +14,8 @@
 # VERSION names the build (swarble version); a release sets it to its tag.
 
 VERSION ?= dev
+DEV_ADDR ?= 127.0.0.1:7711
+DEV_DATA ?= $(HOME)/.swarble-dev
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
 
 .PHONY: all web run install test linux mac docker
@@ -23,7 +27,7 @@ web:
 	cd web && npm ci --no-audit --no-fund && npm run build
 
 run: web
-	go run . serve
+	go run . serve -addr "$(DEV_ADDR)" -data "$(DEV_DATA)" -files "$(DEV_DATA)/files"
 
 install: all
 	./swarble install
