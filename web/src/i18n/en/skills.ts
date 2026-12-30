@@ -13,7 +13,7 @@ export const skills = {
   // The Skills tab.
   /** name is the agent's name. */
   about: (name: string) =>
-    `A skill is something ${name} knows how to do. It sees every skill’s name and description, and reads the skill when a task calls for it. Each skill is also a button on ${name}’s page, which runs it.`,
+    `A skill is something ${name} knows how to do. It sees every skill’s name and description, and reads the skill when a task calls for it. Run one here, or with its button at the top of ${name}’s page.`,
   newSkill: 'New skill',
   noSkills: 'No skills yet.',
   /** input is what a run of the skill needs, as its author wrote it: "the page’s address". */

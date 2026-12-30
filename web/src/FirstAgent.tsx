@@ -9,7 +9,7 @@ import { errorText } from './ui'
 
 // officeManager is the first agent a company hires: its office manager, on
 // what setup's AI step set up (thinks), or else on what a new agent starts
-// on. The owner gives it a name and a face.
+// on, with a name picked at random. The owner can change it, and its face.
 function officeManager(info: Info, company: string, thinks: Thinks | null): AgentInput {
   const agent = blankAgent(info)
   if (thinks) {
@@ -17,7 +17,9 @@ function officeManager(info: Info, company: string, thinks: Thinks | null): Agen
     agent.provider = thinks.provider
     agent.model = thinks.runner === 'claude' ? 'sonnet' : ''
   }
-  return { ...agent, title: t.firstAgent.title, instructions: t.firstAgent.instructions(company) }
+  const names = t.firstAgent.names
+  const name = names[Math.floor(Math.random() * names.length)]
+  return { ...agent, name, title: t.firstAgent.title, instructions: t.firstAgent.instructions(company) }
 }
 
 // FirstAgent is setup's last step: hiring the office manager, the first
@@ -59,7 +61,7 @@ export function FirstAgent({ info, company, thinks, onDone }: { info: Info | nul
         <h1>{t.firstAgent.heading}</h1>
         <p className="muted">{t.firstAgent.about(company)}</p>
       </header>
-      <IdentityFields form={form} onChange={setForm} id={id} newFace={newFace} autoFocus />
+      <IdentityFields form={form} onChange={setForm} id={id} newFace={newFace} autoFocus="select" />
       {needsModel ? (
         <ThinksWith info={info} form={form} onChange={setForm} />
       ) : (

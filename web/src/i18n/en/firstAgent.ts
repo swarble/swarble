@@ -4,6 +4,8 @@ export const firstAgent = {
   heading: 'Hire your first agent',
   /** company is the company's name. */
   about: (company: string) => `Your office manager keeps ${company} running: give them a name and a face. You can change everything later.`,
+  /** Names to suggest, one at random: short ones, that suit any face. */
+  names: ['Alex', 'Ariel', 'Charlie', 'Eden', 'Jules', 'Kai', 'Morgan', 'Nova', 'Quinn', 'Remy', 'Robin', 'Sage', 'Sam', 'Sky', 'Taylor'],
   title: 'Office Manager',
   /** company is the company's name: the office manager's instructions, which the owner can change later. */
   instructions: (company: string) =>

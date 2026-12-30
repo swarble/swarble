@@ -251,7 +251,7 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
             </button>
           )}
           <button className="primary" disabled={saving}>
-            {step === 'review' ? (saving ? t.newAgent.making : t.newAgent.make(form.name.trim() || t.newAgent.theAgent)) : t.newAgent.continue}
+            {step === 'review' ? (saving ? t.newAgent.hiring : t.newAgent.hire(form.name.trim() || t.newAgent.theAgent)) : t.newAgent.continue}
           </button>
         </div>
       </form>

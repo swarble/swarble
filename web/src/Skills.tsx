@@ -7,18 +7,14 @@ import { useMe } from './peopleContext'
 import { can } from './roles'
 import { Dialog, errorText } from './ui'
 
-// SkillBar is a button for each of an agent's skills: a click runs it. A
-// skill that needs something (its input) asks for it first. onRan tells the
-// page a run started.
-export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boolean; onRan: () => void }) {
-  const [skills, setSkills] = useState<Skill[]>([])
+// useSkillRun runs an agent's skills, for the buttons that do. start runs
+// one; a skill that needs something (its input) asks for it first, in
+// dialog, which the caller shows. busy is the skill being started, and note
+// how the last start went. onRan tells the page a run started.
+function useSkillRun(agent: Agent, onRan: () => void) {
   const [asking, setAsking] = useState<Skill | null>(null)
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-
-  useEffect(() => {
-    api.skills(agent.id).then(setSkills, () => {})
-  }, [agent.id, agent.skills.join(',')])
 
   async function run(sk: Skill, input = '') {
     setBusy(sk.name)
@@ -34,6 +30,27 @@ export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boo
     setBusy('')
   }
 
+  const dialog = asking && (
+    <RunWith
+      skill={asking}
+      busy={busy === asking.name}
+      error={note && !note.ok ? note.text : ''}
+      onRun={(input) => run(asking, input)}
+      onClose={() => setAsking(null)}
+    />
+  )
+  return { start: (sk: Skill) => (sk.input ? setAsking(sk) : run(sk)), busy, note, dialog }
+}
+
+// SkillBar is a button for each of an agent's skills: a click runs it.
+export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boolean; onRan: () => void }) {
+  const [skills, setSkills] = useState<Skill[]>([])
+  const { start, busy, note, dialog } = useSkillRun(agent, onRan)
+
+  useEffect(() => {
+    api.skills(agent.id).then(setSkills, () => {})
+  }, [agent.id, agent.skills.join(',')])
+
   // Only an editor or an admin runs a skill.
   const editor = can(useMe(), 'editor')
   if (skills.length === 0 || !editor) return null
@@ -46,7 +63,7 @@ export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boo
           className="skill-btn"
           title={sk.description + (sk.input ? ` ${t.skills.itAsksFor(sk.input)}` : '')}
           disabled={blocked || busy !== ''}
-          onClick={() => (sk.input ? setAsking(sk) : run(sk))}
+          onClick={() => start(sk)}
         >
           <PlayIcon size={13} />
           {skillLabel(sk.name)}
@@ -54,15 +71,7 @@ export function SkillBar({ agent, blocked, onRan }: { agent: Agent; blocked: boo
         </button>
       ))}
       {note && <span className={note.ok ? 'form-ok small' : 'form-error small'}>{note.text}</span>}
-      {asking && (
-        <RunWith
-          skill={asking}
-          busy={busy === asking.name}
-          error={note && !note.ok ? note.text : ''}
-          onRun={(input) => run(asking, input)}
-          onClose={() => setAsking(null)}
-        />
-      )}
+      {dialog}
     </div>
   )
 }
@@ -110,14 +119,16 @@ function RunWith({
   )
 }
 
-// Skills is the Skills tab of an agent: its skills, which people add,
-// change and delete. onChanged tells the page the agent changed.
-export function Skills({ agent, onChanged }: { agent: Agent; onChanged: () => void }) {
+// Skills is the Skills tab of an agent: its skills, which people run, add,
+// change and delete. blocked is whether the agent can't run. onChanged
+// tells the page the agent changed, and onRan that a run started.
+export function Skills({ agent, blocked, onChanged, onRan }: { agent: Agent; blocked: boolean; onChanged: () => void; onRan: () => void }) {
   const editor = can(useMe(), 'editor')
   const [skills, setSkills] = useState<Skill[]>([])
   // The skill being edited: its name, '' for a new one, or null for none.
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const { start, busy, note, dialog } = useSkillRun(agent, onRan)
 
   const load = useCallback(() => api.skills(agent.id).then(setSkills, (e: Error) => setError(e.message)), [agent.id])
   useEffect(() => {
@@ -155,14 +166,26 @@ export function Skills({ agent, onChanged }: { agent: Agent; onChanged: () => vo
               <p className="muted small">{s.input ? t.skills.runAsksFor(s.input) : t.skills.oneClick}</p>
             </div>
             {editing === null && editor && (
-              <button className="ghost small-btn" onClick={() => setEditing(s.name)}>
-                {t.common.edit}
-              </button>
+              <div className="skill-row-actions">
+                <button
+                  className="ghost small-btn"
+                  aria-label={t.skills.runTitle(skillLabel(s.name))}
+                  disabled={blocked || busy !== ''}
+                  onClick={() => start(s)}
+                >
+                  <PlayIcon size={13} /> {t.common.run}
+                </button>
+                <button className="ghost small-btn" onClick={() => setEditing(s.name)}>
+                  {t.common.edit}
+                </button>
+              </div>
             )}
           </div>
         ),
       )}
+      {note && !note.ok && !dialog && <p className="form-error">{note.text}</p>}
       {error && <p className="form-error">{error}</p>}
+      {dialog}
     </>
   )
 }

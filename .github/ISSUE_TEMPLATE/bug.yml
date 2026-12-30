@@ -1,0 +1,46 @@
+name: Something doesn't work
+description: Report a bug in Swarble
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From Settings → Updates, or `swarble version`.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does Swarble run?
+      options:
+        - Swarble for Mac
+        - Mac, installed from Terminal
+        - Linux server
+        - Docker
+        - Built from the source
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Which runner does the agent use, if it is about an agent?
+      options:
+        - Claude Code
+        - Codex
+        - opencode
+        - It isn't about an agent
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The last lines of `swarble logs`, or `docker compose logs swarble`. Take out anything private first: names, addresses, the setup code."
+      render: text

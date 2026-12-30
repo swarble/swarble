@@ -536,7 +536,10 @@ code {
   background: var(--surface-2);
 }
 
+/* Positioned, so that what is placed absolutely in a page (a switch's hidden
+   checkbox) scrolls with it: else it makes the whole window scroll, too. */
 .main {
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -1617,9 +1620,15 @@ a.chip:hover {
   gap: 12px;
 }
 
-.skill-row > div {
+.skill-row > div:first-child {
   flex: 1;
   min-width: 0;
+}
+
+.skill-row-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 /* The agent form: its templates to start from. */

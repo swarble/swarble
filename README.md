@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/swarble/swarble/releases/latest"><img src="https://img.shields.io/github/v/release/swarble/swarble?color=2d5bd7&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2d5bd7" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/agents-Claude%20Code%20·%20Codex%20·%20opencode-f5a83a" alt="Agents run on Claude Code, Codex and opencode">
   <img src="https://img.shields.io/badge/runs%20on-macOS%20·%20Linux%20·%20Docker-555" alt="Runs on macOS, Linux and Docker">
@@ -197,7 +198,8 @@ Admins see "Swarble vX is out" in the sidebar and update from Settings → Updat
 ## Contributing
 
 Swarble is one Go binary with a React UI inside. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test it and
-how the code is laid out. Issues and pull requests are welcome.
+how the code is laid out. Issues and pull requests are welcome. Found a
+security problem? [SECURITY.md](SECURITY.md) says how to report it in private.
 
 ## License
 

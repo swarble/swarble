@@ -47,6 +47,11 @@ export function AgentPage({
   // Bumped when a skill runs, so that the Activities tab shows it.
   const [ran, setRan] = useState(0)
   const base = `#/agents/${agent.id}`
+  // Shows a run a skill's button started: it is among the activities.
+  const showRun = () => {
+    setRan((n) => n + 1)
+    if (tab !== 'activities') go(base)
+  }
 
   if (tab === 'edit' && can(user, 'editor')) {
     return (
@@ -130,10 +135,7 @@ export function AgentPage({
       <SkillBar
         agent={agent}
         blocked={blocked !== ''}
-        onRan={() => {
-          setRan((n) => n + 1)
-          if (tab !== 'activities') go(base)
-        }}
+        onRan={showRun}
       />
 
       <nav className="segmented agent-tabs" aria-label={t.agentPage.sections}>
@@ -147,7 +149,7 @@ export function AgentPage({
       </nav>
 
       {tab === 'activities' && <Runs agent={agent} agents={agents} info={info} user={user} reload={ran} />}
-      {tab === 'skills' && <Skills agent={agent} onChanged={onChanged} />}
+      {tab === 'skills' && <Skills agent={agent} blocked={blocked !== ''} onChanged={onChanged} onRan={showRun} />}
       {tab === 'schedules' && <AgentSchedules agent={agent} blocked={blocked !== ''} onChanged={onChanged} />}
       {tab === 'memory' && <AgentMemory agent={agent} />}
       {tab.startsWith('m:') &&

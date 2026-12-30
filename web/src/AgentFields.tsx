@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, windowOf, type Agent, type AgentInput, type Info, type Integrations, type Repository, type RunnerInfo, type Template } from './api'
 import { FaceButton, FacePicker, useFacePicker } from './FacePicker'
 import { money, names } from './format'
@@ -88,6 +88,7 @@ export const fromTemplate = (info: Info, t: Template): AgentInput => ({
 // IdentityFields are the agent's face and color, name and title. id is its
 // ID, or the one it will get, which gives it a face until someone picks one
 // (or newFace does, for a new agent); taken are the faces other agents wear.
+// autoFocus 'select' starts with the name selected, so that typing replaces it.
 export function IdentityFields({
   form,
   onChange,
@@ -95,8 +96,12 @@ export function IdentityFields({
   newFace = '',
   taken,
   autoFocus = false,
-}: Fields & { id: string; newFace?: string; taken?: string[]; autoFocus?: boolean }) {
+}: Fields & { id: string; newFace?: string; taken?: string[]; autoFocus?: boolean | 'select' }) {
   const picker = useFacePicker()
+  const nameInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (autoFocus === 'select') nameInput.current?.select()
+  }, [autoFocus])
   const looks = { id, avatar: form.avatar || newFace, color: form.color }
   return (
     <>
@@ -105,7 +110,7 @@ export function IdentityFields({
         <div className="field-row">
           <label className="field">
             <span>{t.common.name}</span>
-            <input value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} placeholder={t.agentFields.namePlaceholder} required autoFocus={autoFocus} maxLength={100} />
+            <input ref={nameInput} value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} placeholder={t.agentFields.namePlaceholder} required autoFocus={!!autoFocus} maxLength={100} />
             <span className="field-help">{t.agentFields.nameHelp}</span>
           </label>
           <label className="field field-wide">
