@@ -1,7 +1,6 @@
 package server
 
 import (
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -132,10 +131,9 @@ func (s *server) getAgent(c *gin.Context) {
 
 // createAgent answers POST /api/agents: it makes a folder for the agent
 // defined in the body ({name, title, avatar, color, runner, provider, model,
-// tools, repositories, integrations, manager, reports_to, budget,
-// instructions}), with the skills of template, if the body names one: those
-// skills names, or all of them without skills. Only an admin gives it a
-// budget.
+// tools, repositories, integrations, secrets, modules, instructions}), with
+// the skills of template, if the body names one: those skills names, or all
+// of them without skills.
 func (s *server) createAgent(c *gin.Context) {
 	var in struct {
 		models.Agent
@@ -145,7 +143,7 @@ func (s *server) createAgent(c *gin.Context) {
 		return
 	}
 	a, ok := checkAgent(c, in.Agent)
-	if !ok || !s.checkTeam(c, "", a) || !checkBudgetChange(c, 0, a.Budget) {
+	if !ok {
 		return
 	}
 	a.Skills = in.Skills
@@ -158,10 +156,8 @@ func (s *server) createAgent(c *gin.Context) {
 }
 
 // updateAgent answers PUT /api/agents/:id: it saves the definition in the
-// body, as createAgent takes it, in the agent's AGENT.md; its context window
-// stays as it is if the body leaves it out. Only an admin
-// changes its budget. If it stops being a manager, those that reported to
-// it report to its own manager.
+// body, as createAgent takes it, in the agent's AGENT.md; its secrets
+// stay as they are if the body leaves them out.
 func (s *server) updateAgent(c *gin.Context) {
 	var in models.Agent
 	keys, ok := readJSONKeys(c, &in)
@@ -178,12 +174,9 @@ func (s *server) updateAgent(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	if !keys["context_window"] {
+	if !keys["secrets"] {
 		// A field newer than the one who sent it stays as it is.
-		a.ContextWindow = old.ContextWindow
-	}
-	if !s.checkTeam(c, a.ID, a) || !checkBudgetChange(c, old.Budget, a.Budget) {
-		return
+		a.Secrets = old.Secrets
 	}
 	a, err = s.store.UpdateAgent(c.Request.Context(), a)
 	if err != nil {
@@ -213,22 +206,19 @@ func (s *server) deleteAgent(c *gin.Context) {
 func checkAgent(c *gin.Context, in models.Agent) (models.Agent, bool) {
 	// Only what people write: the store finds the rest in the agent's folder.
 	a := models.Agent{
-		Name:          strings.TrimSpace(in.Name),
-		Title:         strings.TrimSpace(in.Title),
-		Avatar:        strings.TrimSpace(in.Avatar),
-		Color:         strings.TrimSpace(in.Color),
-		Runner:        strings.TrimSpace(in.Runner),
-		Provider:      strings.TrimSpace(in.Provider),
-		Model:         strings.TrimSpace(in.Model),
-		Tools:         models.NormalizeTools(in.Tools),
-		Repositories:  []string{},
-		Integrations:  []string{},
-		Modules:       []string{},
-		Manager:       in.Manager,
-		ReportsTo:     strings.TrimSpace(in.ReportsTo),
-		Budget:        math.Round(in.Budget*100) / 100,
-		ContextWindow: in.ContextWindow,
-		Instructions:  strings.TrimSpace(in.Instructions),
+		Name:         strings.TrimSpace(in.Name),
+		Title:        strings.TrimSpace(in.Title),
+		Avatar:       strings.TrimSpace(in.Avatar),
+		Color:        strings.TrimSpace(in.Color),
+		Runner:       strings.TrimSpace(in.Runner),
+		Provider:     strings.TrimSpace(in.Provider),
+		Model:        strings.TrimSpace(in.Model),
+		Tools:        models.NormalizeTools(in.Tools),
+		Repositories: []string{},
+		Integrations: []string{},
+		Secrets:      []string{},
+		Modules:      []string{},
+		Instructions: strings.TrimSpace(in.Instructions),
 	}
 	for _, r := range in.Repositories {
 		if r = strings.TrimSpace(r); r != "" && !slices.Contains(a.Repositories, r) {
@@ -238,6 +228,11 @@ func checkAgent(c *gin.Context, in models.Agent) (models.Agent, bool) {
 	for _, id := range in.Integrations {
 		if id = strings.TrimSpace(id); id != "" && !slices.Contains(a.Integrations, id) {
 			a.Integrations = append(a.Integrations, id)
+		}
+	}
+	for _, name := range in.Secrets {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(a.Secrets, name) {
+			a.Secrets = append(a.Secrets, name)
 		}
 	}
 	for _, id := range in.Modules {
@@ -256,56 +251,4 @@ func checkAgent(c *gin.Context, in models.Agent) (models.Agent, bool) {
 		return a, false
 	}
 	return a, true
-}
-
-// checkTeam checks the manager agent a reports to, if any: an agent that is
-// a manager, and not a itself (id, "" for a new agent) nor one that reports
-// to it, however far down. If it is wrong, it answers the request and
-// returns false.
-func (s *server) checkTeam(c *gin.Context, id string, a models.Agent) bool {
-	if a.ReportsTo == "" {
-		return true
-	}
-	agents, err := s.store.Agents(c.Request.Context())
-	if err != nil {
-		fail(c, err)
-		return false
-	}
-	byID := map[string]models.Agent{}
-	for _, o := range agents {
-		byID[o.ID] = o
-	}
-	m, ok := byID[a.ReportsTo]
-	switch {
-	case !ok:
-		writeError(c, http.StatusBadRequest, "There is no agent %s to report to.", a.ReportsTo)
-		return false
-	case !m.Manager:
-		writeError(c, http.StatusBadRequest, "%s isn't a manager: make it one first.", m.Name)
-		return false
-	}
-	// Up from its manager, to the top: never back to it.
-	for up, n := m, 0; id != "" && n <= len(agents); n++ {
-		if up.ID == id {
-			writeError(c, http.StatusBadRequest, "An agent can't report to itself, or to one that reports to it.")
-			return false
-		}
-		next, ok := byID[up.ReportsTo]
-		if !ok {
-			break
-		}
-		up = next
-	}
-	return true
-}
-
-// checkBudgetChange checks that only an admin changes an agent's budget,
-// from old to budget. If someone else does, it answers the request and
-// returns false.
-func checkBudgetChange(c *gin.Context, old, budget float64) bool {
-	if budget != old && !can(c, models.RoleAdmin) {
-		writeError(c, http.StatusForbidden, "Only an admin can change an agent's budget.")
-		return false
-	}
-	return true
 }

@@ -62,7 +62,10 @@ type Job struct {
 	Data     string        // Swarble's data folder, by its real path: out of every agent's reach (see offLimits)
 	Others   []string      // the IDs of the other agents, whose folders and workspaces are out of its reach
 	Browser  []string      // the command of the browser's MCP server, if the agent has one
-	MaxCost  float64       // the most the run may spend, in US dollars, as the budgets allow; 0 for no limit (see models.Budget)
+	// BrowserSecrets is the file of the agent's secrets its browser reads,
+	// out of the agent's own reach (see offLimits); "" for none.
+	BrowserSecrets string
+	MaxCost        float64 // the most the run may spend, in US dollars, as the company's budget allows; 0 for no limit (see models.Budget)
 	// Integrations are the MCP servers of the agent's integrations, which
 	// Swarble serves for this run (see integrations.Host): their addresses,
 	// by name.
@@ -162,7 +165,8 @@ type aPath struct {
 // reads nor changes, whatever the access allows: the database, its key, the
 // search index (which has the other agents' own memories), the HTTPS
 // certificates, and the other agents' folders and workspaces, where
-// their sessions, browser sign-ins and MCP servers' settings are. readOnly
+// their sessions, browser sign-ins and MCP servers' settings are, and the
+// file its own browser reads its secrets from. readOnly
 // are those it may read but not change: the agents' folders, its own too,
 // and the company memory, which it gets a copy of; and the .claude folder
 // of the company's files, which Claude Code would take skills from for
@@ -180,6 +184,9 @@ func offLimits(job Job) (hidden, readOnly []aPath) {
 		if models.ValidFolderName(id) && id != job.Agent.ID {
 			hidden = append(hidden, aPath{path: in("agents", id), folder: true}, aPath{path: in("workspaces", id), folder: true})
 		}
+	}
+	if job.BrowserSecrets != "" {
+		hidden = append(hidden, aPath{path: job.BrowserSecrets})
 	}
 	readOnly = []aPath{{path: in("agents"), folder: true}, {path: in("memory"), folder: true}}
 	if job.Files != "" {
@@ -457,7 +464,7 @@ func systemPrompt(a models.Agent, b briefing) string {
 	writeAccess(&w, a, b.access)
 	writeCompanyMemory(&w, b.memory, b.memoryTools)
 	if len(b.colleagues) > 0 {
-		writeColleagues(&w, a, b.colleagues)
+		writeColleagues(&w, b.colleagues)
 	}
 	writeAsking(&w, b.people, len(b.colleagues) > 0)
 	if b.artifacts {
@@ -472,8 +479,13 @@ func systemPrompt(a models.Agent, b briefing) string {
 	}
 	writeModules(&w, b.modules)
 	if len(b.secrets) > 0 {
-		w.WriteString("\n\n# Secrets\n\nThese environment variables hold secrets for your commands and scripts. " +
-			"Use them by name; never write their values in a file or a reply.\n")
+		w.WriteString("\n\n# Secrets\n\nThe secrets you may use, by name. When your instructions, a skill or a task names one, it means its value. " +
+			"In your commands and scripts, each is an environment variable of that name. ")
+		if slices.Contains(a.Tools, "browser") {
+			w.WriteString("In your browser, type the name alone, exactly as it is here, as the whole text of a field (browser_type or browser_fill_form): " +
+				"the browser types the value in its place, and never shows it to you. You don't need to know a value to sign in with it. ")
+		}
+		w.WriteString("Never write their values in a file or a reply.\n")
 		for _, sec := range b.secrets {
 			w.WriteString("- " + sec.Name)
 			if sec.Description != "" {
@@ -610,7 +622,7 @@ func writeArtifacts(w *strings.Builder) {
 		"It shows its data as it is when they open it: Swarble fetches its sources again itself, without you, once the data is older than the page's refresh time. " +
 		"To make one:\n" +
 		"1. See what its sources give with preview_sources: addresses on the web (an RSS feed, a JSON API, a CSV), tools of your integrations that only read, " +
-		"and the company's files. An address or a header may use a secret as ${NAME}: Swarble puts its value in, and the page never sees it.\n" +
+		"and the company's files. An address or a header may use a secret of yours as ${NAME}: Swarble puts its value in, and the page never sees it.\n" +
 		"2. Write the page in a folder of your workspace: index.html, with its scripts and styles in it or in files beside it. " +
 		"It gets its data with swarble.onData((data, info) => { ... }), where data.<source name> is what that source gave: " +
 		"JSON as it came, or else text, as a string (read XML with DOMParser, and CSV yourself). Swarble calls it again each time the data is fetched again; " +
@@ -625,25 +637,14 @@ func writeArtifacts(w *strings.Builder) {
 		"is one you publish again, such as on a schedule.")
 }
 
-// writeColleagues tells agent a of its colleagues, and how to pass them
-// work (see giveWorkTool, handOverTool and askTool); a manager of its
-// team, and an agent with a manager of it.
-func writeColleagues(w *strings.Builder, a models.Agent, colleagues []models.Agent) {
-	var team []string
-	var manager *models.Agent
+// writeColleagues tells an agent of its colleagues, and how to pass them
+// work (see giveWorkTool, handOverTool and askTool).
+func writeColleagues(w *strings.Builder, colleagues []models.Agent) {
 	w.WriteString("\n\n# Your colleagues\n\nThe other agents of the office, by ID:\n")
-	for i, c := range colleagues {
+	for _, c := range colleagues {
 		w.WriteString("- " + c.ID + ": " + c.Name)
 		if c.Title != "" {
 			w.WriteString(" (" + c.Title + ")")
-		}
-		switch {
-		case a.Manager && c.ReportsTo == a.ID:
-			w.WriteString(", on your team")
-			team = append(team, c.Name)
-		case c.ID == a.ReportsTo && c.Manager:
-			w.WriteString(", your manager")
-			manager = &colleagues[i]
 		}
 		if len(c.Skills) > 0 {
 			w.WriteString(". Skills: " + strings.Join(c.Skills, ", "))
@@ -664,24 +665,6 @@ func writeColleagues(w *strings.Builder, a models.Agent, colleagues []models.Age
 		"Don't do those parts yourself meanwhile. "+
 		"Work passes through at most %d agents from what a person started, and a task has at most %d pieces of work and questions passed.",
 		models.MaxHandoffDepth, models.MaxHandoffs)
-	if len(team) > 0 {
-		fmt.Fprintf(w, "\n\n# Your team\n\nYou are a manager: you run the work of your team, those who report to you: %s. "+
-			"Your job is to pass the work on, not to do it: give each step to the one on your team whose role or skills fit it (give_work), "+
-			"even a step you could do yourself, such as writing, analysing or checking. The rule above about doing the rest yourself is for "+
-			"work outside your team. Do a step yourself only when nobody on your team fits it. "+
-			"Work comes to you from people, and back from your team once they are done with what you gave them. Each time, decide only the next step, "+
-			"by how your instructions say work goes through your team: give it to whoever on your team does it, with all they need; "+
-			"ask the people; or finish the task. What you give your team comes back to you, to decide again: "+
-			"don't plan the whole way ahead, since what one step finds can change what comes next. "+
-			"When the task is done, your reply passes on what your team made (their answers and files) and says who did what; "+
-			"if it still needs to be written up, that is a step for whoever on your team writes, not for you. "+
-			"You may give your team up to %d pieces of work in a task, on top of the limit above.",
-			strings.Join(team, ", "), models.MaxTeamHandoffs)
-	}
-	if manager != nil {
-		w.WriteString("\n\nYour manager is " + manager.Name + ". What it gives you goes back to it once you are done: do your part, " +
-			"and leave what comes next to it. When you can't tell what it wants, ask it (ask_colleague).")
-	}
 }
 
 // writeAccess tells agent a what it may do on this computer, and what it

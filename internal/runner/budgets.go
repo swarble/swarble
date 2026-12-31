@@ -5,48 +5,33 @@ import (
 	"time"
 
 	"github.com/swarble/swarble/internal/i18n"
-	"github.com/swarble/swarble/internal/models"
 )
 
-// budgetLeft returns what a run of agent a may still spend this month, in
-// US dollars, as its budget and the company's allow; -1 for no limit. Once
-// either is used up (see models.Budget), it returns why as used, a message
-// written for the people of the office (see i18n.Errorf).
-func (q *Queue) budgetLeft(ctx context.Context, a models.Agent) (left float64, used, err error) {
+// budgetLeft returns what a run may still spend this month, in US dollars,
+// as the company's budget allows; -1 for no limit. Once it is used up (see
+// models.Budget), it returns why as used, a message written for the people
+// of the office (see i18n.Errorf).
+func (q *Queue) budgetLeft(ctx context.Context) (left float64, used, err error) {
 	company, err := q.store.Budget(ctx)
 	if err != nil {
 		return 0, nil, err
 	}
-	if company == 0 && a.Budget == 0 {
+	if company == 0 {
 		return -1, nil, nil
 	}
 	spent, _, err := q.store.Spent(ctx)
 	if err != nil {
 		return 0, nil, err
 	}
-	month := monthNames[time.Now().Month()-1]
-	left = -1.0
-	if a.Budget > 0 {
-		left = a.Budget - spent[a.ID]
-		if left < 0.01 {
-			return 0, i18n.Errorf("%s has used its budget for %s: $%.2f of $%.2f. An admin can raise it on its edit page.",
-				a.Name, month, spent[a.ID], a.Budget), nil
-		}
+	var all float64
+	for _, cost := range spent {
+		all += cost
 	}
-	if company > 0 {
-		var all float64
-		for _, cost := range spent {
-			all += cost
-		}
-		if company-all < 0.01 {
-			return 0, i18n.Errorf("The company has used its budget for %s: $%.2f of $%.2f. An admin can raise it in Settings → Company.",
-				month, all, company), nil
-		}
-		if left < 0 || company-all < left {
-			left = company - all
-		}
+	if company-all < 0.01 {
+		return 0, i18n.Errorf("The company has used its budget for %s: $%.2f of $%.2f. An admin can raise it in Settings → Company.",
+			monthNames[time.Now().Month()-1], all, company), nil
 	}
-	return left, nil, nil
+	return company - all, nil, nil
 }
 
 // monthNames are the names of the months, January first: a message says

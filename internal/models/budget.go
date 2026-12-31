@@ -9,8 +9,7 @@ import (
 
 // Budget is how much agents' runs may cost in a calendar month, in US
 // dollars, and how much they cost so far this month. The company has one,
-// for all its agents together, and each agent may have one of its own
-// (Agent.Budget). A run doesn't start once either is used up, and a Claude
+// for all its agents together. A run doesn't start once it is used up, and a Claude
 // Code run stops once it has spent what is left (opencode's can't be held
 // to it while it runs). A run's cost is what its runner reports, also when
 // it thinks with the runner's own sign-in, which a plan pays for: then it is

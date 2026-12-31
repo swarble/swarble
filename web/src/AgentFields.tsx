@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, windowOf, type Agent, type AgentInput, type Info, type Integrations, type Repository, type RunnerInfo, type Template } from './api'
+import { api, type AgentInput, type Info, type Integrations, type Repository, type RunnerInfo, type Secret, type Template } from './api'
 import { FaceButton, FacePicker, useFacePicker } from './FacePicker'
-import { money, names } from './format'
 import { locale, t } from './i18n'
 import { AlertIcon, CheckIcon } from './icons'
 import { IntegrationBadge, IntegrationLogo } from './IntegrationMarks'
-import { Switch } from './ui'
 
 // The parts of an agent people set, as fields: who it is, its
 // instructions, what it thinks with, and what it may do. Making an agent
@@ -79,7 +77,6 @@ export const fromTemplate = (info: Info, t: Template): AgentInput => ({
   tools: t.tools.filter((tool) => allowed(info, tool)),
   repositories: [],
   integrations: [],
-  manager: t.manager ?? false,
   instructions: t.instructions,
   template: t.id,
   skills: t.skills.map((s) => s.name),
@@ -125,12 +122,13 @@ export function IdentityFields({
   )
 }
 
-// InstructionsField is who the agent is and how it works.
+// InstructionsField is who the agent is and how it works. The heading over
+// it says what it is.
 export function InstructionsField({ form, onChange, autoFocus = false }: Fields & { autoFocus?: boolean }) {
   return (
     <label className="field">
-      <span>{t.agentFields.instructions}</span>
       <textarea
+        aria-label={t.agentFields.instructions}
         value={form.instructions}
         onChange={(e) => onChange({ ...form, instructions: e.target.value })}
         rows={12}
@@ -281,19 +279,6 @@ export function ThinksWith({ info, form, onChange }: Fields & { info: Info }) {
       )}
       <ReadyLine info={info} form={form} error={listed.error} />
       <p className="field-help">{t.agentFields.runnerAbout}</p>
-      <label className="field">
-        <span>{t.agentFields.contextWindow}</span>
-        <input
-          type="number"
-          min={2000}
-          max={10_000_000}
-          step={1000}
-          value={form.context_window || ''}
-          onChange={(e) => onChange({ ...form, context_window: e.target.value === '' ? 0 : Math.max(0, Math.round(Number(e.target.value))) })}
-          placeholder={t.agentFields.contextWindowPlaceholder(windowOf({ ...form, context_window: 0 }).toLocaleString(locale()))}
-        />
-        <span className="field-help">{t.agentFields.contextWindowHelp}</span>
-      </label>
     </>
   )
 }
@@ -464,74 +449,45 @@ export function thinksWithText(info: Info, form: AgentInput) {
   return [runner, provider, model || t.agentFields.defaultModel].join(' · ')
 }
 
-/**
- * TeamFields set whether the agent of id is a manager, and whom it reports
- * to: a manager among others, never one that reports to it, however far
- * down. A manager is told its team: those that report to it.
- */
-export function TeamFields({ form, onChange, id, others }: Fields & { id: string; others: Agent[] }) {
-  const byId = new Map(others.map((a) => [a.id, a]))
-  // Whether a reports to the agent being edited, however far down.
-  const under = (a: Agent) => {
-    for (let up = a.reports_to, n = 0; up && n <= others.length; up = byId.get(up)?.reports_to, n++) if (up === id) return true
-    return false
-  }
-  const managers = others.filter((a) => a.id !== id && a.manager && !under(a))
-  const team = others.filter((a) => a.id !== id && a.reports_to === id)
-  const own = form.reports_to ? byId.get(form.reports_to) : undefined
-  const teamNames = names(team.map((a) => a.id), others)
-  return (
-    <>
-      <div className="field">
-        <Switch checked={!!form.manager} onChange={(on) => onChange({ ...form, manager: on })} label={t.agentFields.isManager} />
-        <span className="field-help">
-          {t.agentFields.managerHelp}
-          {form.manager && ` ${team.length > 0 ? t.agentFields.itsTeam(teamNames) : t.agentFields.nobodyReports}`}
-          {!form.manager && team.length > 0 && ` ${own ? t.agentFields.willReportTo(teamNames, own.name) : t.agentFields.willReportToNobody(teamNames)}`}
-        </span>
-      </div>
-      <label className="field">
-        <span>{t.agentFields.reportsTo}</span>
-        <select value={form.reports_to ?? ''} onChange={(e) => onChange({ ...form, reports_to: e.target.value })}>
-          <option value="">{t.agentFields.nobody}</option>
-          {managers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-              {m.title ? ` · ${m.title}` : ''}
-            </option>
-          ))}
-        </select>
-        <span className="field-help">{managers.length === 0 ? t.agentFields.noManagers : t.agentFields.managerAbout}</span>
-      </label>
-    </>
-  )
-}
+// SecretsField is the company's secrets the agent may use: its commands get
+// each as an environment variable, and its browser types it by its name.
+// Admins add them in Settings → Secrets.
+export function SecretsField({ form, onChange }: Fields) {
+  const [secrets, setSecrets] = useState<Secret[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.secrets().then(setSecrets, (e: Error) => setError(e.message))
+  }, [])
 
-/**
- * BudgetField sets the most the agent's runs may cost in a month. Only an
- * admin changes it; spent is what its runs cost this month.
- */
-export function BudgetField({ form, onChange, isAdmin, spent }: Fields & { isAdmin: boolean; spent: number }) {
-  const budget = form.budget ?? 0
+  const chosen = form.secrets ?? []
+  function toggle(name: string) {
+    onChange({ ...form, secrets: chosen.includes(name) ? chosen.filter((x) => x !== name) : [...chosen, name] })
+  }
+
+  const link = <a href="#/settings/secrets">{t.agentFields.secretsLink}</a>
   return (
-    <label className="field">
-      <span>{t.agentFields.budget}</span>
-      <input
-        type="number"
-        min="0"
-        step="any"
-        inputMode="decimal"
-        placeholder={t.agentFields.noLimit}
-        value={budget || ''}
-        disabled={!isAdmin}
-        onChange={(e) => onChange({ ...form, budget: Math.max(0, Number(e.target.value) || 0) })}
-      />
-      <span className="field-help">
-        {budget > 0 ? t.agentFields.spentOf(money(spent), money(budget)) : t.agentFields.spent(money(spent))} {t.agentFields.budgetHelp}
-        {form.runner === 'codex' && ` ${t.agentFields.budgetCodex}`}
-        {!isAdmin && ` ${t.agentFields.onlyAdmin}`}
-      </span>
-    </label>
+    <fieldset className="field">
+      <legend>{t.agentFields.secrets}</legend>
+      {error && <span className="form-error">{error}</span>}
+      {secrets?.length === 0 ? (
+        <span className="field-help">{t.agentFields.noSecrets(link)}</span>
+      ) : (
+        <>
+          <div className="checks">
+            {secrets?.map((s) => (
+              <label key={s.name} className="check">
+                <input type="checkbox" checked={chosen.includes(s.name)} onChange={() => toggle(s.name)} />
+                <span>
+                  <code>{s.name}</code>
+                  {(s.description || s.missing) && <small>{s.missing ? t.agentFields.secretMissing : s.description}</small>}
+                </span>
+              </label>
+            ))}
+          </div>
+          <span className="field-help">{t.agentFields.secretsHelp}</span>
+        </>
+      )}
+    </fieldset>
   )
 }
 

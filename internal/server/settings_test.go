@@ -58,11 +58,14 @@ func TestSecrets(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "rk_live_0123456789abcdef") || !strings.Contains(w.Body.String(), `"hint":"…cdef"`) {
 		t.Fatalf("add a secret: status %d: %s", w.Code, w.Body)
 	}
-	// Changing what it is for keeps its value; every agent gets it.
+	// Changing what it is for keeps its value; the agents it is picked for get it.
 	o.do(o.admin, "PUT", "/api/secrets/STRIPE_API_KEY", `{"description":"Stripe, read only"}`, nil)
-	values, _ := o.st.SecretValues(context.Background())
+	values, _ := o.st.SecretValues(context.Background(), []string{"STRIPE_API_KEY", "NOPE"})
 	if len(values) != 1 || values[0].Value != "rk_live_0123456789abcdef" || values[0].Description != "Stripe, read only" {
 		t.Fatalf("the secrets of runs: %+v", values)
+	}
+	if values, _ := o.st.SecretValues(context.Background(), nil); len(values) != 0 {
+		t.Fatalf("the secrets of an agent with none: %+v", values)
 	}
 	if w := o.do(o.admin, "DELETE", "/api/secrets/STRIPE_API_KEY", "", nil); w.Code != http.StatusNoContent {
 		t.Fatalf("delete a secret: status %d", w.Code)

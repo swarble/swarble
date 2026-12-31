@@ -5,13 +5,12 @@ export const agentForm = {
   // The parts of the form, each in a card of its own.
   parts: {
     identity: 'Who it is',
-    instructions: 'How it works',
+    instructions: 'Character and personality',
     thinksWith: 'Thinks with',
     access: 'What it may do',
     integrations: 'Integrations',
+    secrets: 'Secrets',
     modules: 'Modules',
-    team: 'Team',
-    budget: 'Budget',
   },
   delete: (name: string) => `Delete ${name}`,
 }

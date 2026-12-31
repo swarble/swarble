@@ -40,9 +40,9 @@ var sourcesArg = map[string]any{
 			"type": map[string]any{"type": "string", "enum": []string{models.SourceWeb, models.SourceTool, models.SourceFile},
 				"description": "web: an address on the web, fetched with GET (an RSS feed, a JSON API, a CSV). " +
 					"tool: a tool of one of your integrations, one that only reads. file: one of the company's files."},
-			"url": map[string]any{"type": "string", "description": "For web: the address, from https://. It may use a secret as ${NAME}, as in ?key=${WEATHER_KEY}."},
+			"url": map[string]any{"type": "string", "description": "For web: the address, from https://. It may use a secret of yours as ${NAME}, as in ?key=${WEATHER_KEY}."},
 			"headers": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"},
-				"description": `For web: headers to send, which may use secrets, like {"Authorization": "Bearer ${API_TOKEN}"}.`},
+				"description": `For web: headers to send, which may use your secrets, like {"Authorization": "Bearer ${API_TOKEN}"}.`},
 			"integration": map[string]any{"type": "string", "description": "For tool: the integration's ID, which is the name of its MCP server."},
 			"tool":        map[string]any{"type": "string", "description": "For tool: the tool's name, without mcp__<server>__ before it."},
 			"arguments":   map[string]any{"type": "object", "description": "For tool: its arguments, as you would give them."},

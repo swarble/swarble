@@ -85,24 +85,42 @@ func TestAgents(t *testing.T) {
 	}
 }
 
-// An agent's context window stays as it is when an update leaves it out,
-// as a client older than the field does.
-func TestContextWindow(t *testing.T) {
+// An agent has the secrets picked for it. They stay as they are when an
+// update leaves them out, as a client older than the field does, and go
+// when the secret does.
+func TestAgentSecrets(t *testing.T) {
 	o := newOffice(t, testUI)
+	o.do(o.admin, "PUT", "/api/secrets/K12USERNAME", `{"description":"The school's site","value":"ada.lovelace@school"}`, nil)
+	o.do(o.admin, "PUT", "/api/secrets/K12PASSWORD", `{"value":"hunter2"}`, nil)
 	var a models.Agent
-	o.do(o.member, "POST", "/api/agents", `{"name":"Local","runner":"opencode","provider":"ollama","model":"qwen3:8b","context_window":65536}`, &a)
-	if a.ContextWindow != 65536 || a.Window() != 65536 {
-		t.Fatalf("agent %+v", a)
+	o.do(o.member, "POST", "/api/agents", `{"name":"Writer"}`, &a)
+	if a.Secrets == nil || len(a.Secrets) != 0 {
+		t.Fatalf("a new agent has the secrets %v", a.Secrets)
 	}
-	o.do(o.member, "PUT", "/api/agents/local", `{"name":"Local","runner":"opencode","provider":"ollama","model":"qwen3:8b"}`, &a)
-	if a.ContextWindow != 65536 {
-		t.Fatalf("an update without it changed it: %d", a.ContextWindow)
+	o.do(o.member, "PUT", "/api/agents/writer", `{"name":"Writer","secrets":["K12USERNAME","K12PASSWORD","K12USERNAME"]}`, &a)
+	if !slices.Equal(a.Secrets, []string{"K12USERNAME", "K12PASSWORD"}) {
+		t.Fatalf("the secrets picked: %v", a.Secrets)
 	}
-	o.do(o.member, "PUT", "/api/agents/local", `{"name":"Local","runner":"opencode","provider":"ollama","model":"qwen3:8b","context_window":0}`, &a)
-	if a.ContextWindow != 0 || a.Window() != 32_000 {
-		t.Fatalf("cleared: %d", a.ContextWindow)
+	o.do(o.member, "PUT", "/api/agents/writer", `{"name":"Writer"}`, &a)
+	if len(a.Secrets) != 2 {
+		t.Fatalf("an update without them changed them: %v", a.Secrets)
 	}
-	if w := o.do(o.member, "PUT", "/api/agents/local", `{"name":"Local","runner":"opencode","provider":"ollama","model":"qwen3:8b","context_window":12}`, nil); w.Code != 400 {
-		t.Fatalf("a window of 12 tokens: status %d", w.Code)
+	if w := o.do(o.member, "PUT", "/api/agents/writer", `{"name":"Writer","secrets":["not a name"]}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("a secret with no such name: status %d", w.Code)
+	}
+	o.do(o.admin, "DELETE", "/api/secrets/K12PASSWORD", "", nil)
+	o.do(o.member, "GET", "/api/agents/writer", "", &a)
+	if !slices.Equal(a.Secrets, []string{"K12USERNAME"}) {
+		t.Fatalf("after one was deleted: %v", a.Secrets)
+	}
+
+	// Editors see which there are, and nothing of their values.
+	var secrets []models.Secret
+	if w := o.do(o.member, "GET", "/api/secrets", "", &secrets); w.Code != http.StatusOK || len(secrets) != 1 ||
+		secrets[0].Description != "The school's site" || secrets[0].Hint != "" {
+		t.Fatalf("the secrets, as an editor sees them: status %d: %s", w.Code, w.Body)
+	}
+	if o.do(o.admin, "GET", "/api/secrets", "", &secrets); secrets[0].Hint == "" {
+		t.Fatalf("an admin sees no hint: %+v", secrets)
 	}
 }

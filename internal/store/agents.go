@@ -24,21 +24,18 @@ import (
 
 // agentFront is the front matter of AGENT.md.
 type agentFront struct {
-	Name          string   `yaml:"name"`
-	Title         string   `yaml:"title"`
-	Avatar        string   `yaml:"avatar"`
-	Color         string   `yaml:"color"`
-	Runner        string   `yaml:"runner"`
-	Provider      string   `yaml:"provider"`
-	Model         string   `yaml:"model"`
-	Tools         []string `yaml:"tools"`
-	Repositories  []string `yaml:"repositories"`
-	Integrations  []string `yaml:"integrations"`
-	Modules       []string `yaml:"modules"`
-	Manager       bool     `yaml:"manager"`
-	ReportsTo     string   `yaml:"reports_to"`
-	Budget        float64  `yaml:"budget"`
-	ContextWindow int      `yaml:"context_window"`
+	Name         string   `yaml:"name"`
+	Title        string   `yaml:"title"`
+	Avatar       string   `yaml:"avatar"`
+	Color        string   `yaml:"color"`
+	Runner       string   `yaml:"runner"`
+	Provider     string   `yaml:"provider"`
+	Model        string   `yaml:"model"`
+	Tools        []string `yaml:"tools"`
+	Repositories []string `yaml:"repositories"`
+	Integrations []string `yaml:"integrations"`
+	Secrets      []string `yaml:"secrets"`
+	Modules      []string `yaml:"modules"`
 }
 
 // Agents returns every agent, by name. It skips a folder whose files can't
@@ -86,25 +83,22 @@ func (s *Store) Agent(ctx context.Context, id string) (models.Agent, error) {
 		return models.Agent{}, fmt.Errorf("%s: %w", path, err)
 	}
 	a := models.Agent{
-		ID:            id,
-		Name:          front.Name,
-		Title:         front.Title,
-		Avatar:        front.Avatar,
-		Color:         front.Color,
-		Runner:        front.Runner,
-		Provider:      front.Provider,
-		Model:         front.Model,
-		Tools:         models.NormalizeTools(front.Tools),
-		Repositories:  front.Repositories,
-		Integrations:  front.Integrations,
-		Modules:       front.Modules,
-		Manager:       front.Manager,
-		ReportsTo:     front.ReportsTo,
-		Budget:        front.Budget,
-		ContextWindow: front.ContextWindow,
-		Instructions:  body,
-		Folder:        folder,
-		Workspace:     s.workspace(id),
+		ID:           id,
+		Name:         front.Name,
+		Title:        front.Title,
+		Avatar:       front.Avatar,
+		Color:        front.Color,
+		Runner:       front.Runner,
+		Provider:     front.Provider,
+		Model:        front.Model,
+		Tools:        models.NormalizeTools(front.Tools),
+		Repositories: front.Repositories,
+		Integrations: front.Integrations,
+		Secrets:      front.Secrets,
+		Modules:      front.Modules,
+		Instructions: body,
+		Folder:       folder,
+		Workspace:    s.workspace(id),
 	}
 	fillAgentDefaults(&a.Name, id, &a.Runner, &a.Provider, &a.Tools)
 	if a.Repositories == nil {
@@ -112,6 +106,9 @@ func (s *Store) Agent(ctx context.Context, id string) (models.Agent, error) {
 	}
 	if a.Integrations == nil {
 		a.Integrations = []string{}
+	}
+	if a.Secrets == nil {
+		a.Secrets = []string{}
 	}
 	if a.Modules == nil {
 		a.Modules = []string{}
@@ -175,8 +172,7 @@ func (s *Store) CreateAgent(ctx context.Context, a models.Agent, templateID stri
 }
 
 // UpdateAgent saves the AGENT.md of agent a.ID and returns the agent as
-// stored. If it was a manager and isn't any more, those that reported to it
-// report to its own manager, if it has one.
+// stored.
 func (s *Store) UpdateAgent(ctx context.Context, a models.Agent) (models.Agent, error) {
 	folder, err := s.existingAgentFolder(a.ID)
 	if err != nil {
@@ -185,47 +181,17 @@ func (s *Store) UpdateAgent(ctx context.Context, a models.Agent) (models.Agent, 
 	if err := writeAgentFile(folder, a); err != nil {
 		return models.Agent{}, err
 	}
-	if !a.Manager {
-		if err := s.moveReports(ctx, a.ID, a.ReportsTo); err != nil {
-			return models.Agent{}, err
-		}
-	}
 	return s.Agent(ctx, a.ID)
-}
-
-// moveReports has the agents that report to agent from report to agent to
-// instead; to nobody if to is "".
-func (s *Store) moveReports(ctx context.Context, from, to string) error {
-	agents, err := s.Agents(ctx)
-	if err != nil {
-		return err
-	}
-	for _, a := range agents {
-		if a.ReportsTo != from {
-			continue
-		}
-		a.ReportsTo = to
-		if err := writeAgentFile(a.Folder, a); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // DeleteAgent deletes agent id: its schedules, its runs, the conversations
 // it started, with what colleagues did in them, its folder, with its
 // skills, and its workspace. Work it gave or was given in other
-// conversations ends without it (see runner.Queue). Those that reported to
-// it report to its own manager, if it has one.
+// conversations ends without it (see runner.Queue).
 func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 	folder, err := s.existingAgentFolder(id)
 	if err != nil {
 		return err
-	}
-	if a, err := s.Agent(ctx, id); err == nil {
-		if err := s.moveReports(ctx, id, a.ReportsTo); err != nil {
-			return err
-		}
 	}
 	// Its schedules and runs first, so that none of those queued starts.
 	started := "SELECT id FROM runs WHERE agent_id = ? AND parent_id = 0"
@@ -246,8 +212,8 @@ func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 }
 
 // writeAgentFile writes the AGENT.md of agent a in folder. Its face and
-// color are written only when someone picked them, and its team, budget and
-// context window only when it has them.
+// color are written only when someone picked them. The fields of earlier
+// versions that agents have no more are taken out.
 func writeAgentFile(folder string, a models.Agent) error {
 	front := yaml.MapSlice{
 		{Key: "name", Value: a.Name},
@@ -265,13 +231,15 @@ func writeAgentFile(folder string, a models.Agent) error {
 		{Key: "model", Value: a.Model},
 		{Key: "tools", Value: a.Tools},
 		{Key: "repositories", Value: a.Repositories},
-		// None takes it out (see setField), as false, "" and 0 do these.
+		// None takes it out (see setField).
 		{Key: "integrations", Value: a.Integrations},
+		{Key: "secrets", Value: a.Secrets},
 		{Key: "modules", Value: a.Modules},
-		{Key: "manager", Value: a.Manager},
-		{Key: "reports_to", Value: a.ReportsTo},
-		{Key: "budget", Value: a.Budget},
-		{Key: "context_window", Value: a.ContextWindow},
+		// Of earlier versions: an agent's team, budget and context window.
+		{Key: "manager", Value: false},
+		{Key: "reports_to", Value: ""},
+		{Key: "budget", Value: 0},
+		{Key: "context_window", Value: 0},
 	}...)
 	return writeFrontMatter(filepath.Join(folder, models.AgentFile), front, a.Instructions)
 }

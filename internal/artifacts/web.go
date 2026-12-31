@@ -90,8 +90,8 @@ func newTransport() *http.Transport {
 	}
 }
 
-// web fetches the address of src.
-func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, error) {
+// web fetches the address of src, for agent.
+func (f *Fetcher) web(ctx context.Context, src models.Source, agent models.Agent) (json.RawMessage, error) {
 	access, err := f.store.Access(ctx)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 	if !access.Web {
 		return nil, i18n.Errorf("agents may not read the web on this computer, so pages may not either: an admin allows it in Settings → Computer access")
 	}
-	fill, err := f.secrets(ctx)
+	fill, err := f.secrets(ctx, agent)
 	if err != nil {
 		return nil, err
 	}
@@ -163,10 +163,10 @@ func (f *Fetcher) web(ctx context.Context, src models.Source) (json.RawMessage, 
 	return data, nil
 }
 
-// secrets returns what fills the secrets a web source names (${NAME}) into
-// text, with escape applied to each value if it isn't nil.
-func (f *Fetcher) secrets(ctx context.Context) (func(text string, escape func(string) string) (string, error), error) {
-	list, err := f.store.SecretValues(ctx)
+// secrets returns what fills the secrets of agent that a web source names
+// (${NAME}) into text, with escape applied to each value if it isn't nil.
+func (f *Fetcher) secrets(ctx context.Context, agent models.Agent) (func(text string, escape func(string) string) (string, error), error) {
+	list, err := f.store.SecretValues(ctx, agent.Secrets)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func (f *Fetcher) secrets(ctx context.Context) (func(text string, escape func(st
 				return sec.Value
 			}
 			if missing == nil {
-				missing = i18n.Errorf("there is no secret %s: an admin adds secrets in Settings → Secrets", name)
+				missing = i18n.Errorf("the agent has no secret %s: pick it on the agent's edit page, once an admin added it in Settings → Secrets", name)
 			}
 			return ""
 		})

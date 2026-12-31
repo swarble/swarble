@@ -33,7 +33,7 @@ export const settings = {
   budget: {
     title: 'Budget',
     about:
-      'What all agents’ runs may cost in a calendar month, together. Once they have, no run starts until the next month or until the budget is raised, and a Claude Code run stops when it gets there. Codex doesn’t say what its runs cost, so they count nothing. An agent can have a budget of its own too, on its edit page.',
+      'What all agents’ runs may cost in a calendar month, together. Once they have, no run starts until the next month or until the budget is raised, and a Claude Code run stops when it gets there. Codex doesn’t say what its runs cost, so they count nothing.',
     /** month is the month's name, "December"; spent the amount, in bold. */
     spent: (month: string, spent: ReactNode) => (
       <>

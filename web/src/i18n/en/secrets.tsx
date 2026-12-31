@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 
 // The words of Secrets.tsx: Settings → Secrets, the passwords, tokens and
-// keys that agents' commands and scripts get as environment variables.
+// keys that agents use in their commands, scripts and browser.
 export const secrets = {
   title: 'Secrets',
   add: 'Add a secret',
   /** sentry and stripe are the names of two secrets, as examples. */
   about: (sentry: ReactNode, stripe: ReactNode) => (
     <>
-      Passwords, tokens and keys for the commands and scripts of agents: {sentry} for sentry-cli, or {stripe} for a report
-      script. Every agent gets each as an environment variable, and is told what it is for.
+      Passwords, tokens and keys for agents to use in their commands, scripts and browser: {sentry} for sentry-cli, or {stripe} for
+      a report script. Pick the ones an agent can use on its edit page, then call them by name in its instructions and skills.
     </>
   ),
   none: 'No secrets yet.',
@@ -24,7 +24,7 @@ export const secrets = {
   dialog: {
     title: 'Add a secret',
     change: (name: string) => `Change ${name}`,
-    nameHelp: 'The environment variable it is in.',
+    nameHelp: 'What instructions and skills call it, and the environment variable it is in.',
     description: 'What it is for',
     descriptionExample: 'Stripe, read only: for the sales report',
     descriptionHelp: 'Agents are told this, never the value.',

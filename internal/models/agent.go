@@ -19,7 +19,7 @@ import (
 // keep in git without Swarble:
 //
 //	agents/writer/                  its folder, named by its ID
-//	├── AGENT.md                    Name, Title, Avatar, Color, Runner, Provider, Model, Tools, Repositories, Integrations, Modules, Manager, ReportsTo, Budget and ContextWindow up top, in YAML; Instructions below
+//	├── AGENT.md                    Name, Title, Avatar, Color, Runner, Provider, Model, Tools, Repositories, Integrations, Secrets and Modules up top, in YAML; Instructions below
 //	├── skills/blog-post/SKILL.md   its skills (see Skill)
 //	└── mcp.json                    its MCP servers, if any: tools from outside, in Claude Code's format
 //
@@ -41,14 +41,9 @@ type Agent struct {
 	Tools        []string `json:"tools"`        // what it may do (see Tools); DefaultTools if AGENT.md names none
 	Repositories []string `json:"repositories"` // the code repositories it works on, by name (see Repository)
 	Integrations []string `json:"integrations"` // the integrations it uses, by ID (see Integration)
+	Secrets      []string `json:"secrets"`      // the secrets its runs get, by name (see Secret); one deleted since gives nothing
 	Modules      []string `json:"modules"`      // the modules whose tools it gets, by ID (see internal/module); a module that is off, or that Swarble no longer has, gives nothing
-	Manager      bool     `json:"manager"`      // it runs the work of a team: the agents that report to it
-	ReportsTo    string   `json:"reports_to"`   // the ID of its manager, an agent with Manager set; "" for none
-	Budget       float64  `json:"budget"`       // the most its runs may cost in a calendar month, in US dollars; 0 for no limit (see Budget)
-	// ContextWindow is how many tokens its model takes at once; 0 for what
-	// Swarble supposes of its provider and model (see Window).
-	ContextWindow int    `json:"context_window"`
-	Instructions  string `json:"instructions"` // its character and how it works, in plain words; a manager's say how work goes through its team
+	Instructions string   `json:"instructions"` // its character and how it works, in plain words
 
 	// What the store finds in the agent's folder. AGENT.md doesn't hold it.
 	Folder     string   `json:"folder"`      // the agent's folder
@@ -93,16 +88,6 @@ func (a Agent) Validate() error {
 		return i18n.Errorf("%q isn't a face Swarble has.", a.Avatar)
 	case a.Color != "" && !slices.Contains(Colors, a.Color):
 		return i18n.Errorf("%q isn't a color Swarble has.", a.Color)
-	case a.ReportsTo != "" && !ValidFolderName(a.ReportsTo):
-		return i18n.Errorf("%q isn't an agent's ID.", a.ReportsTo)
-	case a.ReportsTo != "" && a.ReportsTo == a.ID:
-		return i18n.Errorf("An agent can't report to itself.")
-	}
-	if err := CheckBudget(a.Budget); err != nil {
-		return err
-	}
-	if a.ContextWindow != 0 && (a.ContextWindow < MinContextWindow || a.ContextWindow > MaxContextWindow) {
-		return i18n.Errorf("The context window is a number of tokens, from %d to %d; leave it empty for what Swarble supposes.", MinContextWindow, MaxContextWindow)
 	}
 	runner, ok := RunnerByID(a.Runner)
 	if !ok {
@@ -132,6 +117,11 @@ func (a Agent) Validate() error {
 			return i18n.Errorf("%q isn't an integration's ID.", id)
 		}
 	}
+	for _, name := range a.Secrets {
+		if !secretName.MatchString(name) {
+			return i18n.Errorf("%q isn't a secret's name.", name)
+		}
+	}
 	for _, id := range a.Modules {
 		if !ValidFolderName(id) {
 			return i18n.Errorf("%q isn't a module's ID.", id)
@@ -155,15 +145,11 @@ const (
 	MaxContextWindow = 10_000_000
 )
 
-// Window returns how many tokens the agent's model takes at once: its
-// ContextWindow, or else what Swarble supposes of its provider and model,
-// low rather than high: 200,000 for Anthropic's (1,000,000 with "[1m]"),
+// Window returns how many tokens the agent's model takes at once, as
+// Swarble supposes of its provider and model, low rather than high: 200,000 for Anthropic's (1,000,000 with "[1m]"),
 // 128,000 for OpenAI's and Google's, and 32,000 for any other, such as a
 // local model's.
 func (a Agent) Window() int {
-	if a.ContextWindow > 0 {
-		return a.ContextWindow
-	}
 	switch {
 	case a.Provider == ProviderAnthropic && strings.HasSuffix(a.Model, "[1m]"):
 		return 1_000_000

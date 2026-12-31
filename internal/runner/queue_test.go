@@ -337,7 +337,10 @@ func TestClaudeSignedIn(t *testing.T) {
 	st, q := start(t, NewClaude(fakeTool(t, "claude", claudeSignedIn)))
 	st.RemoveProvider(ctx, models.ProviderAnthropic)
 	st.SaveSecret(ctx, models.Secret{Name: "STRIPE_API_KEY", Description: "Stripe, read only"}, "rk_live_secret", 0)
-	a, _ := st.CreateAgent(ctx, writer, "")
+	st.SaveSecret(ctx, models.Secret{Name: "PAYROLL_KEY"}, "not-for-the-writer", 0)
+	given := writer
+	given.Secrets = []string{"STRIPE_API_KEY"}
+	a, _ := st.CreateAgent(ctx, given, "")
 	st.CreateSkill(ctx, a.ID, models.Skill{Name: "joke", Description: "Tells a joke.", Instructions: "Tell one about invoices."})
 
 	if s := q.Status(ctx, models.RunnerClaude, true); s.Version != "2.1.9" || s.Account != "Claude Max · ada@acme.com" || len(s.SignedIn) != 1 {
@@ -354,6 +357,9 @@ func TestClaudeSignedIn(t *testing.T) {
 	env := readFile(t, a.Workspace, "env.txt")
 	if strings.Contains(env, "ANTHROPIC_API_KEY") || strings.Contains(env, "CLAUDE_CONFIG_DIR") || !strings.Contains(env, "STRIPE_API_KEY=rk_live_secret\n") {
 		t.Errorf("a run signed in by itself has the environment:\n%s", env)
+	}
+	if strings.Contains(env, "PAYROLL_KEY") || strings.Contains(args, "PAYROLL_KEY") {
+		t.Errorf("a run has a secret that wasn't picked for its agent")
 	}
 	if got := readFile(t, a.Workspace, "prompt.txt"); !strings.Contains(got, "Use your skill joke now") || !strings.Contains(got, "Tell one about invoices.") {
 		t.Errorf("a skill's run is told %q", got)

@@ -33,13 +33,7 @@ export const format = {
   // What an agent runs on, when it has no model of its own.
   defaultModel: 'default model',
 
-  // Where an agent stands in a team; names are said as a sentence says them.
-  manages: (names: string) => `Manages ${names}`,
-  manager: 'Manager',
-  reportsTo: (name: string) => `Reports to ${name}`,
-
-  // What an agent spent this month; spent and budget are amounts of money, written already.
-  spentOf: (spent: string, budget: string) => `${spent} of ${budget} this month`,
+  // What an agent spent this month; spent is an amount of money, written already.
   spent: (spent: string) => `${spent} this month`,
 
   // Why an agent dozes: its runner is turned off.
@@ -60,9 +54,6 @@ export const format = {
   keyMissing: (runner: string, provider: string) => `${runner} pays with the company's ${provider} API key, and there is none yet.`,
   notItsModels: (runner: string, provider: string) => `${runner} doesn't run ${provider}'s models.`,
   changeThinksWith: 'Change what it thinks with',
-  budgetUsedUp: 'Budget used up',
-  budgetUsedUpText: 'It has used its budget for this month: it starts no run until next month.',
-  raiseBudget: 'Raise its budget',
   turnOnAccess: 'Turn it on in Computer access',
   commandsOff: 'Commands are off',
   commandsOffText: 'It may run commands, but Computer access turns them off for every agent.',

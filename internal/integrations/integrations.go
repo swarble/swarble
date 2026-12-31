@@ -124,17 +124,20 @@ func (k *Kind) In(lang string) *Kind {
 	return &out
 }
 
-// KindsIn are the kinds, as people read them in language lang (see Kind).
+// KindsIn are the kinds, as people read them in language lang (see Kind),
+// by name, as the web UI offers them.
 func KindsIn(lang string) []*Kind {
 	kinds := make([]*Kind, len(Kinds))
 	for i, k := range Kinds {
 		kinds[i] = k.In(lang)
 	}
+	slices.SortStableFunc(kinds, func(a, b *Kind) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return kinds
 }
 
-// Kinds are the kinds of integrations Swarble has, in the order the web UI
-// offers them.
+// Kinds are the kinds of integrations Swarble has.
 var Kinds = []*Kind{&jiraKind, &githubKind, &googleCalendarKind, &caldavKind, &googleAnalyticsKind, &emailKind, &slackKind, &telegramKind}
 
 // KindOf returns the kind of type t, or nil if Swarble has none.

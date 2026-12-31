@@ -187,9 +187,6 @@ func codexConfig(job Job, off []string) ([]string, error) {
 			"model_provider="+tomlValue(codexLocalProvider),
 			"model_providers."+codexLocalProvider+"="+tomlValue(map[string]any{"name": p.Name, "base_url": address + "/v1", "wire_api": "responses"}))
 	}
-	if n := job.Agent.ContextWindow; n > 0 {
-		config = append(config, "model_context_window="+strconv.Itoa(n))
-	}
 	servers, err := codexMCPServers(job)
 	if err != nil {
 		return nil, err

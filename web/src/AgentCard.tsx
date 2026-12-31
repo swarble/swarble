@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { api, type Agent, type Run, type Skill, type User } from './api'
 import { AgentFace, toneOf } from './avatars'
-import { ago, clip, isActive, plain, postURL, queueText, skillLabel, teamOf, waits, waitsFor, type Issue } from './format'
+import { ago, clip, isActive, plain, postURL, queueText, skillLabel, waits, waitsFor, type Issue } from './format'
 import { t } from './i18n'
 import { AlertIcon, ChevronRightIcon, ClockIcon, CloseIcon, PlayIcon } from './icons'
 import type { Presence } from './office/Office'
@@ -221,7 +221,6 @@ export function AgentCard({
           <div className="pcard-titles">
             <span className="pcard-name clamp-1">{a.name}</span>
             {a.title && <span className="muted small clamp-1">{a.title}</span>}
-            {teamOf(a, agents) && <span className="muted small clamp-1">{teamOf(a, agents)}</span>}
             {status && (
               <span className={`status-pill status-${status.tone}`}>
                 <i aria-hidden="true" />

@@ -6,8 +6,8 @@ import { LockIcon, PlusIcon } from './icons'
 import { Dialog, errorText, PageHead } from './ui'
 
 // Secrets is the admins' section of the secrets: the passwords, tokens and
-// keys that agents' commands and scripts use, each an environment variable
-// of every agent's runs. A value is never shown again.
+// keys that agents use, each by the agents it is picked for on their edit
+// pages. A value is never shown again.
 export function Secrets() {
   const [secrets, setSecrets] = useState<Secret[]>([])
   // The dialog open: a new secret (null), or one to change.

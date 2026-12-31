@@ -61,10 +61,8 @@ func (h Handoff) Ended() bool { return h.Status == HandoffBack || h.Status == Ha
 // The limits of passing work, so that agents can't keep each other busy:
 // work goes at most MaxHandoffDepth steps from what a person or a schedule
 // started, and a conversation has at most MaxHandoffs pieces of work and
-// questions passed in it. A manager may give those who report to it
-// MaxTeamHandoffs more on top, since running their work is its job.
+// questions passed in it.
 const (
 	MaxHandoffDepth = 3
 	MaxHandoffs     = 10
-	MaxTeamHandoffs = 30
 )

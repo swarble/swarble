@@ -76,7 +76,7 @@ func TestWebSources(t *testing.T) {
 	fetch := func(src models.Source) (string, error) {
 		t.Helper()
 		src.Type = models.SourceWeb
-		b, err := f.Fetch(ctx, src, models.Agent{})
+		b, err := f.Fetch(ctx, src, models.Agent{Secrets: []string{"API_TOKEN"}})
 		if err != nil && strings.Contains(err.Error(), "s3cret") {
 			t.Errorf("an error with the secret's value: %v", err)
 		}
@@ -101,13 +101,19 @@ func TestWebSources(t *testing.T) {
 		want string
 	}{
 		{models.Source{URL: srv.URL + "/visits"}, "401 Unauthorized: {\"error\":\"who are you?\"}"},
-		{models.Source{URL: srv.URL + "/visits?key=${NOPE}"}, "there is no secret NOPE"},
+		{models.Source{URL: srv.URL + "/visits?key=${NOPE}"}, "the agent has no secret NOPE"},
 		{models.Source{URL: srv.URL + "/nothing?key=${API_TOKEN}"}, "404 Not Found"},
 		{models.Source{URL: "ftp://example.com/x"}, "only addresses from http"},
 	} {
 		if _, err := fetch(c.src); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.src.URL, err, c.want)
 		}
+	}
+
+	// A secret that wasn't picked for the agent.
+	if _, err := f.Fetch(ctx, models.Source{Type: models.SourceWeb, URL: srv.URL + "/visits?key=${API_TOKEN}"}, models.Agent{}); err == nil ||
+		!strings.Contains(err.Error(), "the agent has no secret API_TOKEN") {
+		t.Errorf("a secret of others: %v", err)
 	}
 
 	// Under the web rules of agents.
@@ -189,6 +195,9 @@ func TestData(t *testing.T) {
 	ctx := context.Background()
 	defer func(m time.Duration) { minRefresh = m }(minRefresh)
 	minRefresh = 0
+	if _, err := st.CreateAgent(ctx, models.Agent{Name: "Writer", Runner: models.RunnerClaude, Provider: models.ProviderAnthropic, Secrets: []string{"API_TOKEN"}}, ""); err != nil {
+		t.Fatal(err)
+	}
 
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<p>"), 0o644)
@@ -198,7 +207,7 @@ func TestData(t *testing.T) {
 		{Name: "news", Type: models.SourceWeb, URL: srv.URL + "/feed.xml"},
 		{Name: "visits", Type: models.SourceWeb, URL: srv.URL + "/visits?key=${API_TOKEN}"},
 	}
-	a, err := st.PublishArtifact(ctx, models.Artifact{Title: "News"}, models.ArtifactVersion{Sources: sources, RefreshMinutes: 60}, root, ".")
+	a, err := st.PublishArtifact(ctx, models.Artifact{Title: "News"}, models.ArtifactVersion{AgentID: "writer", Sources: sources, RefreshMinutes: 60}, root, ".")
 	if err != nil {
 		t.Fatal(err)
 	}

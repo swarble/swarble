@@ -236,7 +236,6 @@ export function NewAgent({ info, agents, onSaved, onCancel }: { info: Info; agen
               </ReviewRow>
             </dl>
             {!template && <p className="muted small">{t.newAgent.skillsLater}</p>}
-            {form.manager && <p className="muted small">{t.newAgent.isManager}</p>}
           </>
         )}
 

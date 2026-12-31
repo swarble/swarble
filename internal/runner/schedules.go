@@ -11,8 +11,8 @@ import (
 
 // queueDue queues a run of each schedule that is due, and moves it on to
 // its next time. A schedule whose last run still goes skips this time, so
-// that runs don't pile up, as does one whose agent can't spend more this
-// month (see models.Budget); one due while Swarble was stopped runs once,
+// that runs don't pile up, as does every one once the company's budget is
+// used up (see models.Budget); one due while Swarble was stopped runs once,
 // as it starts.
 func (q *Queue) queueDue(ctx context.Context) {
 	t := time.Now()
@@ -44,12 +44,10 @@ func (q *Queue) queueDue(ctx context.Context) {
 			}
 			continue
 		}
-		// Once a budget is used up, schedules skip their times until it isn't.
-		if agent, err := q.store.Agent(ctx, sc.AgentID); err == nil {
-			if _, used, err := q.budgetLeft(ctx, agent); used != nil || err != nil {
-				log.Info("schedule skipped", "why", cmp.Or(used, err))
-				continue
-			}
+		// Once the budget is used up, schedules skip their times until it isn't.
+		if _, used, err := q.budgetLeft(ctx); used != nil || err != nil {
+			log.Info("schedule skipped", "why", cmp.Or(used, err))
+			continue
 		}
 		run, err := q.store.CreateRun(ctx, models.Run{AgentID: sc.AgentID, UserID: sc.CreatedBy, ScheduleID: sc.ID, Skill: sc.Skill, Prompt: sc.Prompt})
 		if err != nil {

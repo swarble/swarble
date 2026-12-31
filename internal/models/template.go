@@ -8,16 +8,15 @@ package models
 // Anyone can add one: a template is a folder of plain files, sent as a pull
 // request.
 type Template struct {
-	ID           string   `json:"id"`          // its folder's name, e.g. "code-reviewer"
-	Name         string   `json:"name"`        // e.g. "Code Reviewer"
-	Title        string   `json:"title"`       // e.g. "Reviews pull requests"
-	Description  string   `json:"description"` // what it does, for the person picking one
-	Category     string   `json:"category"`    // the shelf it is on in the gallery, e.g. "Marketing"; "" for none
-	Runner       string   `json:"runner"`
-	Provider     string   `json:"provider"`
-	Model        string   `json:"model"`
-	Tools        []string `json:"tools"`
-	Manager      bool     `json:"manager"` // an agent made from it is a manager (see Agent.Manager)
+	ID           string          `json:"id"`          // its folder's name, e.g. "code-reviewer"
+	Name         string          `json:"name"`        // e.g. "Code Reviewer"
+	Title        string          `json:"title"`       // e.g. "Reviews pull requests"
+	Description  string          `json:"description"` // what it does, for the person picking one
+	Category     string          `json:"category"`    // the shelf it is on in the gallery, e.g. "Marketing"; "" for none
+	Runner       string          `json:"runner"`
+	Provider     string          `json:"provider"`
+	Model        string          `json:"model"`
+	Tools        []string        `json:"tools"`
 	Instructions string          `json:"instructions"`
 	Skills       []TemplateSkill `json:"skills"`
 }

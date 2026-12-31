@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 // The words of AgentFields.tsx: the parts of an agent people set, as fields:
 // who it is, its instructions, what it thinks with, what it may do, its
-// integrations, modules, team and budget.
+// integrations, secrets and modules.
 export const agentFields = {
   // Who it is: its name and title.
   namePlaceholder: 'Writer',
@@ -12,7 +12,8 @@ export const agentFields = {
   titleHelp: 'What it does, in a few words, under its name.',
 
   // Its instructions.
-  instructions: 'Instructions',
+  /** Said of the box by screen readers: the heading over it says it to the rest. */
+  instructions: 'Character and personality',
   instructionsPlaceholder:
     'You write the way the company talks: short sentences, plain words, no hype. Check every fact before anything goes out.',
   instructionsHelp:
@@ -50,11 +51,6 @@ export const agentFields = {
   modelNameHelp: (provider: string, opencode: boolean) => `As ${provider} names it${opencode ? ', from opencode’s catalog' : ''}.`,
   runnerAbout:
     'The runner is the agent tool that does the work. Claude Code runs Anthropic’s models; Codex runs OpenAI’s and Ollama’s; opencode runs Google’s and Ollama’s.',
-  contextWindow: 'Context window',
-  /** tokens is the window Swarble supposes the model has, written: "200,000". */
-  contextWindowPlaceholder: (tokens: string) => `${tokens}, as Swarble supposes`,
-  contextWindowHelp:
-    'How many tokens the model takes at once. Swarble tells the agent less of the memory on a model with a small window, such as a local one: write its window if you know it.',
   /** A model when none is named, in "Claude Code · Anthropic · default model". */
   defaultModel: 'default model',
 
@@ -122,33 +118,14 @@ export const agentFields = {
     </>
   ),
 
-  // Its team: whether it is a manager, and whom it reports to.
-  isManager: 'It is a manager',
-  managerHelp:
-    'A manager runs the work of its team, those who report to it: it gives each step to whoever on the team does it, and decides what comes next when the work comes back. Say in its instructions how work goes through the team.',
-  /** team is the names of those who report to it: "Ann and Bo". */
-  itsTeam: (team: string) => `Its team: ${team}.`,
-  nobodyReports: 'Nobody reports to it yet: pick it on their pages.',
-  /** team is the names of those who report to it, manager the name of the one they will report to. */
-  willReportTo: (team: string, manager: string) => `${team} will report to ${manager} instead.`,
-  willReportToNobody: (team: string) => `${team} will report to nobody instead.`,
-  reportsTo: 'Reports to',
-  nobody: 'Nobody',
-  noManagers: 'No other agent is a manager yet.',
-  managerAbout:
-    'Its manager: what the manager gives it goes back to the manager once it is done. Any agent can still give it work, or ask it something.',
-
-  // Its budget.
-  budget: 'Monthly budget, in US dollars',
-  noLimit: 'No limit',
-  /** spent is what its runs cost this month, as money: "$4.20". */
-  spent: (spent: string) => `Spent this month: ${spent}.`,
-  /** spent is what its runs cost this month, budget its budget, as money: "$4.20". */
-  spentOf: (spent: string, budget: string) => `Spent this month: ${spent} of ${budget}.`,
-  budgetHelp:
-    'Once its runs cost this much in a calendar month, it starts no run until the next month or until the budget is raised, and a Claude Code run stops when it gets there. The company’s budget for all agents is in Settings → Company.',
-  budgetCodex: 'Codex doesn’t say what its runs cost, so they count nothing against the budgets.',
-  onlyAdmin: 'Only an admin can change it.',
+  // The secrets it may use.
+  secrets: 'Secrets it can use',
+  secretsLink: 'Settings → Secrets',
+  /** link is a link to the secrets' settings, in the words of secretsLink. */
+  noSecrets: (link: ReactNode) => <>None yet. An admin adds the company’s passwords, tokens and keys in {link}.</>,
+  secretsHelp:
+    'Call each by its name in the agent’s instructions and skills, such as “sign in with K12USERNAME”. Its browser types the value without showing it to the agent; its commands get it as an environment variable, which they can read.',
+  secretMissing: 'No value yet: an admin enters it in Settings → Secrets.',
 
   // The modules whose tools it gets.
   modules: 'Modules whose tools it gets',

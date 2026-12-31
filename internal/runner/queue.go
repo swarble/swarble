@@ -261,6 +261,7 @@ func (q *Queue) execute(ctx context.Context, run models.Run) {
 
 	j, rn, tools, err := q.prepare(ctx, save, run)
 	defer tools.Close()
+	defer j.forgetBrowserSecrets()
 	if errors.Is(context.Cause(ctx), errStopped) {
 		run.Status = models.StatusStopped // while it cloned a repository
 		return
@@ -371,8 +372,8 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	} else if !on {
 		return Job{}, nil, integrations.Tools{}, i18n.Errorf("%s is turned off on this computer. An admin can turn it on in Settings → AI.", info.Name)
 	}
-	// What it may spend: none once a budget is used up.
-	if left, used, err := q.budgetLeft(save, agent); err != nil {
+	// What it may spend: nothing once the company's budget is used up.
+	if left, used, err := q.budgetLeft(save); err != nil {
 		return Job{}, nil, integrations.Tools{}, err
 	} else if used != nil {
 		return Job{}, nil, integrations.Tools{}, used
@@ -535,7 +536,7 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	}
 	b.memory = planMemory(models.BudgetFor(agent.Window()), notes, files, own, q.findForTask(save, run, skill, agent.ID))
 	b.memoryTools = q.tools != nil
-	secrets, err := q.store.SecretValues(save)
+	secrets, err := q.store.SecretValues(save, agent.Secrets)
 	if err != nil {
 		return Job{}, nil, integrations.Tools{}, err
 	}
@@ -585,6 +586,11 @@ func (q *Queue) prepare(ctx, save context.Context, run models.Run) (Job, Runner,
 	b.modules = q.moduleTools(save, run, j, &tools)
 	j.Integrations, b.tools = tools.Servers, tools.Notes
 	j.System = systemPrompt(agent, b)
+	// Last, so that nothing after it leaves the file behind.
+	if err := j.giveBrowserSecrets(secrets); err != nil {
+		tools.Close()
+		return Job{}, nil, integrations.Tools{}, i18n.Errorf("Its secrets couldn't be given to its browser: %w", err)
+	}
 	if j.Session != "" {
 		j.Update = replyBriefing(b)
 	}

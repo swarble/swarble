@@ -1,23 +1,21 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Agent, type AgentInput, type Info } from './api'
-import { AccessFields, BudgetField, IdentityFields, InstructionsField, IntegrationsField, ModulesField, TeamFields, ThinksWith } from './AgentFields'
+import { AccessFields, IdentityFields, InstructionsField, IntegrationsField, ModulesField, SecretsField, ThinksWith } from './AgentFields'
 import { faceOf } from './avatars'
 import { t } from './i18n'
 import { TrashIcon } from './icons'
 import { errorText, PageHead } from './ui'
 
 // AgentForm edits agent: its face, name, instructions, what it thinks with
-// and what it may do, its integrations, its modules (while one is on), its
-// team and its budget, each a
-// part of the page, as making one has most of them a page each (see
+// and what it may do, its integrations, its secrets and its modules (while
+// one is on), each a part of the page, as making one has most of them a page each (see
 // NewAgent). Its skills are on its own tab. others are the other agents,
-// whose faces show as taken. Only an admin changes its budget. With
+// whose faces show as taken. With
 // onDelete, a button at the foot, on the left, deletes it.
 export function AgentForm({
   info,
   agent,
   others = [],
-  isAdmin,
   onSaved,
   onCancel,
   onDelete,
@@ -25,7 +23,6 @@ export function AgentForm({
   info: Info
   agent: Agent
   others?: Agent[]
-  isAdmin: boolean
   onSaved: (a: Agent) => void
   onCancel: () => void
   onDelete?: () => void
@@ -41,11 +38,8 @@ export function AgentForm({
     tools: agent.tools,
     repositories: agent.repositories ?? [],
     integrations: agent.integrations ?? [],
+    secrets: agent.secrets ?? [],
     modules: agent.modules ?? [],
-    manager: agent.manager ?? false,
-    reports_to: agent.reports_to ?? '',
-    budget: agent.budget ?? 0,
-    context_window: agent.context_window ?? 0,
     instructions: agent.instructions,
   })
   const [saving, setSaving] = useState(false)
@@ -82,17 +76,14 @@ export function AgentForm({
         <Part title={t.agentForm.parts.integrations}>
           <IntegrationsField form={form} onChange={setForm} />
         </Part>
+        <Part title={t.agentForm.parts.secrets}>
+          <SecretsField form={form} onChange={setForm} />
+        </Part>
         {info.modules.length > 0 && (info.modules.some((m) => m.on) || !!agent.modules?.length) && (
           <Part title={t.agentForm.parts.modules}>
             <ModulesField info={info} form={form} onChange={setForm} />
           </Part>
         )}
-        <Part title={t.agentForm.parts.team}>
-          <TeamFields form={form} onChange={setForm} id={agent.id} others={others} />
-        </Part>
-        <Part title={t.agentForm.parts.budget}>
-          <BudgetField form={form} onChange={setForm} isAdmin={isAdmin} spent={agent.spent ?? 0} />
-        </Part>
         {error && <p className="form-error">{error}</p>}
         <div className="form-actions">
           {onDelete && (

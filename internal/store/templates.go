@@ -14,8 +14,7 @@ import (
 )
 
 // templateFront is the front matter of a template's AGENT.md: an agent's
-// (see agentFront), its description and its category. An agent made from a
-// template with manager set is a manager.
+// (see agentFront), its description and its category.
 type templateFront struct {
 	Name        string   `yaml:"name"`
 	Title       string   `yaml:"title"`
@@ -25,7 +24,6 @@ type templateFront struct {
 	Provider    string   `yaml:"provider"`
 	Model       string   `yaml:"model"`
 	Tools       []string `yaml:"tools"`
-	Manager     bool     `yaml:"manager"`
 }
 
 // Templates returns the agent templates, by name. It skips a template that
@@ -74,7 +72,6 @@ func (s *Store) Template(ctx context.Context, id string) (models.Template, error
 		Provider:     front.Provider,
 		Model:        front.Model,
 		Tools:        models.NormalizeTools(front.Tools),
-		Manager:      front.Manager,
 		Instructions: body,
 		Skills:       []models.TemplateSkill{},
 	}

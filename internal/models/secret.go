@@ -10,9 +10,10 @@ import (
 
 // Secret is a password, token or key that agents' commands and scripts use,
 // for a service Swarble has no other way to reach: SENTRY_AUTH_TOKEN for
-// sentry-cli, STRIPE_API_KEY for a report script. Every run of every agent
-// gets it as an environment variable of that name, and is told what it is
-// for. Its value is kept encrypted, and never shown again. A backup keeps
+// sentry-cli, STRIPE_API_KEY for a report script, or for a page they sign in
+// to in their browser. The runs of the agents it was picked for
+// (Agent.Secrets) get it as an environment variable of that name, can type
+// it in the browser by that name, and are told what it is for. Its value is kept encrypted, and never shown again. A backup keeps
 // every secret but not its value: restored, it is Missing until an admin
 // enters the value again.
 type Secret struct {

@@ -160,29 +160,12 @@ export function agentFacts(a: Agent, info: Info | null) {
   return [runner, provider, a.model || t.format.defaultModel].join(' · ')
 }
 
-// teamOf says where agent a stands in a team, among agents: "Manages Emma
-// and Sam", "Manager", "Reports to Nora"; '' for none.
-export function teamOf(a: Agent, agents: Agent[]) {
-  const parts: string[] = []
-  if (a.manager) {
-    const team = agents.filter((o) => o.reports_to === a.id).map((o) => o.id)
-    parts.push(team.length > 0 ? t.format.manages(names(team, agents)) : t.format.manager)
-  }
-  if (a.reports_to) parts.push(t.format.reportsTo(names([a.reports_to], agents)))
-  return parts.join(' · ')
-}
-
-// spentText says what agent a spent this month, against its budget if it
-// has one: "$3.20 of $25 this month"; '' if it has none and spent nothing.
+// spentText says what agent a spent this month: "$3.20 this month"; '' for
+// nothing.
 export function spentText(a: Agent) {
   const spent = a.spent ?? 0
-  if (a.budget) return t.format.spentOf(money(spent), money(a.budget))
   return spent > 0 ? t.format.spent(money(spent)) : ''
 }
-
-// overBudget says whether agent a's runs cost its whole budget this month,
-// as Swarble counts it: then it starts no run (see models.Budget).
-export const overBudget = (a: Agent) => !!a.budget && (a.spent ?? 0) > a.budget - 0.01
 
 // blockedBy says why agent a can't run, if it can't: its runner isn't
 // installed on this computer, or an admin turned it off, or it has nothing
@@ -218,8 +201,8 @@ export type Issue = {
 }
 
 // issuesOf says what keeps agent a from working, the worst first: its
-// runner isn't installed, it has nothing to think with, its budget is used
-// up; or a tool it has is off in Computer access, or can't run here.
+// runner isn't installed, it has nothing to think with; or a
+// tool it has is off in Computer access, or can't run here.
 export function issuesOf(a: Agent, info: Info | null): Issue[] {
   if (!info) return []
   const issues: Issue[] = []
@@ -253,9 +236,6 @@ export function issuesOf(a: Agent, info: Info | null): Issue[] {
           ? t.format.keyMissing(runner.name, provider.name)
           : t.format.nothingToThinkWith(runner.name, provider.name)
     blocked(t.format.needsSetup, text, '#/settings/ai', t.format.setUpAI)
-  }
-  if (overBudget(a)) {
-    blocked(t.format.budgetUsedUp, t.format.budgetUsedUpText, `#/agents/${a.id}/edit`, t.format.raiseBudget)
   }
   const access = info.access
   if (a.tools.includes('run') && !access.commands) partial(t.format.commandsOff, t.format.commandsOffText)

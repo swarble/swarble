@@ -31,7 +31,6 @@ func TestBudgetFor(t *testing.T) {
 		{models.Agent{Provider: models.ProviderAnthropic, Model: "opus[1m]"}, 1_000_000},
 		{models.Agent{Provider: models.ProviderOpenAI, Model: "gpt-5.2"}, 128_000},
 		{models.Agent{Provider: models.ProviderOllama, Model: "qwen3:8b"}, 32_000},
-		{models.Agent{Provider: models.ProviderOllama, ContextWindow: 65_536}, 65_536},
 	} {
 		if got := c.agent.Window(); got != c.want {
 			t.Errorf("%+v has a window of %d, want %d", c.agent, got, c.want)

@@ -97,7 +97,7 @@ export type State = {
 }
 
 // An agent is a folder: AGENT.md (its name, title, face, color, runner,
-// provider, model, tools, code repositories, integrations and
+// provider, model, tools, code repositories, integrations, secrets and
 // instructions), its skills, an optional mcp.json and its workspace, which
 // only it sees. What it makes for people is in the company's files.
 export type Agent = {
@@ -112,11 +112,8 @@ export type Agent = {
   tools: string[] // of 'read', 'write', 'run', 'web', 'browser'
   repositories: string[] // the code repositories it works on, by name
   integrations: string[] // the integrations it uses, by ID
+  secrets?: string[] // the secrets its runs get, by name
   modules?: string[] // the modules whose tools it gets, by ID (see Settings → Modules)
-  manager?: boolean // it runs the work of a team: the agents that report to it
-  reports_to?: string // its manager's ID; '' for none
-  budget?: number // the most its runs may cost a calendar month, in US dollars; 0 for no limit
-  context_window?: number // how many tokens its model takes at once; 0 for what Swarble supposes (see windowOf)
   instructions: string
   folder: string
   workspace: string // where it works, which only it sees
@@ -170,11 +167,8 @@ export type AgentInput = Pick<
   | 'tools'
   | 'repositories'
   | 'integrations'
+  | 'secrets'
   | 'modules'
-  | 'manager'
-  | 'reports_to'
-  | 'budget'
-  | 'context_window'
   | 'instructions'
 > & {
   template?: string
@@ -182,7 +176,7 @@ export type AgentInput = Pick<
 }
 
 // An agent to start from: a folder in the repository's templates/.
-export type Template = Omit<AgentInput, 'template' | 'repositories' | 'integrations' | 'modules' | 'skills' | 'reports_to' | 'budget'> & {
+export type Template = Omit<AgentInput, 'template' | 'repositories' | 'integrations' | 'secrets' | 'modules' | 'skills'> & {
   id: string
   description: string
   category: string // its shelf in the gallery, e.g. "Marketing"; '' for none
@@ -508,18 +502,8 @@ export type CompanyFile = { path: string; name: string; dir: boolean; size: numb
 // when a task needs them.
 export type AgentMemory = { agent_id: string; content: string; size: number; updated_at: number; told: number; topics: MemoryFile[] }
 
-// windowOf is how many tokens an agent's model takes at once: its
-// context_window, or what Swarble supposes of its provider and model.
-export function windowOf(a: Pick<Agent, 'provider' | 'model' | 'context_window'>) {
-  if (a.context_window) return a.context_window
-  if (a.provider === 'anthropic') return a.model.endsWith('[1m]') ? 1_000_000 : 200_000
-  if (a.provider === 'openai' || a.provider === 'google') return 128_000
-  return 32_000
-}
-
 // How much agents' runs may cost in a calendar month, for all of them
-// together (an agent may have a budget of its own too), and how much they
-// cost so far this month.
+// together, and how much they cost so far this month.
 export type Budget = {
   budget: number // in US dollars; 0 for no limit
   spent: number

@@ -247,10 +247,6 @@ func (q *Queue) pass(ctx context.Context, run models.Run, agent models.Agent, in
 	if err != nil {
 		return "", err
 	}
-	agents, err := q.store.Agents(ctx)
-	if err != nil {
-		return "", err
-	}
 
 	// Where the agent stands in the task: how deep, whether it answers a
 	// question, whether it handed the task over in this run already, and
@@ -287,10 +283,10 @@ func (q *Queue) pass(ctx context.Context, run models.Run, agent models.Agent, in
 		return "", errors.New(to.Name + " is already on a part of this task, or waits for one: it can't take another until it is done. " +
 			"Do this part yourself, or say in your reply what is left for it.")
 	}
-	if _, used, err := q.budgetLeft(ctx, to); err != nil {
+	if _, used, err := q.budgetLeft(ctx); err != nil {
 		return "", err
 	} else if used != nil {
-		return "", errors.New(to.Name + " can't work now: it, or the company, has used its budget for this month. " +
+		return "", errors.New(to.Name + " can't work now: the company has used its budget for this month. " +
 			"Do it yourself, or say in your reply what is left for it.")
 	}
 
@@ -303,22 +299,7 @@ func (q *Queue) pass(ctx context.Context, run models.Run, agent models.Agent, in
 		return "", fmt.Errorf("This task has passed through %d agents already, as far as work goes from what a person started: do this yourself, "+
 			"or ask the people about it in your reply.", models.MaxHandoffDepth)
 	}
-	// What a manager passes its team counts apart, against a limit of its own.
-	team, others := 0, 0
-	for _, h := range given {
-		switch {
-		case !onTeam(agents, h.FromAgent, h.ToAgent):
-			others++
-		case h.FromAgent == agent.ID:
-			team++
-		}
-	}
-	if onTeam(agents, agent.ID, to.ID) {
-		if team >= models.MaxTeamHandoffs {
-			return "", fmt.Errorf("You have passed your team %d pieces of work in this task, as many as a manager may: finish the task yourself, "+
-				"or ask the people in your reply.", models.MaxTeamHandoffs)
-		}
-	} else if others >= models.MaxHandoffs {
+	if len(given) >= models.MaxHandoffs {
 		return "", fmt.Errorf("This task has had %d pieces of work and questions passed already, as many as a task may: do this yourself.", models.MaxHandoffs)
 	}
 
@@ -352,17 +333,6 @@ func (q *Queue) pass(ctx context.Context, run models.Run, agent models.Agent, in
 	return "Given to " + to.Name + ". It does it in this conversation, and its answer comes back to you here, in a new message, once it is done: " +
 		"then you go on with the task. Don't wait for it now: give what else you give, then end your reply, " +
 		"saying what you gave whom and what you wait for, without a question form, which is for questions to the people.", nil
-}
-
-// onTeam reports whether agent to reports to agent from, a manager, among
-// agents.
-func onTeam(agents []models.Agent, from, to string) bool {
-	for _, a := range agents {
-		if a.ID == to && a.ReportsTo == from {
-			return slices.ContainsFunc(agents, func(m models.Agent) bool { return m.ID == from && m.Manager })
-		}
-	}
-	return false
 }
 
 // colleague returns the agent that name names, by its ID or by its name.

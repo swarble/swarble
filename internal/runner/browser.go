@@ -2,12 +2,17 @@ package runner
 
 import (
 	"cmp"
+	"errors"
+	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/swarble/swarble/internal/i18n"
+	"github.com/swarble/swarble/internal/store"
 )
 
 // An agent uses a browser through Playwright's MCP server, which npx (from
@@ -88,4 +93,76 @@ func browserCommand(job Job, window bool) ([]string, []string) {
 	// npx runs node by its name: the folder it is in goes on the PATH.
 	env := []string{"PATH=" + filepath.Dir(npx) + string(os.PathListSeparator) + os.Getenv("PATH")}
 	return cmd, env
+}
+
+// giveBrowserSecrets lets the browser of the job's run type secrets: its
+// MCP server reads them from a file, types the value of one where the agent
+// writes its name, and takes the values out of what it tells the agent. The
+// file is in the workspace's StateFolder while the run goes (see
+// forgetBrowserSecrets). Without a browser or secrets, it does nothing.
+func (j *Job) giveBrowserSecrets(secrets []store.SecretValue) error {
+	if len(j.Browser) == 0 {
+		return nil
+	}
+	path, err := j.state("browser-secrets.env")
+	if err != nil {
+		return err
+	}
+	// One a run left as Swarble was killed, or whatever the agent put there.
+	if err := os.RemoveAll(path); err != nil {
+		return err
+	}
+	var file strings.Builder
+	for _, sec := range secrets {
+		if sec.Missing {
+			continue
+		}
+		value, ok := dotenvValue(sec.Value)
+		if !ok {
+			slog.Warn("a secret can't be typed in the browser: it has every kind of quote", "secret", sec.Name)
+			continue
+		}
+		file.WriteString(sec.Name + "=" + value + "\n")
+	}
+	if file.Len() == 0 {
+		return nil
+	}
+	// Only a new file: never through a link to another. Its group, the
+	// workspace's, is that of the user that runs agents, whose browser reads it.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(file.String())
+	if err = errors.Join(err, f.Close()); err != nil {
+		os.Remove(path)
+		return err
+	}
+	j.BrowserSecrets = path
+	j.Browser = append(j.Browser, "--secrets", path)
+	return nil
+}
+
+// forgetBrowserSecrets deletes the file giveBrowserSecrets made, if any.
+func (j *Job) forgetBrowserSecrets() {
+	if j.BrowserSecrets == "" {
+		return
+	}
+	if err := os.Remove(j.BrowserSecrets); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Error("delete the browser's secrets", "err", err)
+	}
+}
+
+// dotenvValue writes value as a .env file holds it, as the npm package
+// dotenv reads it: in quotes it doesn't have, since there is no escaping
+// one. Double quotes come last, as \n and \r in them are line ends. It
+// reports false for a value no quotes can hold.
+func dotenvValue(value string) (string, bool) {
+	for _, quote := range []string{"'", "`", `"`} {
+		if strings.Contains(value, quote) || quote == `"` && (strings.Contains(value, `\n`) || strings.Contains(value, `\r`)) {
+			continue
+		}
+		return quote + value + quote, true
+	}
+	return "", false
 }

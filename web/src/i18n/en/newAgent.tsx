@@ -82,7 +82,6 @@ export const newAgent = {
       may
     ),
   skillsLater: 'Give it skills on its page once it is made.',
-  isManager: 'It is a manager: it runs the work of those who report to it. Pick who does on their edit pages, under Team.',
   back: 'Back',
   hiring: 'Hiring…',
   /** name is the agent's name, or "the agent". */

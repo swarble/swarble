@@ -5,7 +5,7 @@ import { AgentForm } from './AgentForm'
 import { AgentMemory } from './AgentMemory'
 import { AgentFace } from './avatars'
 import { IssueFix } from './AgentCard'
-import { agentFacts, blockedBy, blockingIssue, overBudget, spentText, teamOf } from './format'
+import { agentFacts, blockedBy, blockingIssue, spentText } from './format'
 import { t } from './i18n'
 import { AlertIcon } from './icons'
 import { webModules } from './modules'
@@ -60,7 +60,6 @@ export function AgentPage({
           info={info}
           agent={agent}
           others={agents}
-          isAdmin={can(user, 'admin')}
           onSaved={() => {
             onChanged()
             go(base)
@@ -98,9 +97,7 @@ export function AgentPage({
           <div className="page-head-text">
             <h1 className="clamp-1">{agent.name}</h1>
             <p className="muted clamp-1">{[agent.title, agentFacts(agent, info)].filter(Boolean).join(' · ')}</p>
-            {(teamOf(agent, agents) || spentText(agent)) && (
-              <p className="muted small clamp-1">{[teamOf(agent, agents), spentText(agent)].filter(Boolean).join(' · ')}</p>
-            )}
+            {spentText(agent) && <p className="muted small clamp-1">{spentText(agent)}</p>}
           </div>
         </div>
         <div className="page-head-actions">
@@ -117,17 +114,6 @@ export function AgentPage({
           <span>
             {blocked} {t.agentPage.cantRun}{' '}
             {issue ? <IssueFix issue={issue} admin={can(user, 'admin')} /> : fixable ? <a href="#/settings/ai">{t.agentPage.setUp}</a> : t.agentPage.askAdmin}
-          </span>
-        </p>
-      )}
-
-      {overBudget(agent) && (
-        <p className="banner">
-          <AlertIcon />
-          <span>
-            {can(user, 'admin')
-              ? t.agentPage.overBudget(agent.name, <a href={`${base}/edit`}>{t.agentPage.budgetRaised}</a>)
-              : t.agentPage.overBudgetAskAdmin(agent.name)}
           </span>
         </p>
       )}

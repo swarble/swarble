@@ -244,7 +244,7 @@ func (q *Queue) ReviewMemory(ctx context.Context, userID int64) (models.Run, err
 			return models.Run{}, i18n.Errorf("The librarian's last review still goes.")
 		}
 	}
-	if _, used, err := q.budgetLeft(ctx, agent); err != nil {
+	if _, used, err := q.budgetLeft(ctx); err != nil {
 		return models.Run{}, err
 	} else if used != nil {
 		return models.Run{}, used

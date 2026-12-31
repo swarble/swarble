@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"github.com/swarble/swarble/internal/i18n"
 	"github.com/swarble/swarble/internal/models"
@@ -92,9 +93,13 @@ type SecretValue struct {
 	Value string
 }
 
-// SecretValues returns every secret with its value, by name, for a run:
-// every agent gets them all.
-func (s *Store) SecretValues(ctx context.Context) ([]SecretValue, error) {
+// SecretValues returns the secrets of names with their values, by name, for
+// a run of an agent they were picked for (see models.Agent). Names of no
+// secret are left out.
+func (s *Store) SecretValues(ctx context.Context, names []string) ([]SecretValue, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
 	rows, err := s.db.QueryContext(ctx, "SELECT name, description, secret FROM secrets ORDER BY name")
 	if err != nil {
 		return nil, err
@@ -110,7 +115,9 @@ func (s *Store) SecretValues(ctx context.Context) ([]SecretValue, error) {
 			rows.Close()
 			return nil, err
 		}
-		all = append(all, r)
+		if slices.Contains(names, r.sec.Name) {
+			all = append(all, r)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

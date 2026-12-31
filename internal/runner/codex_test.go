@@ -167,7 +167,7 @@ func TestCodexAccess(t *testing.T) {
 }
 
 func TestCodexLocalProvider(t *testing.T) {
-	job := Job{Agent: models.Agent{Tools: models.DefaultTools, ContextWindow: 40_000}, Dir: "/w", Provider: models.ProviderOllama, Address: "http://10.0.0.5:11434/"}
+	job := Job{Agent: models.Agent{Tools: models.DefaultTools}, Dir: "/w", Provider: models.ProviderOllama, Address: "http://10.0.0.5:11434/"}
 	config, err := codexConfig(job, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +175,6 @@ func TestCodexLocalProvider(t *testing.T) {
 	for _, want := range []string{
 		`model_provider="swarble-ollama"`,
 		`model_providers.swarble-ollama={base_url = "http://10.0.0.5:11434/v1", name = "Ollama", wire_api = "responses"}`,
-		"model_context_window=40000",
 	} {
 		if !slices.Contains(config, want) {
 			t.Errorf("config lacks %s: %q", want, config)

@@ -140,7 +140,7 @@ func TestBackupLeavesSecretValuesOut(t *testing.T) {
 	}
 
 	// The data folder itself keeps the value.
-	if values, _ := s.SecretValues(ctx); len(values) != 1 || values[0].Value != value || values[0].Missing {
+	if values, _ := s.SecretValues(ctx, []string{"STRIPE_API_KEY"}); len(values) != 1 || values[0].Value != value || values[0].Missing {
 		t.Fatalf("the secrets after a backup: %+v", values)
 	}
 
@@ -154,7 +154,7 @@ func TestBackupLeavesSecretValuesOut(t *testing.T) {
 		secrets[0].Hint != "…cdef" || !secrets[0].Missing {
 		t.Fatalf("the restored secrets: %+v", secrets)
 	}
-	values, err := r.SecretValues(ctx)
+	values, err := r.SecretValues(ctx, []string{"STRIPE_API_KEY"})
 	if err != nil || len(values) != 1 || values[0].Value != "" || !values[0].Missing {
 		t.Fatalf("the restored secrets of a run: %+v, %v", values, err)
 	}
@@ -163,7 +163,7 @@ func TestBackupLeavesSecretValuesOut(t *testing.T) {
 	}
 	// Its value entered again, it is a secret like any other.
 	r.SaveSecret(ctx, models.Secret{Name: "STRIPE_API_KEY", Description: "Stripe, read only"}, value, 0)
-	if values, _ := r.SecretValues(ctx); len(values) != 1 || values[0].Value != value || values[0].Missing {
+	if values, _ := r.SecretValues(ctx, []string{"STRIPE_API_KEY"}); len(values) != 1 || values[0].Value != value || values[0].Missing {
 		t.Fatalf("a restored secret entered again: %+v", values)
 	}
 }

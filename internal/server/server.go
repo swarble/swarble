@@ -227,6 +227,8 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 		editor.DELETE("/artifacts/:id", s.deleteArtifact)
 	}
 
+	editor.GET("/secrets", s.listSecrets) // to pick them for agents
+
 	// Admins and owners: the people (owners only by owners, see users.go),
 	// what agents run on and may do, and the server.
 	admin := in.Group("", atLeast(models.RoleAdmin))
@@ -253,7 +255,6 @@ func New(st *store.Store, q *runner.Queue, ui fs.FS, host Host) http.Handler {
 	admin.POST("/runners/:id/sign-out", s.signOutRunner)
 	admin.PUT("/access", s.updateAccess)
 
-	admin.GET("/secrets", s.listSecrets)
 	admin.PUT("/secrets/:name", s.saveSecret)
 	admin.DELETE("/secrets/:name", s.deleteSecret)
 

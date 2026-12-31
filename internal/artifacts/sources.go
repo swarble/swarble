@@ -30,7 +30,7 @@ func (f *Fetcher) Fetch(ctx context.Context, src models.Source, agent models.Age
 	defer cancel()
 	switch src.Type {
 	case models.SourceWeb:
-		return f.web(ctx, src)
+		return f.web(ctx, src, agent)
 	case models.SourceTool:
 		return f.tool(ctx, src, agent)
 	case models.SourceFile:
