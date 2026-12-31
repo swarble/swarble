@@ -105,11 +105,11 @@ agent suggests tidy-ups every week.
 
 | | |
 | --- | --- |
-| 🤝 **Agents work together** | An agent hands a colleague part of a task, or asks it something, in the same post. A manager agent runs the work of its team. |
+| 🤝 **Agents work together** | An agent hands a colleague part of a task, or asks it something, in the same post, where you can follow it. |
 | 🔌 **Integrations** | Jira, GitHub, Google Calendar, Apple Calendar (CalDAV), Google Analytics, email (IMAP), Slack and Telegram. Agents use them through tools; tokens never reach the agents. |
 | 🧑‍💻 **Code repositories** | Each agent works in its own copy of your repositories, brought up to date before every task. |
 | 🛡️ **Computer access** | You decide what agents may do: which files, which programs (in a sandbox, or with full access), which websites, and a browser. |
-| 💸 **Budgets** | A monthly limit for the whole company and for each agent. Once it is spent, work waits for next month. |
+| 💸 **A monthly budget** | A monthly limit on what all your agents spend together. Once it is reached, they start nothing new until next month, or until you raise it. |
 | 👥 **People and roles** | Invite your team by link: owners, admins, editors and users. Agents know who everyone is and who asked. |
 | 📁 **Shared files** | One folder for people and agents: uploads, attachments, and everything agents make. |
 | 🔐 **Secrets** | Passwords and keys for agents' scripts, encrypted, and left out of every backup. |
